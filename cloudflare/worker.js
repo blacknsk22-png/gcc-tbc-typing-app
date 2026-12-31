@@ -1,6 +1,7 @@
 import { evaluatePassage } from '../src/diff.js';
 import {
   STARTER_PASSAGES,
+  ENGLISH_STORY_PASSAGES_50,
   ALL_SUBJECTS,
   normalizeSubjects,
   parseSubjects,
@@ -240,6 +241,32 @@ async function ensureDbReady(db, env) {
         )
         .bind(p.title, p.language, p.speed, p.content, countWords(p.content), now, now)
         .run();
+    }
+  }
+
+  const seeded50Row = await db.prepare(`SELECT value FROM settings WHERE key = 'seed_eng30_stories_50_v1'`).first();
+  if (!seeded50Row || seeded50Row.value !== '1') {
+    const existingRows =
+      (await db.prepare(`SELECT title FROM passages WHERE language = 'eng' AND speed = 30`).all()).results || [];
+    const existingTitles = new Set(existingRows.map((r) => String(r.title || '').trim().toLowerCase()));
+    const pendingStmts = [];
+    for (const p of ENGLISH_STORY_PASSAGES_50) {
+      if (existingTitles.has(p.title.trim().toLowerCase())) continue;
+      pendingStmts.push(
+        db
+          .prepare(
+            'INSERT INTO passages (title, language, speed, content, word_count, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)'
+          )
+          .bind(p.title, p.language, p.speed, p.content, countWords(p.content), now, now)
+      );
+    }
+    pendingStmts.push(
+      db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('seed_eng30_stories_50_v1', '1')`)
+    );
+    if (typeof db.batch === 'function') {
+      await db.batch(pendingStmts);
+    } else {
+      for (const s of pendingStmts) await s.run();
     }
   }
 

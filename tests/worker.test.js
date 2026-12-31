@@ -285,6 +285,14 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     assert.equal(bulkLogin.status, 200);
     assert.equal(bulkLogin.json.student.fees.feeStatus, 'PAID');
     assert.match(bulkLogin.json.student.fees.receiptNumber, /^SAMARTH-\d{4}$/);
+
+    // Verify 50 English 210-word stories are seeded in Worker D1
+    const eng30Worker = await callWorker(d1, '/api/admin/passages?language=eng&speed=30', {
+      headers: { 'X-Admin-Token': adminToken }
+    });
+    assert.equal(eng30Worker.status, 200);
+    const story210Count = eng30Worker.json.passages.filter((p) => p.wordCount === 210).length;
+    assert.ok(story210Count >= 50, `Expected >= 50 210-word stories in D1, got ${story210Count}`);
   } finally {
     sqlite.close();
   }

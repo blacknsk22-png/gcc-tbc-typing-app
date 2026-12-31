@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { hashPassword } from './auth.js';
 import {
   STARTER_PASSAGES,
+  ENGLISH_STORY_PASSAGES_50,
   ALL_SUBJECTS,
   normalizeSubjects,
   parseSubjects,
@@ -280,6 +281,25 @@ export function initDb(dbPath) {
     for (const p of STARTER_PASSAGES) {
       stmt.run(p.title, p.language, p.speed, p.content, countWords(p.content), now, now);
     }
+  }
+
+  const seeded50 = db.prepare(`SELECT value FROM settings WHERE key = 'seed_eng30_stories_50_v1'`).get();
+  if (!seeded50 || seeded50.value !== '1') {
+    const existingEng30 = new Set(
+      db
+        .prepare(`SELECT title FROM passages WHERE language = 'eng' AND speed = 30`)
+        .all()
+        .map((r) => String(r.title || '').trim().toLowerCase())
+    );
+    const insStmt = db.prepare(`
+      INSERT INTO passages (title, language, speed, content, word_count, is_active, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+    `);
+    for (const p of ENGLISH_STORY_PASSAGES_50) {
+      if (existingEng30.has(p.title.trim().toLowerCase())) continue;
+      insStmt.run(p.title, p.language, p.speed, p.content, countWords(p.content), now, now);
+    }
+    db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('seed_eng30_stories_50_v1', '1')`).run();
   }
 
   return db;

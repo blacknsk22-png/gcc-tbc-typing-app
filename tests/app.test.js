@@ -778,6 +778,14 @@ test('Bulk create students from Excel (.xlsx and .csv) with fees, subjects, and 
     const sumitStu = (await loginSumit.json()).student;
     assert.equal(sumitStu.fees.feeStatus, 'PAID');
     assert.match(sumitStu.fees.receiptNumber, /^SUMIT-\d{4}$/);
+
+    // Verify 50 English 30 WPM 210-word story passages are seeded
+    const eng30Res = await fetch(`${app.baseUrl}/api/admin/passages?language=eng&speed=30`, {
+      headers: { Cookie: adminCookie }
+    });
+    const eng30Passages = (await eng30Res.json()).passages;
+    const exact210Stories = eng30Passages.filter((p) => p.wordCount === 210);
+    assert.ok(exact210Stories.length >= 50, `Expected at least 50 210-word stories, got ${exact210Stories.length}`);
   } finally {
     await app.close();
   }
