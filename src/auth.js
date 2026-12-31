@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { parseSubjects, computeDailyAccessState } from './seed.js';
+import { parseSubjects, computeDailyAccessState, computeFeeSummary } from './seed.js';
 
 const SESSION_COOKIE = 'gcctbc_typing_sid';
 const STUDENT_COOKIE = 'gcctbc_student_sid';
@@ -106,7 +106,9 @@ export function getStudentSession(db, req) {
       `SELECT s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
               s.subjects, s.practice_minutes AS practiceMinutes,
               s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
-              s.usage_date AS usageDate, s.is_active AS isActive,
+              s.usage_date AS usageDate, s.photo_data AS photoData,
+              s.total_fees AS totalFees, s.receipt_number AS receiptNumber, s.receipt_date AS receiptDate,
+              s.is_active AS isActive,
               i.name AS instituteName, i.address AS instituteAddress, i.photo_data AS institutePhoto
        FROM students s
        JOIN institutes i ON i.id = s.institute_id
@@ -119,11 +121,25 @@ export function getStudentSession(db, req) {
     return null;
   }
 
+  const installments = db
+    .prepare(
+      `SELECT id, installment_no AS installmentNo, amount, payment_mode AS paymentMode, note, paid_at AS paidAt
+       FROM fee_installments WHERE student_id = ? ORDER BY installment_no ASC, id ASC`
+    )
+    .all(student.studentId);
+  const notifications = db
+    .prepare(
+      `SELECT id, institute_id AS instituteId, title, message, created_at AS createdAt
+       FROM notifications WHERE is_active = 1 AND institute_id IN ('ALL', ?) ORDER BY id DESC`
+    )
+    .all(student.instituteId);
   const access = computeDailyAccessState(student);
   return {
     ...student,
     practiceMinutes: Number(student.practiceMinutes) || 7,
     subjects: parseSubjects(student.subjects),
+    fees: computeFeeSummary(student, installments),
+    notifications,
     ...access
   };
 }

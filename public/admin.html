@@ -78,6 +78,8 @@
 
           <div class="tabs">
             <button type="button" class="tab-btn active" data-tab="studentsTab">Students (<span id="studentCountBadge">0</span>)</button>
+            <button type="button" class="tab-btn" data-tab="feesTab">Fees &amp; Receipts</button>
+            <button type="button" class="tab-btn" data-tab="noticesTab">Notifications</button>
             <button type="button" class="tab-btn" data-tab="institutesTab">Institutes &amp; Photos</button>
             <button type="button" class="tab-btn" data-tab="passagesTab">Passages (<span id="passageCountBadge">0</span>)</button>
             <button type="button" class="tab-btn" data-tab="addTab">+ Add / Edit Passage</button>
@@ -128,15 +130,41 @@
                       <option value="0" selected>Full Day (Unlimited)</option>
                     </select>
                   </div>
-                  <div class="form-group" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">
-                      <input id="stuActive" type="checkbox" checked />
-                      <span>Active (Unblocked)</span>
-                    </label>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                      <button type="submit" id="saveStudentBtn" class="btn btn-success">Save Student</button>
-                      <button type="button" id="cancelStudentEditBtn" class="btn btn-ghost" style="display:none;">Cancel</button>
+                  <div class="form-group">
+                    <label for="stuPhotoFile">Student Photo <span style="font-weight:400;color:var(--muted);">(Optional — Zaroori nahi)</span></label>
+                    <div class="stu-photo-picker">
+                      <img id="stuPhotoPreview" class="student-thumb" style="display:none;" alt="Student Photo Preview" />
+                      <input id="stuPhotoFile" type="file" accept="image/*" class="form-control" style="flex:1;min-width:170px;" />
+                      <button type="button" id="clearStuPhotoBtn" class="btn btn-sm btn-ghost" style="display:none;">Remove</button>
                     </div>
+                  </div>
+                </div>
+                <div class="form-row-3" style="align-items:end;">
+                  <div class="form-group">
+                    <label for="stuTotalFees">Total Course Fees (₹) <span style="font-weight:400;color:var(--muted);">(Optional)</span></label>
+                    <input id="stuTotalFees" class="form-control" type="number" min="0" step="1" placeholder="e.g. 4000" value="0" />
+                  </div>
+                  <div class="form-group" id="stuInitialPaidGroup">
+                    <label for="stuInitialPaid">1st Installment Paid (₹) <span style="font-weight:400;color:var(--muted);">(Optional)</span></label>
+                    <input id="stuInitialPaid" class="form-control" type="number" min="0" step="1" placeholder="e.g. 1500" value="0" />
+                  </div>
+                  <div class="form-group" id="stuInitialModeGroup">
+                    <label for="stuInitialMode">Payment Mode</label>
+                    <select id="stuInitialMode" class="form-control">
+                      <option value="Cash">Cash</option>
+                      <option value="UPI / Online">UPI / Online</option>
+                      <option value="Bank Transfer">Bank Transfer</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-group" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+                  <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">
+                    <input id="stuActive" type="checkbox" checked />
+                    <span>Active (Unblocked)</span>
+                  </label>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="submit" id="saveStudentBtn" class="btn btn-success">Save Student</button>
+                    <button type="button" id="cancelStudentEditBtn" class="btn btn-ghost" style="display:none;">Cancel</button>
                   </div>
                 </div>
                 <div class="form-group" style="margin-bottom:0;">
@@ -170,11 +198,120 @@
                     <th>Institute</th>
                     <th>Assigned Subjects</th>
                     <th>Daily Time</th>
+                    <th>Fees</th>
                     <th>Status</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody id="studentsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Tab: Fees & Receipts -->
+          <div id="feesTab" class="tab-pane" style="display:none;">
+            <div class="fee-kpi-grid" id="feeKpiGrid">
+              <div class="fee-kpi-card">
+                <div class="fee-kpi-label">Total Course Fees</div>
+                <div class="fee-kpi-value" id="kpiTotalFees">₹0</div>
+              </div>
+              <div class="fee-kpi-card">
+                <div class="fee-kpi-label">Collected Fees</div>
+                <div class="fee-kpi-value" id="kpiPaidFees" style="color:#15803d;">₹0</div>
+              </div>
+              <div class="fee-kpi-card">
+                <div class="fee-kpi-label">Remaining Pending</div>
+                <div class="fee-kpi-value" id="kpiRemainingFees" style="color:#b45309;">₹0</div>
+              </div>
+              <div class="fee-kpi-card">
+                <div class="fee-kpi-label">Receipts Issued (Full Paid)</div>
+                <div class="fee-kpi-value" id="kpiReceiptsCount">0</div>
+              </div>
+            </div>
+
+            <div class="form-row-3" style="margin-bottom:12px;">
+              <input id="filterFeeQuery" class="form-control" type="text" placeholder="Search Student ID, Name, or Receipt No..." />
+              <select id="filterFeeInst" class="form-control">
+                <option value="">All Institutes</option>
+                <option value="SAMARTH">Samarth Computer Typing Institute</option>
+                <option value="SUMIT">Sumit Computer Typing Institute</option>
+              </select>
+              <select id="filterFeeStatus" class="form-control">
+                <option value="">All Fee Status</option>
+                <option value="PENDING">Pending Fees</option>
+                <option value="PAID">Paid in Full (Receipt Issued)</option>
+                <option value="NOT_SET">Fees Not Set (₹0)</option>
+              </select>
+            </div>
+
+            <div class="result-table-wrap">
+              <table class="table table-left">
+                <thead>
+                  <tr>
+                    <th>Student</th>
+                    <th>Institute</th>
+                    <th>Total Fees</th>
+                    <th>Paid (Installments)</th>
+                    <th>Remaining</th>
+                    <th>Status / Receipt No.</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="feesTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Tab: Class Notifications -->
+          <div id="noticesTab" class="tab-pane" style="display:none;">
+            <div class="portlet" style="padding:16px;margin-bottom:16px;background:#fcfdff;">
+              <h4 id="noticeFormHeading" style="margin-top:0;">📢 Add Class Notification (Student Login par dikhega)</h4>
+              <form id="noticeForm">
+                <input type="hidden" id="editNoticeId" value="" />
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="noticeInstitute">Target Institute</label>
+                    <select id="noticeInstitute" class="form-control">
+                      <option value="ALL">All Institutes (Samarth &amp; Sumit)</option>
+                      <option value="SAMARTH">Samarth Computer Typing Institute</option>
+                      <option value="SUMIT">Sumit Computer Typing Institute</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="noticeTitle">Notice Title</label>
+                    <input id="noticeTitle" class="form-control" type="text" placeholder="e.g. Exam Form Last Date / Holiday Notice" required />
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="noticeMessage">Message</label>
+                  <textarea id="noticeMessage" class="form-control" rows="3" placeholder="Students ke liye message yahan likhein..." required></textarea>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                  <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">
+                    <input id="noticeActive" type="checkbox" checked />
+                    <span>Show on Student Login (Active)</span>
+                  </label>
+                  <div style="display:flex;gap:8px;">
+                    <button type="submit" id="saveNoticeBtn" class="btn btn-success">Publish Notice</button>
+                    <button type="button" id="cancelNoticeEditBtn" class="btn btn-ghost" style="display:none;">Cancel</button>
+                  </div>
+                </div>
+              </form>
+            </div>
+
+            <div class="result-table-wrap">
+              <table class="table table-left">
+                <thead>
+                  <tr>
+                    <th>Institute</th>
+                    <th>Title</th>
+                    <th>Message</th>
+                    <th>Status</th>
+                    <th>Updated</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="noticesTableBody"></tbody>
               </table>
             </div>
           </div>
@@ -471,6 +608,82 @@
     <span>Developer by <strong>SURAJ PRAJAPATI</strong></span>
   </footer>
 
-  <script type="module" src="/js/admin.js?v=12"></script>
+  <!-- Student Fees & Installments Modal (Max 5 Installments) -->
+  <div id="installmentModal" class="modal-backdrop hidden">
+    <div class="modal-box" style="max-width:720px;max-height:90vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
+        <h3 id="instModalTitle" style="margin:0;">Student Fees &amp; Installments</h3>
+        <button type="button" id="closeInstModalBtn" class="btn btn-sm btn-ghost">✕ Close</button>
+      </div>
+      <div id="instModalSummary" class="portlet" style="padding:12px;margin-bottom:14px;background:#f8fbff;"></div>
+
+      <form id="totalFeesQuickForm" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-bottom:14px;">
+        <div class="form-group" style="margin:0;flex:1;min-width:160px;">
+          <label for="modalTotalFeesInput">Update Total Course Fees (₹)</label>
+          <input id="modalTotalFeesInput" class="form-control" type="number" min="0" step="1" required />
+        </div>
+        <button type="submit" class="btn btn-primary">Update Total Fees</button>
+      </form>
+
+      <div class="result-table-wrap" style="margin-bottom:14px;">
+        <table class="table table-left" style="font-size:13px;">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Amount</th>
+              <th>Mode</th>
+              <th>Note</th>
+              <th>Date</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="instModalHistoryBody"></tbody>
+        </table>
+      </div>
+
+      <form id="addInstallmentForm" class="portlet" style="padding:14px;background:#fcfdff;">
+        <h4 style="margin-top:0;">+ Add Installment (Max 5 Installments)</h4>
+        <div class="form-row-3">
+          <div class="form-group">
+            <label for="newInstAmount">Amount (₹)</label>
+            <input id="newInstAmount" class="form-control" type="number" min="1" step="1" placeholder="Amount" required />
+          </div>
+          <div class="form-group">
+            <label for="newInstMode">Payment Mode</label>
+            <select id="newInstMode" class="form-control">
+              <option value="Cash">Cash</option>
+              <option value="UPI / Online">UPI / Online</option>
+              <option value="Bank Transfer">Bank Transfer</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="newInstNote">Note (Optional)</label>
+            <input id="newInstNote" class="form-control" type="text" placeholder="e.g. 2nd Installment" />
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span id="newInstLimitHint" style="font-size:12px;color:var(--muted);"></span>
+          <button type="submit" id="submitNewInstBtn" class="btn btn-success">Record Installment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Official Fees Receipt Modal -->
+  <div id="receiptModal" class="modal-backdrop hidden">
+    <div class="modal-box" style="max-width:760px;max-height:90vh;overflow-y:auto;">
+      <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+        <h3 style="margin:0;">Official Class Fees Receipt</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="printReceiptBtn" class="btn btn-sm btn-primary">🖨 Print / Save PDF</button>
+          <button type="button" id="downloadReceiptBtn" class="btn btn-sm btn-success">⬇ Download Receipt</button>
+          <button type="button" id="closeReceiptModalBtn" class="btn btn-sm btn-ghost">✕ Close</button>
+        </div>
+      </div>
+      <div id="receiptModalBody"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/admin.js?v=13"></script>
 </body>
 </html>

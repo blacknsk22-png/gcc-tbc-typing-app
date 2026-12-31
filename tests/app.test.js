@@ -566,3 +566,141 @@ test('Uploaded speed passages persist across server/PC restarts and auto-backup 
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('Student optional photo, 5-installment fees, auto receipt generation & class notifications', async () => {
+  const app = await startTestServer();
+  try {
+    const loginRes = await fetch(`${app.baseUrl}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'Surajnsk' })
+    });
+    const adminCookie = loginRes.headers.get('set-cookie').split(';')[0];
+
+    // 1. Create class notifications (ALL + SAMARTH + SUMIT)
+    const nAll = await fetch(`${app.baseUrl}/api/admin/notifications`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ instituteId: 'ALL', title: 'Exam Schedule', message: 'GCC-TBC exam forms open!' })
+    });
+    assert.equal(nAll.status, 201);
+
+    const nSumitOnly = await fetch(`${app.baseUrl}/api/admin/notifications`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ instituteId: 'SUMIT', title: 'Sumit Batch', message: 'Only for Sumit students' })
+    });
+    assert.equal(nSumitOnly.status, 201);
+
+    // 2. Create Samarth student WITHOUT photo (optional) and 5000 total fees, 1000 initial paid
+    const createRes = await fetch(`${app.baseUrl}/api/admin/students`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({
+        instituteId: 'SAMARTH',
+        studentId: 'SAMFEE01',
+        fullName: 'Kiran Deshmukh',
+        password: 'pass123',
+        subjects: ['eng-30'],
+        totalFees: 5000,
+        initialPaidAmount: 1000,
+        initialPaymentMode: 'Cash'
+      })
+    });
+    assert.equal(createRes.status, 201);
+    const created = (await createRes.json()).student;
+    assert.equal(created.photoData, '');
+    assert.equal(created.fees.totalFees, 5000);
+    assert.equal(created.fees.paidFees, 1000);
+    assert.equal(created.fees.remainingFees, 4000);
+    assert.equal(created.fees.feeStatus, 'PENDING');
+    assert.equal(created.fees.receiptNumber, '');
+
+    // 3. Student login sees pending fees + ONLY matching notifications (ALL, not SUMIT)
+    const stuLogin1 = await fetch(`${app.baseUrl}/api/student/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instituteId: 'SAMARTH', studentId: 'SAMFEE01', password: 'pass123' })
+    });
+    assert.equal(stuLogin1.status, 200);
+    const stuData1 = (await stuLogin1.json()).student;
+    assert.equal(stuData1.fees.remainingFees, 4000);
+    assert.equal(stuData1.fees.feeStatus, 'PENDING');
+    assert.ok(stuData1.notifications.some((n) => n.title === 'Exam Schedule'));
+    assert.ok(!stuData1.notifications.some((n) => n.title === 'Sumit Batch'));
+
+    // 4. Add installments #2..#4, verify 6th installment rejected cleanly
+    for (const amt of [1000, 1000, 1000]) {
+      const r = await fetch(`${app.baseUrl}/api/admin/students/${created.id}/installments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+        body: JSON.stringify({ amount: amt, paymentMode: 'UPI / Online' })
+      });
+      assert.equal(r.status, 201);
+    }
+
+    // Overpayment check (> remaining 1000)
+    const overPay = await fetch(`${app.baseUrl}/api/admin/students/${created.id}/installments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ amount: 1500, paymentMode: 'Cash' })
+    });
+    assert.equal(overPay.status, 400);
+
+    // Installment #5 completes fees and auto-generates institute receipt number
+    const inst5Res = await fetch(`${app.baseUrl}/api/admin/students/${created.id}/installments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ amount: 1000, paymentMode: 'Cash', note: 'Final payment' })
+    });
+    assert.equal(inst5Res.status, 201);
+    const paidStu = (await inst5Res.json()).student;
+    assert.equal(paidStu.fees.paidFees, 5000);
+    assert.equal(paidStu.fees.remainingFees, 0);
+    assert.equal(paidStu.fees.installmentCount, 5);
+    assert.equal(paidStu.fees.feeStatus, 'PAID');
+    assert.match(paidStu.fees.receiptNumber, /^SAMARTH-\d{4}$/);
+
+    // 6th installment blocked (max 5)
+    const inst6Res = await fetch(`${app.baseUrl}/api/admin/students/${created.id}/installments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ amount: 100 })
+    });
+    assert.equal(inst6Res.status, 400);
+
+    // Optional student photo update also persists
+    const photoUpdate = await fetch(`${app.baseUrl}/api/admin/students/${created.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ photoData: 'data:image/jpeg;base64,TESTPHOTO' })
+    });
+    assert.equal(photoUpdate.status, 200);
+    assert.equal((await photoUpdate.json()).student.photoData, 'data:image/jpeg;base64,TESTPHOTO');
+
+    // Re-login confirms receipt & photo appear on Student portal too
+    const stuLogin2 = await fetch(`${app.baseUrl}/api/student/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instituteId: 'SAMARTH', studentId: 'SAMFEE01', password: 'pass123' })
+    });
+    const stuData2 = (await stuLogin2.json()).student;
+    assert.equal(stuData2.photoData, 'data:image/jpeg;base64,TESTPHOTO');
+    assert.equal(stuData2.fees.feeStatus, 'PAID');
+    assert.equal(stuData2.fees.receiptNumber, paidStu.fees.receiptNumber);
+
+    // Delete 5th installment reverts student to PENDING and clears receipt
+    const lastInstId = paidStu.fees.installments[4].id;
+    const delInst = await fetch(`${app.baseUrl}/api/admin/installments/${lastInstId}`, {
+      method: 'DELETE',
+      headers: { Cookie: adminCookie }
+    });
+    assert.equal(delInst.status, 200);
+    const reverted = (await delInst.json()).student;
+    assert.equal(reverted.fees.feeStatus, 'PENDING');
+    assert.equal(reverted.fees.remainingFees, 1000);
+    assert.equal(reverted.fees.receiptNumber, '');
+  } finally {
+    await app.close();
+  }
+});

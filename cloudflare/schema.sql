@@ -34,6 +34,29 @@ CREATE TABLE IF NOT EXISTS students (
   daily_access_minutes INTEGER NOT NULL DEFAULT 0,
   daily_used_seconds INTEGER NOT NULL DEFAULT 0,
   usage_date TEXT NOT NULL DEFAULT '',
+  photo_data TEXT NOT NULL DEFAULT '',
+  total_fees INTEGER NOT NULL DEFAULT 0,
+  receipt_number TEXT NOT NULL DEFAULT '',
+  receipt_date TEXT NOT NULL DEFAULT '',
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS fee_installments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  student_id TEXT NOT NULL,
+  installment_no INTEGER NOT NULL,
+  amount INTEGER NOT NULL,
+  payment_mode TEXT NOT NULL DEFAULT 'Cash',
+  note TEXT NOT NULL DEFAULT '',
+  paid_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  institute_id TEXT NOT NULL DEFAULT 'ALL',
+  title TEXT NOT NULL,
+  message TEXT NOT NULL,
   is_active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL
 );

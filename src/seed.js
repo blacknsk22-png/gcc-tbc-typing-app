@@ -118,6 +118,43 @@ export function formatDailyHoursLabel(minutes) {
   return `${m} Minutes`;
 }
 
+export const MAX_FEE_INSTALLMENTS = 5;
+
+export function formatReceiptNumber(instituteId, seq) {
+  const prefix = String(instituteId || 'INST').trim().toUpperCase().replace(/[^A-Z0-9]/g, '') || 'INST';
+  return `${prefix}-${String(Number(seq) || 1).padStart(4, '0')}`;
+}
+
+export function computeFeeSummary(stu, installments = []) {
+  const totalFees = Math.max(0, Math.round(Number(stu?.totalFees ?? stu?.total_fees ?? 0) || 0));
+  const cleanInstallments = (installments || []).map((item, idx) => ({
+    id: item.id,
+    installmentNo: Number(item.installmentNo ?? item.installment_no ?? idx + 1) || idx + 1,
+    amount: Math.max(0, Math.round(Number(item.amount || 0))),
+    paymentMode: String(item.paymentMode ?? item.payment_mode ?? 'Cash'),
+    note: String(item.note || ''),
+    paidAt: String(item.paidAt ?? item.paid_at ?? '')
+  }));
+  const paidFees = cleanInstallments.reduce((sum, item) => sum + item.amount, 0);
+  const remainingFees = Math.max(0, totalFees - paidFees);
+  const installmentCount = cleanInstallments.length;
+  let feeStatus = 'NOT_SET';
+  if (totalFees > 0) {
+    feeStatus = remainingFees === 0 ? 'PAID' : 'PENDING';
+  }
+  return {
+    totalFees,
+    paidFees,
+    remainingFees,
+    installmentCount,
+    maxInstallments: MAX_FEE_INSTALLMENTS,
+    feeStatus,
+    receiptNumber: feeStatus === 'PAID' ? String(stu?.receiptNumber ?? stu?.receipt_number ?? '') : '',
+    receiptDate: feeStatus === 'PAID' ? String(stu?.receiptDate ?? stu?.receipt_date ?? '') : '',
+    installments: cleanInstallments
+  };
+}
+
 export function computeDailyAccessState(stu, nowMs = Date.now()) {
   const rawMin = Math.round(Number(stu?.dailyAccessMinutes ?? stu?.daily_access_minutes ?? 0) || 0);
   const dailyAccessMinutes = rawMin > 0 ? Math.min(1440, rawMin) : 0;

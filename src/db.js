@@ -69,6 +69,10 @@ export function initDb(dbPath) {
       daily_access_minutes INTEGER NOT NULL DEFAULT 0,
       daily_used_seconds INTEGER NOT NULL DEFAULT 0,
       usage_date TEXT NOT NULL DEFAULT '',
+      photo_data TEXT NOT NULL DEFAULT '',
+      total_fees INTEGER NOT NULL DEFAULT 0,
+      receipt_number TEXT NOT NULL DEFAULT '',
+      receipt_date TEXT NOT NULL DEFAULT '',
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
     );
@@ -118,6 +122,25 @@ export function initDb(dbPath) {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS fee_installments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      student_id TEXT NOT NULL,
+      installment_no INTEGER NOT NULL,
+      amount INTEGER NOT NULL,
+      payment_mode TEXT NOT NULL DEFAULT 'Cash',
+      note TEXT NOT NULL DEFAULT '',
+      paid_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS notifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      institute_id TEXT NOT NULL DEFAULT 'ALL',
+      title TEXT NOT NULL,
+      message TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    );
   `);
 
   // Safe column migrations if upgrading an existing typing.db file
@@ -147,6 +170,20 @@ export function initDb(dbPath) {
   if (!studentCols.includes('usage_date')) {
     db.exec(`ALTER TABLE students ADD COLUMN usage_date TEXT NOT NULL DEFAULT ''`);
   }
+  if (!studentCols.includes('photo_data')) {
+    db.exec(`ALTER TABLE students ADD COLUMN photo_data TEXT NOT NULL DEFAULT ''`);
+  }
+  if (!studentCols.includes('total_fees')) {
+    db.exec(`ALTER TABLE students ADD COLUMN total_fees INTEGER NOT NULL DEFAULT 0`);
+  }
+  if (!studentCols.includes('receipt_number')) {
+    db.exec(`ALTER TABLE students ADD COLUMN receipt_number TEXT NOT NULL DEFAULT ''`);
+  }
+  if (!studentCols.includes('receipt_date')) {
+    db.exec(`ALTER TABLE students ADD COLUMN receipt_date TEXT NOT NULL DEFAULT ''`);
+  }
+
+  db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('receipt_seq', '0')`).run();
 
   db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('portal_online', '1')`).run();
   db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('portal_duration_minutes', '0')`).run();

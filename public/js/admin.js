@@ -1,4 +1,14 @@
-import { LANGUAGE_LABELS, SUBJECT_OPTIONS, formatSubjectLabel, escapeHtml, apiJson } from './common.js?v=12';
+import {
+  LANGUAGE_LABELS,
+  SUBJECT_OPTIONS,
+  formatSubjectLabel,
+  escapeHtml,
+  apiJson,
+  formatInr,
+  compressImageToDataUrl,
+  buildOfficialReceiptHtml,
+  downloadOfficialReceiptHtml
+} from './common.js?v=13';
 
 const loginView = document.getElementById('loginView');
 const dashboardView = document.getElementById('dashboardView');
@@ -9,6 +19,11 @@ const adminAlert = document.getElementById('adminAlert');
 
 let cachedPassages = [];
 let cachedStudents = [];
+let cachedInstitutes = [];
+let cachedNotifications = [];
+let currentStudentPhotoData = '';
+let activeInstallmentStudentId = null;
+let activeReceiptStudent = null;
 let portalOnlineState = true;
 let portalCountdownTimer = null;
 
@@ -30,6 +45,8 @@ function switchTab(tabId) {
   });
   if (tabId === 'resultsTab') loadResults();
   if (tabId === 'institutesTab') loadInstitutes();
+  if (tabId === 'feesTab') renderFeesReport();
+  if (tabId === 'noticesTab') loadNotifications();
 }
 
 document.querySelectorAll('.tab-btn').forEach((btn) => {
@@ -255,7 +272,7 @@ async function checkAuth() {
     dashboardView.style.display = 'block';
     logoutBtn.style.display = 'inline-flex';
     document.getElementById('currentAdminUserLabel').textContent = me.username || 'admin';
-    await Promise.all([loadPortalStatus(), loadCloudStatus(), loadStudents(), loadPassages()]);
+    await Promise.all([loadPortalStatus(), loadCloudStatus(), loadInstitutes(), loadStudents(), loadPassages(), loadNotifications()]);
   } catch {
     loginView.style.display = 'block';
     dashboardView.style.display = 'none';
@@ -331,6 +348,16 @@ function formatDailyLimitCell(s) {
   return `<div><span class="badge badge-info">${label} / Day</span><div style="font-size:11px;color:var(--muted);margin-top:3px;">${formatPortalCountdown(rem)} left</div></div>`;
 }
 
+function formatStudentFeeCell(s) {
+  const f = s.fees || {};
+  const total = Number(f.totalFees) || 0;
+  if (total <= 0) return '<span style="font-size:12px;color:var(--muted);">Not Set</span>';
+  if (f.feeStatus === 'PAID') {
+    return `<div><span class="badge badge-pass">PAID ${formatInr(f.paidFees)}</span><div style="font-size:11px;color:#15803d;margin-top:3px;">Receipt: <strong>${escapeHtml(f.receiptNumber || '-')}</strong></div></div>`;
+  }
+  return `<div><span class="badge badge-fail">Due ${formatInr(f.remainingFees)}</span><div style="font-size:11px;color:var(--muted);margin-top:3px;">Paid ${formatInr(f.paidFees)} / ${formatInr(total)} (${f.installmentCount || 0}/5)</div></div>`;
+}
+
 async function loadStudents() {
   const q = document.getElementById('filterStuQuery').value.trim();
   const instituteId = document.getElementById('filterStuInst').value;
@@ -341,10 +368,11 @@ async function loadStudents() {
   const data = await apiJson(`/api/admin/students?${params.toString()}`);
   cachedStudents = data.students || [];
   document.getElementById('studentCountBadge').textContent = String(cachedStudents.length);
+  renderFeesReport();
 
   const tbody = document.getElementById('studentsTableBody');
   if (cachedStudents.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);">No students found.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);">No students found.</td></tr>';
     return;
   }
 
@@ -353,7 +381,12 @@ async function loadStudents() {
       (s) => `
       <tr>
         <td><strong>${escapeHtml(s.studentId)}</strong></td>
-        <td>${escapeHtml(s.fullName)}</td>
+        <td>
+          <div style="display:flex;align-items:center;gap:8px;">
+            ${s.photoData ? `<img class="student-thumb" src="${escapeHtml(s.photoData)}" alt="" />` : ''}
+            <span>${escapeHtml(s.fullName)}</span>
+          </div>
+        </td>
         <td><span class="badge badge-info">${escapeHtml(s.instituteId)}</span></td>
         <td>
           <div class="subject-badges-row" style="margin-top:0;">
@@ -363,12 +396,14 @@ async function loadStudents() {
           </div>
         </td>
         <td>${formatDailyLimitCell(s)}</td>
+        <td>${formatStudentFeeCell(s)}</td>
         <td>
           <span class="badge ${s.isActive ? 'badge-pass' : 'badge-fail'}">
             ${s.isActive ? 'Active' : 'Blocked'}
           </span>
         </td>
         <td style="white-space:nowrap;">
+          <button type="button" class="btn btn-sm btn-ghost fees-stu-btn" data-id="${s.id}" title="Fees &amp; Installments">₹ Fees</button>
           <button type="button" class="btn btn-sm ${s.isActive ? 'btn-ghost' : 'btn-success'} toggle-stu-btn" data-id="${s.id}" data-active="${s.isActive ? '1' : '0'}">
             ${s.isActive ? 'Block' : 'Unblock'}
           </button>
@@ -385,12 +420,48 @@ async function loadStudents() {
 document.getElementById('filterStuQuery').addEventListener('input', loadStudents);
 document.getElementById('filterStuInst').addEventListener('change', loadStudents);
 
+function setStudentPhotoPreview(dataUrl) {
+  currentStudentPhotoData = dataUrl || '';
+  const prev = document.getElementById('stuPhotoPreview');
+  const clrBtn = document.getElementById('clearStuPhotoBtn');
+  if (currentStudentPhotoData) {
+    prev.src = currentStudentPhotoData;
+    prev.style.display = 'inline-block';
+    clrBtn.style.display = 'inline-flex';
+  } else {
+    prev.style.display = 'none';
+    prev.removeAttribute('src');
+    clrBtn.style.display = 'none';
+  }
+}
+
+document.getElementById('stuPhotoFile').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const dataUrl = await compressImageToDataUrl(file, 220);
+    setStudentPhotoPreview(dataUrl);
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+document.getElementById('clearStuPhotoBtn').addEventListener('click', () => {
+  document.getElementById('stuPhotoFile').value = '';
+  setStudentPhotoPreview('');
+});
+
 function resetStudentForm() {
   document.getElementById('editStudentDbId').value = '';
   document.getElementById('studentForm').reset();
   document.getElementById('stuId').disabled = false;
   document.getElementById('stuDailyMinutes').value = '0';
+  document.getElementById('stuTotalFees').value = '0';
+  document.getElementById('stuInitialPaid').value = '0';
+  document.getElementById('stuInitialPaidGroup').style.display = 'block';
+  document.getElementById('stuInitialModeGroup').style.display = 'block';
   document.getElementById('stuActive').checked = true;
+  setStudentPhotoPreview('');
   renderSubjectCheckboxes(['eng-30']);
   document.getElementById('studentFormHeading').textContent = 'Add New Student ID & Password';
   document.getElementById('stuPwdHint').textContent = '';
@@ -414,9 +485,15 @@ document.getElementById('studentForm').addEventListener('submit', async (e) => {
     fullName: document.getElementById('stuName').value.trim(),
     password: document.getElementById('stuPwd').value,
     dailyAccessMinutes: Number(document.getElementById('stuDailyMinutes').value || 0),
+    photoData: currentStudentPhotoData,
+    totalFees: Math.max(0, Math.round(Number(document.getElementById('stuTotalFees').value || 0))),
     subjects,
     isActive: document.getElementById('stuActive').checked
   };
+  if (!editId) {
+    payload.initialPaidAmount = Math.max(0, Math.round(Number(document.getElementById('stuInitialPaid').value || 0)));
+    payload.initialPaymentMode = document.getElementById('stuInitialMode').value;
+  }
 
   try {
     if (editId) {
@@ -440,6 +517,12 @@ document.getElementById('studentForm').addEventListener('submit', async (e) => {
 });
 
 document.getElementById('studentsTableBody').addEventListener('click', async (e) => {
+  const feesBtn = e.target.closest('.fees-stu-btn');
+  if (feesBtn) {
+    openInstallmentModal(Number(feesBtn.dataset.id));
+    return;
+  }
+
   const toggleBtn = e.target.closest('.toggle-stu-btn');
   if (toggleBtn) {
     const id = Number(toggleBtn.dataset.id);
@@ -488,6 +571,10 @@ document.getElementById('studentsTableBody').addEventListener('click', async (e)
     const sel = document.getElementById('stuDailyMinutes');
     sel.value = Array.from(sel.options).some((o) => o.value === dMin) ? dMin : '0';
     document.getElementById('stuActive').checked = Boolean(s.isActive);
+    document.getElementById('stuTotalFees').value = String(Number(s.fees?.totalFees) || 0);
+    document.getElementById('stuInitialPaidGroup').style.display = 'none';
+    document.getElementById('stuInitialModeGroup').style.display = 'none';
+    setStudentPhotoPreview(s.photoData || '');
     renderSubjectCheckboxes(s.subjects || []);
     document.getElementById('studentFormHeading').textContent = `Edit Student: ${s.studentId}`;
     document.getElementById('saveStudentBtn').textContent = 'Update Student';
@@ -520,34 +607,11 @@ document.getElementById('studentsTableBody').addEventListener('click', async (e)
 });
 
 // --- Institutes & Photo Upload ---
-function compressImageToDataUrl(file, maxDim = 240) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        const w = Math.max(1, Math.round(img.width * scale));
-        const h = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL('image/jpeg', 0.84));
-      };
-      img.onerror = () => reject(new Error('Invalid image file.'));
-      img.src = reader.result;
-    };
-    reader.onerror = () => reject(new Error('Could not read file.'));
-    reader.readAsDataURL(file);
-  });
-}
-
 async function loadInstitutes() {
   const data = await apiJson('/api/admin/institutes');
+  cachedInstitutes = data.institutes || [];
   const grid = document.getElementById('institutesEditorGrid');
-  grid.innerHTML = (data.institutes || [])
+  grid.innerHTML = cachedInstitutes
     .map(
       (inst) => `
       <div class="portlet" style="padding:16px;" data-inst-card="${escapeHtml(inst.id)}">
@@ -863,6 +927,359 @@ document.getElementById('exportJsonBtn').addEventListener('click', () => {
   a.href = URL.createObjectURL(blob);
   a.download = `gcctbc-passages-suraj-prajapati.json`;
   a.click();
+});
+
+// --- Fees Report, Installments & Official Receipts ---
+function renderFeesReport() {
+  const q = (document.getElementById('filterFeeQuery')?.value || '').trim().toLowerCase();
+  const instFilter = document.getElementById('filterFeeInst')?.value || '';
+  const statusFilter = document.getElementById('filterFeeStatus')?.value || '';
+
+  let sumTotal = 0;
+  let sumPaid = 0;
+  let sumRemaining = 0;
+  let receiptsCount = 0;
+
+  const filtered = cachedStudents.filter((s) => {
+    const f = s.fees || {};
+    if (instFilter && s.instituteId !== instFilter) return false;
+    if (statusFilter && f.feeStatus !== statusFilter) return false;
+    if (q) {
+      const hay = `${s.studentId} ${s.fullName} ${f.receiptNumber || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  for (const s of filtered) {
+    const f = s.fees || {};
+    sumTotal += Number(f.totalFees) || 0;
+    sumPaid += Number(f.paidFees) || 0;
+    sumRemaining += Number(f.remainingFees) || 0;
+    if (f.receiptNumber) receiptsCount++;
+  }
+
+  document.getElementById('kpiTotalFees').textContent = formatInr(sumTotal);
+  document.getElementById('kpiPaidFees').textContent = formatInr(sumPaid);
+  document.getElementById('kpiRemainingFees').textContent = formatInr(sumRemaining);
+  document.getElementById('kpiReceiptsCount').textContent = String(receiptsCount);
+
+  const tbody = document.getElementById('feesTableBody');
+  if (filtered.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);">No student fee records match this filter.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered
+    .map((s) => {
+      const f = s.fees || {};
+      const statusBadge =
+        f.feeStatus === 'PAID'
+          ? `<div><span class="badge badge-pass">PAID IN FULL</span><div style="font-size:12px;margin-top:3px;">Receipt: <code>${escapeHtml(f.receiptNumber || '-')}</code></div></div>`
+          : f.feeStatus === 'PENDING'
+          ? '<span class="badge badge-fail">PENDING</span>'
+          : '<span class="badge badge-info">NOT SET</span>';
+      return `
+        <tr>
+          <td>
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${s.photoData ? `<img class="student-thumb" src="${escapeHtml(s.photoData)}" alt="" />` : ''}
+              <div><strong>${escapeHtml(s.fullName)}</strong><div style="font-size:11px;color:var(--muted);">${escapeHtml(s.studentId)}</div></div>
+            </div>
+          </td>
+          <td><span class="badge badge-info">${escapeHtml(s.instituteId)}</span></td>
+          <td><strong>${formatInr(f.totalFees)}</strong></td>
+          <td>${formatInr(f.paidFees)} <small style="color:var(--muted);">(${f.installmentCount || 0}/5)</small></td>
+          <td style="font-weight:700;color:${(f.remainingFees || 0) > 0 ? '#b45309' : '#15803d'};">${formatInr(f.remainingFees)}</td>
+          <td>${statusBadge}</td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn btn-sm btn-primary manage-fee-btn" data-id="${s.id}">Manage Fees</button>
+            ${f.feeStatus === 'PAID' ? `<button type="button" class="btn btn-sm btn-success view-receipt-btn" data-id="${s.id}">🧾 Receipt</button>` : ''}
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+document.getElementById('filterFeeQuery').addEventListener('input', renderFeesReport);
+document.getElementById('filterFeeInst').addEventListener('change', renderFeesReport);
+document.getElementById('filterFeeStatus').addEventListener('change', renderFeesReport);
+
+function findInstituteInfo(instituteId) {
+  return cachedInstitutes.find((i) => i.id === instituteId) || { id: instituteId, name: instituteId, address: '' };
+}
+
+function openReceiptModalForStudent(student) {
+  if (!student) return;
+  activeReceiptStudent = student;
+  document.getElementById('receiptModalBody').innerHTML = buildOfficialReceiptHtml(
+    student,
+    findInstituteInfo(student.instituteId)
+  );
+  document.getElementById('receiptModal').classList.remove('hidden');
+}
+
+document.getElementById('closeReceiptModalBtn').addEventListener('click', () => {
+  document.getElementById('receiptModal').classList.add('hidden');
+});
+document.getElementById('printReceiptBtn').addEventListener('click', () => {
+  window.print();
+});
+document.getElementById('downloadReceiptBtn').addEventListener('click', () => {
+  if (!activeReceiptStudent) return;
+  downloadOfficialReceiptHtml(activeReceiptStudent, findInstituteInfo(activeReceiptStudent.instituteId));
+});
+
+function renderInstallmentModalBody(student) {
+  const f = student.fees || {};
+  document.getElementById('instModalTitle').textContent = `Fees & Installments — ${student.fullName} (${student.studentId})`;
+  document.getElementById('modalTotalFeesInput').value = String(Number(f.totalFees) || 0);
+  document.getElementById('instModalSummary').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+      <div>
+        <div><strong>Total Fees:</strong> ${formatInr(f.totalFees)} &nbsp;|&nbsp; <strong>Paid:</strong> <span style="color:#15803d;font-weight:700;">${formatInr(f.paidFees)}</span> &nbsp;|&nbsp; <strong>Remaining:</strong> <span style="color:${(f.remainingFees || 0) > 0 ? '#b45309' : '#15803d'};font-weight:700;">${formatInr(f.remainingFees)}</span></div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px;">Installments: <strong>${f.installmentCount || 0} / 5</strong> ${f.receiptNumber ? `• Receipt No: <code>${escapeHtml(f.receiptNumber)}</code>` : ''}</div>
+      </div>
+      ${f.feeStatus === 'PAID' ? `<button type="button" id="modalOpenReceiptBtn" class="btn btn-sm btn-success">🧾 View / Download Receipt</button>` : ''}
+    </div>
+  `;
+
+  const tbody = document.getElementById('instModalHistoryBody');
+  const installments = f.installments || [];
+  if (installments.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">Abhi koi installment add nahi hui hai.</td></tr>';
+  } else {
+    tbody.innerHTML = installments
+      .map(
+        (inst) => `
+        <tr>
+          <td>#${inst.installmentNo}</td>
+          <td><strong>${formatInr(inst.amount)}</strong></td>
+          <td>${escapeHtml(inst.paymentMode)}</td>
+          <td>${escapeHtml(inst.note || '-')}</td>
+          <td>${new Date(inst.paidAt).toLocaleDateString('en-IN')}</td>
+          <td><button type="button" class="btn btn-sm btn-danger del-inst-btn" data-inst-id="${inst.id}">Delete</button></td>
+        </tr>
+      `
+      )
+      .join('');
+  }
+
+  const addForm = document.getElementById('addInstallmentForm');
+  const submitBtn = document.getElementById('submitNewInstBtn');
+  const hint = document.getElementById('newInstLimitHint');
+  if ((f.totalFees || 0) <= 0) {
+    submitBtn.disabled = true;
+    hint.textContent = 'Pehle upar Total Course Fees set karein.';
+  } else if ((f.installmentCount || 0) >= 5) {
+    submitBtn.disabled = true;
+    hint.textContent = 'Maximum 5 installments complete ho chuki hain.';
+  } else if ((f.remainingFees || 0) <= 0) {
+    submitBtn.disabled = true;
+    hint.textContent = 'Poori fees jama ho chuki hai! Official Receipt ready hai.';
+  } else {
+    submitBtn.disabled = false;
+    hint.textContent = `Remaining: ${formatInr(f.remainingFees)} • Installment #${(f.installmentCount || 0) + 1} of 5`;
+    document.getElementById('newInstAmount').max = String(f.remainingFees);
+    addForm.querySelector('#newInstAmount').value = '';
+    addForm.querySelector('#newInstNote').value = `${(f.installmentCount || 0) + 1} Installment`;
+  }
+}
+
+function openInstallmentModal(studentDbId) {
+  const s = cachedStudents.find((item) => item.id === studentDbId);
+  if (!s) return;
+  activeInstallmentStudentId = s.id;
+  renderInstallmentModalBody(s);
+  document.getElementById('installmentModal').classList.remove('hidden');
+}
+
+document.getElementById('closeInstModalBtn').addEventListener('click', () => {
+  document.getElementById('installmentModal').classList.add('hidden');
+  activeInstallmentStudentId = null;
+});
+
+document.getElementById('instModalSummary').addEventListener('click', (e) => {
+  if (e.target.closest('#modalOpenReceiptBtn')) {
+    const s = cachedStudents.find((item) => item.id === activeInstallmentStudentId);
+    if (s) openReceiptModalForStudent(s);
+  }
+});
+
+document.getElementById('totalFeesQuickForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!activeInstallmentStudentId) return;
+  const totalFees = Math.max(0, Math.round(Number(document.getElementById('modalTotalFeesInput').value || 0)));
+  try {
+    const res = await apiJson(`/api/admin/students/${activeInstallmentStudentId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ totalFees })
+    });
+    await loadStudents();
+    renderInstallmentModalBody(res.student);
+    showAlert('Total Fees updated!');
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+document.getElementById('addInstallmentForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!activeInstallmentStudentId) return;
+  const amount = Math.round(Number(document.getElementById('newInstAmount').value || 0));
+  const paymentMode = document.getElementById('newInstMode').value;
+  const note = document.getElementById('newInstNote').value.trim();
+  try {
+    const res = await apiJson(`/api/admin/students/${activeInstallmentStudentId}/installments`, {
+      method: 'POST',
+      body: JSON.stringify({ amount, paymentMode, note })
+    });
+    await loadStudents();
+    renderInstallmentModalBody(res.student);
+    showAlert(
+      res.student.fees?.receiptNumber
+        ? `Installment added & Receipt ${res.student.fees.receiptNumber} generated!`
+        : 'Installment recorded!'
+    );
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+document.getElementById('instModalHistoryBody').addEventListener('click', async (e) => {
+  const delBtn = e.target.closest('.del-inst-btn');
+  if (!delBtn) return;
+  try {
+    const res = await apiJson(`/api/admin/installments/${Number(delBtn.dataset.instId)}`, { method: 'DELETE' });
+    await loadStudents();
+    if (res.student) renderInstallmentModalBody(res.student);
+    showAlert('Installment removed.');
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+document.getElementById('feesTableBody').addEventListener('click', (e) => {
+  const manageBtn = e.target.closest('.manage-fee-btn');
+  if (manageBtn) {
+    openInstallmentModal(Number(manageBtn.dataset.id));
+    return;
+  }
+  const receiptBtn = e.target.closest('.view-receipt-btn');
+  if (receiptBtn) {
+    const s = cachedStudents.find((item) => item.id === Number(receiptBtn.dataset.id));
+    if (s) openReceiptModalForStudent(s);
+  }
+});
+
+// --- Class Notifications CRUD ---
+async function loadNotifications() {
+  try {
+    const data = await apiJson('/api/admin/notifications');
+    cachedNotifications = data.notifications || [];
+    const tbody = document.getElementById('noticesTableBody');
+    if (cachedNotifications.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">Abhi koi class notification nahi hai.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = cachedNotifications
+      .map(
+        (n) => `
+        <tr>
+          <td><span class="badge badge-info">${escapeHtml(n.instituteId)}</span></td>
+          <td><strong>${escapeHtml(n.title)}</strong></td>
+          <td style="max-width:260px;white-space:pre-wrap;font-size:13px;">${escapeHtml(n.message)}</td>
+          <td><span class="badge ${n.isActive ? 'badge-pass' : 'badge-fail'}">${n.isActive ? 'Active' : 'Hidden'}</span></td>
+          <td style="font-size:12px;">${new Date(n.updatedAt).toLocaleDateString('en-IN')}</td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn btn-sm btn-ghost toggle-notice-btn" data-id="${n.id}" data-active="${n.isActive ? '1' : '0'}">${n.isActive ? 'Hide' : 'Show'}</button>
+            <button type="button" class="btn btn-sm btn-primary edit-notice-btn" data-id="${n.id}">Edit</button>
+            <button type="button" class="btn btn-sm btn-danger del-notice-btn" data-id="${n.id}">Delete</button>
+          </td>
+        </tr>
+      `
+      )
+      .join('');
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+}
+
+function resetNoticeForm() {
+  document.getElementById('editNoticeId').value = '';
+  document.getElementById('noticeForm').reset();
+  document.getElementById('noticeInstitute').value = 'ALL';
+  document.getElementById('noticeActive').checked = true;
+  document.getElementById('noticeFormHeading').textContent = '📢 Add Class Notification (Student Login par dikhega)';
+  document.getElementById('saveNoticeBtn').textContent = 'Publish Notice';
+  document.getElementById('cancelNoticeEditBtn').style.display = 'none';
+}
+
+document.getElementById('cancelNoticeEditBtn').addEventListener('click', resetNoticeForm);
+
+document.getElementById('noticeForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const editId = document.getElementById('editNoticeId').value;
+  const payload = {
+    instituteId: document.getElementById('noticeInstitute').value,
+    title: document.getElementById('noticeTitle').value.trim(),
+    message: document.getElementById('noticeMessage').value.trim(),
+    isActive: document.getElementById('noticeActive').checked
+  };
+  try {
+    if (editId) {
+      await apiJson(`/api/admin/notifications/${editId}`, { method: 'PUT', body: JSON.stringify(payload) });
+      showAlert('Notification updated!');
+    } else {
+      await apiJson('/api/admin/notifications', { method: 'POST', body: JSON.stringify(payload) });
+      showAlert('Class Notification published! Students ko login karte hi dikhega.');
+    }
+    resetNoticeForm();
+    await loadNotifications();
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+document.getElementById('noticesTableBody').addEventListener('click', async (e) => {
+  const toggleBtn = e.target.closest('.toggle-notice-btn');
+  if (toggleBtn) {
+    try {
+      await apiJson(`/api/admin/notifications/${Number(toggleBtn.dataset.id)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ isActive: toggleBtn.dataset.active !== '1' })
+      });
+      await loadNotifications();
+    } catch (err) {
+      showAlert(err.message, 'error');
+    }
+    return;
+  }
+  const editBtn = e.target.closest('.edit-notice-btn');
+  if (editBtn) {
+    const n = cachedNotifications.find((item) => item.id === Number(editBtn.dataset.id));
+    if (!n) return;
+    document.getElementById('editNoticeId').value = String(n.id);
+    document.getElementById('noticeInstitute').value = n.instituteId;
+    document.getElementById('noticeTitle').value = n.title;
+    document.getElementById('noticeMessage').value = n.message;
+    document.getElementById('noticeActive').checked = Boolean(n.isActive);
+    document.getElementById('noticeFormHeading').textContent = `Edit Notification #${n.id}`;
+    document.getElementById('saveNoticeBtn').textContent = 'Update Notice';
+    document.getElementById('cancelNoticeEditBtn').style.display = 'inline-flex';
+    return;
+  }
+  const delBtn = e.target.closest('.del-notice-btn');
+  if (delBtn) {
+    try {
+      await apiJson(`/api/admin/notifications/${Number(delBtn.dataset.id)}`, { method: 'DELETE' });
+      showAlert('Notification deleted.');
+      await loadNotifications();
+    } catch (err) {
+      showAlert(err.message, 'error');
+    }
+  }
 });
 
 // --- Results ---

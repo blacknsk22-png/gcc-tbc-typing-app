@@ -8,6 +8,9 @@ import {
   getIstDateStr,
   computeDailyAccessState,
   formatDailyHoursLabel,
+  MAX_FEE_INSTALLMENTS,
+  formatReceiptNumber,
+  computeFeeSummary,
   DEFAULT_SAMARTH_PHOTO,
   DEFAULT_SUMIT_PHOTO
 } from '../src/seed.js';
@@ -121,11 +124,13 @@ const CREATE_TABLE_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, display_name TEXT NOT NULL, email TEXT NOT NULL DEFAULT '', otp_hash TEXT NOT NULL DEFAULT '', otp_expires_at INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, username TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS institutes (id TEXT PRIMARY KEY, name TEXT NOT NULL, address TEXT NOT NULL, photo_data TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS students (id INTEGER PRIMARY KEY AUTOINCREMENT, student_id TEXT UNIQUE NOT NULL, full_name TEXT NOT NULL, institute_id TEXT NOT NULL REFERENCES institutes(id), password_hash TEXT NOT NULL, subjects TEXT NOT NULL DEFAULT '["eng-30","eng-40","eng-50","eng-60","mar-30","mar-40","hin-30","hin-40"]', practice_minutes INTEGER NOT NULL DEFAULT 7, daily_access_minutes INTEGER NOT NULL DEFAULT 0, daily_used_seconds INTEGER NOT NULL DEFAULT 0, usage_date TEXT NOT NULL DEFAULT '', is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS students (id INTEGER PRIMARY KEY AUTOINCREMENT, student_id TEXT UNIQUE NOT NULL, full_name TEXT NOT NULL, institute_id TEXT NOT NULL REFERENCES institutes(id), password_hash TEXT NOT NULL, subjects TEXT NOT NULL DEFAULT '["eng-30","eng-40","eng-50","eng-60","mar-30","mar-40","hin-30","hin-40"]', practice_minutes INTEGER NOT NULL DEFAULT 7, daily_access_minutes INTEGER NOT NULL DEFAULT 0, daily_used_seconds INTEGER NOT NULL DEFAULT 0, usage_date TEXT NOT NULL DEFAULT '', photo_data TEXT NOT NULL DEFAULT '', total_fees INTEGER NOT NULL DEFAULT 0, receipt_number TEXT NOT NULL DEFAULT '', receipt_date TEXT NOT NULL DEFAULT '', is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS student_sessions (token TEXT PRIMARY KEY, student_id TEXT NOT NULL, institute_id TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS passages (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, language TEXT NOT NULL CHECK(language IN ('eng', 'mar', 'hin')), speed INTEGER NOT NULL CHECK(speed IN (30, 40, 50, 60)), content TEXT NOT NULL, word_count INTEGER NOT NULL DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, passage_id INTEGER, passage_title TEXT NOT NULL, student_id TEXT NOT NULL DEFAULT '', student_name TEXT NOT NULL DEFAULT 'Guest', institute TEXT NOT NULL DEFAULT 'GENERAL', language TEXT NOT NULL, speed INTEGER NOT NULL, timed TEXT NOT NULL, elapsed_seconds INTEGER NOT NULL DEFAULT 0, marks INTEGER NOT NULL, total_marks INTEGER NOT NULL DEFAULT 40, mistakes INTEGER NOT NULL DEFAULT 0, gross_wpm INTEGER NOT NULL DEFAULT 0, net_wpm INTEGER NOT NULL DEFAULT 0, accuracy INTEGER NOT NULL DEFAULT 0, result_label TEXT NOT NULL, typed_text TEXT NOT NULL, created_at TEXT NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`
+  `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS fee_installments (id INTEGER PRIMARY KEY AUTOINCREMENT, student_id TEXT NOT NULL, installment_no INTEGER NOT NULL, amount INTEGER NOT NULL, payment_mode TEXT NOT NULL DEFAULT 'Cash', note TEXT NOT NULL DEFAULT '', paid_at TEXT NOT NULL, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS notifications (id INTEGER PRIMARY KEY AUTOINCREMENT, institute_id TEXT NOT NULL DEFAULT 'ALL', title TEXT NOT NULL, message TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`
 ];
 
 const initializedDbs = new WeakSet();
@@ -148,8 +153,21 @@ async function ensureDbReady(db, env) {
   if (!stuCols.has('usage_date')) {
     await db.prepare(`ALTER TABLE students ADD COLUMN usage_date TEXT NOT NULL DEFAULT ''`).run();
   }
+  if (!stuCols.has('photo_data')) {
+    await db.prepare(`ALTER TABLE students ADD COLUMN photo_data TEXT NOT NULL DEFAULT ''`).run();
+  }
+  if (!stuCols.has('total_fees')) {
+    await db.prepare(`ALTER TABLE students ADD COLUMN total_fees INTEGER NOT NULL DEFAULT 0`).run();
+  }
+  if (!stuCols.has('receipt_number')) {
+    await db.prepare(`ALTER TABLE students ADD COLUMN receipt_number TEXT NOT NULL DEFAULT ''`).run();
+  }
+  if (!stuCols.has('receipt_date')) {
+    await db.prepare(`ALTER TABLE students ADD COLUMN receipt_date TEXT NOT NULL DEFAULT ''`).run();
+  }
 
   const now = new Date().toISOString();
+  await db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('receipt_seq', '0')`).run();
   await db
     .prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('portal_online', '1')`)
     .run();
@@ -264,6 +282,79 @@ async function getAdminSession(db, request) {
   return row;
 }
 
+async function getStudentInstallments(db, studentId) {
+  const res = await db
+    .prepare(
+      `SELECT id, student_id AS studentId, installment_no AS installmentNo, amount, payment_mode AS paymentMode, note, paid_at AS paidAt, created_at AS createdAt
+       FROM fee_installments WHERE student_id = ? ORDER BY installment_no ASC, id ASC`
+    )
+    .bind(studentId)
+    .all();
+  return res.results || [];
+}
+
+async function allocateReceiptNumber(db, instituteId) {
+  const row = await db.prepare(`SELECT value FROM settings WHERE key = 'receipt_seq'`).first();
+  const nextSeq = (Number(row?.value || 0) || 0) + 1;
+  await db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('receipt_seq', ?)`).bind(String(nextSeq)).run();
+  return formatReceiptNumber(instituteId, nextSeq);
+}
+
+async function syncAndFetchStudentRow(db, rowId) {
+  const stu = await db
+    .prepare(
+      `SELECT s.id, s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
+              s.subjects, s.practice_minutes AS practiceMinutes,
+              s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
+              s.usage_date AS usageDate, s.photo_data AS photoData,
+              s.total_fees AS totalFees, s.receipt_number AS receiptNumber, s.receipt_date AS receiptDate,
+              s.is_active AS isActive, s.created_at AS createdAt, i.name AS instituteName
+       FROM students s JOIN institutes i ON i.id = s.institute_id WHERE s.id = ?`
+    )
+    .bind(rowId)
+    .first();
+  if (!stu) return null;
+  const installments = await getStudentInstallments(db, stu.studentId);
+  const feeState = computeFeeSummary(stu, installments);
+  let receiptNumber = String(stu.receiptNumber || '');
+  let receiptDate = String(stu.receiptDate || '');
+  if (feeState.totalFees > 0 && feeState.remainingFees === 0) {
+    if (!receiptNumber) {
+      receiptNumber = await allocateReceiptNumber(db, stu.instituteId);
+      receiptDate = new Date().toISOString();
+      await db
+        .prepare('UPDATE students SET receipt_number = ?, receipt_date = ? WHERE id = ?')
+        .bind(receiptNumber, receiptDate, stu.id)
+        .run();
+    }
+  } else if (receiptNumber) {
+    receiptNumber = '';
+    receiptDate = '';
+    await db.prepare(`UPDATE students SET receipt_number = '', receipt_date = '' WHERE id = ?`).bind(stu.id).run();
+  }
+  return {
+    ...stu,
+    photoData: String(stu.photoData || ''),
+    practiceMinutes: Number(stu.practiceMinutes) || 7,
+    subjects: parseSubjects(stu.subjects),
+    ...computeDailyAccessState(stu),
+    fees: { ...feeState, receiptNumber, receiptDate }
+  };
+}
+
+async function getActiveStudentNotifications(db, instituteId) {
+  const res = await db
+    .prepare(
+      `SELECT id, institute_id AS instituteId, title, message, created_at AS createdAt, updated_at AS updatedAt
+       FROM notifications
+       WHERE is_active = 1 AND (institute_id = 'ALL' OR institute_id = ?)
+       ORDER BY id DESC LIMIT 10`
+    )
+    .bind(instituteId)
+    .all();
+  return res.results || [];
+}
+
 async function getStudentSession(db, request) {
   const token = request.headers.get('X-Student-Token') || '';
   if (!token) return null;
@@ -275,10 +366,12 @@ async function getStudentSession(db, request) {
   }
   const stu = await db
     .prepare(
-      `SELECT s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
+      `SELECT s.id, s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
               s.subjects, s.practice_minutes AS practiceMinutes,
               s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
-              s.usage_date AS usageDate, s.is_active AS isActive,
+              s.usage_date AS usageDate, s.photo_data AS photoData,
+              s.total_fees AS totalFees, s.receipt_number AS receiptNumber, s.receipt_date AS receiptDate,
+              s.is_active AS isActive,
               i.name AS instituteName, i.address AS instituteAddress, i.photo_data AS institutePhoto
        FROM students s
        JOIN institutes i ON i.id = s.institute_id
@@ -291,11 +384,16 @@ async function getStudentSession(db, request) {
     return null;
   }
   const access = computeDailyAccessState(stu);
+  const synced = await syncAndFetchStudentRow(db, stu.id);
+  const notifications = await getActiveStudentNotifications(db, stu.instituteId);
   return {
     ...stu,
+    photoData: String(stu.photoData || ''),
     practiceMinutes: Number(stu.practiceMinutes) || 7,
     subjects: parseSubjects(stu.subjects),
-    ...access
+    ...access,
+    fees: synced.fees,
+    notifications
   };
 }
 
@@ -373,10 +471,12 @@ export default {
 
         const student = await db
           .prepare(
-            `SELECT s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
+            `SELECT s.id, s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
                     s.password_hash AS passwordHash, s.subjects, s.practice_minutes AS practiceMinutes,
                     s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
-                    s.usage_date AS usageDate, s.is_active AS isActive,
+                    s.usage_date AS usageDate, s.photo_data AS photoData,
+                    s.total_fees AS totalFees, s.receipt_number AS receiptNumber, s.receipt_date AS receiptDate,
+                    s.is_active AS isActive,
                     i.name AS instituteName, i.address AS instituteAddress, i.photo_data AS institutePhoto
              FROM students s
              JOIN institutes i ON i.id = s.institute_id
@@ -408,6 +508,9 @@ export default {
           .bind(token, student.studentId, student.instituteId, expiresAt)
           .run();
 
+        const synced = await syncAndFetchStudentRow(db, student.id);
+        const notifications = await getActiveStudentNotifications(db, student.instituteId);
+
         return jsonRes(200, {
           ok: true,
           studentToken: token,
@@ -418,9 +521,12 @@ export default {
             instituteName: student.instituteName,
             instituteAddress: student.instituteAddress,
             institutePhoto: student.institutePhoto,
+            photoData: String(student.photoData || ''),
             practiceMinutes: Number(student.practiceMinutes) || 7,
             subjects: parseSubjects(student.subjects),
-            ...access
+            ...access,
+            fees: synced.fees,
+            notifications
           }
         });
       }
@@ -797,20 +903,37 @@ export default {
                   `SELECT s.id, s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
                           s.subjects, s.practice_minutes AS practiceMinutes,
                           s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
-                          s.usage_date AS usageDate, s.is_active AS isActive,
-                          s.created_at AS createdAt, i.name AS instituteName
+                          s.usage_date AS usageDate, s.photo_data AS photoData,
+                          s.total_fees AS totalFees, s.receipt_number AS receiptNumber, s.receipt_date AS receiptDate,
+                          s.is_active AS isActive, s.created_at AS createdAt, i.name AS instituteName
                    FROM students s JOIN institutes i ON i.id = s.institute_id
                    WHERE ${clauses.join(' AND ')} ORDER BY s.id DESC`
                 )
                 .bind(...params)
                 .all()
             ).results || [];
+          const allInsts =
+            (
+              await db
+                .prepare(
+                  `SELECT id, student_id AS studentId, installment_no AS installmentNo, amount, payment_mode AS paymentMode, note, paid_at AS paidAt, created_at AS createdAt
+                   FROM fee_installments ORDER BY installment_no ASC, id ASC`
+                )
+                .all()
+            ).results || [];
+          const byStu = new Map();
+          for (const inst of allInsts) {
+            if (!byStu.has(inst.studentId)) byStu.set(inst.studentId, []);
+            byStu.get(inst.studentId).push(inst);
+          }
           return jsonRes(200, {
             students: rows.map((s) => ({
               ...s,
+              photoData: String(s.photoData || ''),
               practiceMinutes: Number(s.practiceMinutes) || 7,
               subjects: parseSubjects(s.subjects),
-              ...computeDailyAccessState(s)
+              ...computeDailyAccessState(s),
+              fees: computeFeeSummary(s, byStu.get(s.studentId) || [])
             }))
           });
         }
@@ -825,10 +948,18 @@ export default {
           const practiceMinutes = Math.round(Number(body.practiceMinutes ?? 7));
           const rawDaily = Math.round(Number(body.dailyAccessMinutes ?? 0));
           const dailyAccessMinutes = Number.isFinite(rawDaily) && rawDaily > 0 ? Math.min(1440, rawDaily) : 0;
+          const photoData = typeof body.photoData === 'string' ? body.photoData.trim() : '';
+          const totalFees = Math.max(0, Math.round(Number(body.totalFees ?? 0) || 0));
+          const initialPaidAmount = Math.max(0, Math.round(Number(body.initialPaidAmount ?? 0) || 0));
+          const initialPaymentMode = String(body.initialPaymentMode || 'Cash').trim() || 'Cash';
+          const initialNote = String(body.initialNote || 'First Installment').trim();
           if (studentId.length < 3 || !fullName || password.length < 4) {
             return jsonRes(400, { error: 'Valid Student ID (min 3 chars), Full Name & Password (min 4 chars) required.' });
           }
           if (subjects.length === 0) return jsonRes(400, { error: 'Select at least one subject for this student.' });
+          if (initialPaidAmount > totalFees) {
+            return jsonRes(400, { error: 'Initial paid fees cannot exceed Total Fees.' });
+          }
           const instExists = await db.prepare('SELECT id FROM institutes WHERE id = ?').bind(instituteId).first();
           if (!instExists) return jsonRes(400, { error: 'Invalid institute selected.' });
           const dup = await db.prepare('SELECT id FROM students WHERE UPPER(student_id) = ?').bind(studentId).first();
@@ -836,31 +967,23 @@ export default {
           const now = new Date().toISOString();
           const info = await db
             .prepare(
-              `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, is_active, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 1, ?)`
+              `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, receipt_number, receipt_date, is_active, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, '', '', 1, ?)`
             )
-            .bind(studentId, fullName, instituteId, await hashPassword(password), JSON.stringify(subjects), Number.isFinite(practiceMinutes) ? practiceMinutes : 7, dailyAccessMinutes, getIstDateStr(), now)
+            .bind(studentId, fullName, instituteId, await hashPassword(password), JSON.stringify(subjects), Number.isFinite(practiceMinutes) ? practiceMinutes : 7, dailyAccessMinutes, getIstDateStr(), photoData, totalFees, now)
             .run();
           const rowId = Number(info.meta?.last_row_id ?? info.lastInsertRowid);
-          const student = await db
-            .prepare(
-              `SELECT s.id, s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
-                      s.subjects, s.practice_minutes AS practiceMinutes,
-                      s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
-                      s.usage_date AS usageDate, s.is_active AS isActive,
-                      s.created_at AS createdAt, i.name AS instituteName
-               FROM students s JOIN institutes i ON i.id = s.institute_id WHERE s.id = ?`
-            )
-            .bind(rowId)
-            .first();
-          return jsonRes(201, {
-            student: {
-              ...student,
-              practiceMinutes: Number(student.practiceMinutes) || 7,
-              subjects: parseSubjects(student.subjects),
-              ...computeDailyAccessState(student)
-            }
-          });
+          if (initialPaidAmount > 0) {
+            await db
+              .prepare(
+                `INSERT INTO fee_installments (student_id, installment_no, amount, payment_mode, note, paid_at, created_at)
+                 VALUES (?, 1, ?, ?, ?, ?, ?)`
+              )
+              .bind(studentId, initialPaidAmount, initialPaymentMode, initialNote, now, now)
+              .run();
+          }
+          const student = await syncAndFetchStudentRow(db, rowId);
+          return jsonRes(201, { student });
         }
 
         const adminStuMatch = pathname.match(/^\/api\/admin\/students\/(\d+)$/);
@@ -882,40 +1005,143 @@ export default {
                 : Number(existing.daily_access_minutes) || 0;
             const nextUsedSeconds = body.resetDailyUsage ? 0 : Number(existing.daily_used_seconds) || 0;
             const nextUsageDate = body.resetDailyUsage ? getIstDateStr() : String(existing.usage_date || '');
+            const photoData = body.photoData !== undefined ? String(body.photoData || '').trim() : String(existing.photo_data || '');
+            const totalFees =
+              body.totalFees !== undefined ? Math.max(0, Math.round(Number(body.totalFees) || 0)) : Math.max(0, Number(existing.total_fees) || 0);
             if (!fullName) return jsonRes(400, { error: 'Full name is required.' });
             if (subjects.length === 0) return jsonRes(400, { error: 'Select at least one subject for this student.' });
             if (password && password.length < 4) return jsonRes(400, { error: 'Password must be at least 4 characters.' });
             const nextHash = password ? await hashPassword(password) : existing.password_hash;
             await db
-              .prepare(`UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, practice_minutes = ?, daily_access_minutes = ?, daily_used_seconds = ?, usage_date = ?, is_active = ? WHERE id = ?`)
-              .bind(fullName, instituteId, nextHash, JSON.stringify(subjects), practiceMinutes, dailyAccessMinutes, nextUsedSeconds, nextUsageDate, isActive, id)
+              .prepare(`UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, practice_minutes = ?, daily_access_minutes = ?, daily_used_seconds = ?, usage_date = ?, photo_data = ?, total_fees = ?, is_active = ? WHERE id = ?`)
+              .bind(fullName, instituteId, nextHash, JSON.stringify(subjects), practiceMinutes, dailyAccessMinutes, nextUsedSeconds, nextUsageDate, photoData, totalFees, isActive, id)
               .run();
             if (!isActive) {
               await db.prepare('DELETE FROM student_sessions WHERE student_id = ?').bind(existing.student_id).run();
             }
-            const student = await db
-              .prepare(
-                `SELECT s.id, s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
-                        s.subjects, s.practice_minutes AS practiceMinutes,
-                        s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
-                        s.usage_date AS usageDate, s.is_active AS isActive,
-                        s.created_at AS createdAt, i.name AS instituteName
-                 FROM students s JOIN institutes i ON i.id = s.institute_id WHERE s.id = ?`
-              )
-              .bind(id)
-              .first();
-            return jsonRes(200, {
-              student: {
-                ...student,
-                practiceMinutes: Number(student.practiceMinutes) || 7,
-                subjects: parseSubjects(student.subjects),
-                ...computeDailyAccessState(student)
-              }
-            });
+            const student = await syncAndFetchStudentRow(db, id);
+            return jsonRes(200, { student });
           }
           if (method === 'DELETE') {
             await db.prepare('DELETE FROM student_sessions WHERE student_id = ?').bind(existing.student_id).run();
+            await db.prepare('DELETE FROM fee_installments WHERE student_id = ?').bind(existing.student_id).run();
             await db.prepare('DELETE FROM students WHERE id = ?').bind(id).run();
+            return jsonRes(200, { ok: true });
+          }
+        }
+
+        const adminStuInstMatch = pathname.match(/^\/api\/admin\/students\/(\d+)\/installments$/);
+        if (method === 'POST' && adminStuInstMatch) {
+          const id = Number(adminStuInstMatch[1]);
+          const stu = await db.prepare('SELECT id, student_id, total_fees FROM students WHERE id = ?').bind(id).first();
+          if (!stu) return jsonRes(404, { error: 'Student not found.' });
+          const totalFees = Math.max(0, Number(stu.total_fees) || 0);
+          if (totalFees <= 0) return jsonRes(400, { error: 'Set Total Fees for this student before adding installments.' });
+          const body = await readJsonBody(request);
+          const amount = Math.round(Number(body.amount || 0));
+          const paymentMode = String(body.paymentMode || 'Cash').trim() || 'Cash';
+          const note = String(body.note || '').trim();
+          const paidAt = String(body.paidAt || '').trim() || new Date().toISOString();
+          if (!Number.isFinite(amount) || amount <= 0) {
+            return jsonRes(400, { error: 'Enter a valid installment amount greater than ₹0.' });
+          }
+          const existingInst = await getStudentInstallments(db, stu.student_id);
+          if (existingInst.length >= MAX_FEE_INSTALLMENTS) {
+            return jsonRes(400, { error: `Maximum ${MAX_FEE_INSTALLMENTS} installments are allowed per student.` });
+          }
+          const currentPaid = existingInst.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+          const remaining = Math.max(0, totalFees - currentPaid);
+          if (amount > remaining) {
+            return jsonRes(400, { error: `Amount exceeds remaining fees (₹${remaining}).` });
+          }
+          const now = new Date().toISOString();
+          const nextNo = existingInst.length + 1;
+          await db
+            .prepare(
+              `INSERT INTO fee_installments (student_id, installment_no, amount, payment_mode, note, paid_at, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)`
+            )
+            .bind(stu.student_id, nextNo, amount, paymentMode, note, paidAt, now)
+            .run();
+          const student = await syncAndFetchStudentRow(db, stu.id);
+          return jsonRes(201, { student });
+        }
+
+        const adminInstDelMatch = pathname.match(/^\/api\/admin\/installments\/(\d+)$/);
+        if (method === 'DELETE' && adminInstDelMatch) {
+          const instId = Number(adminInstDelMatch[1]);
+          const inst = await db.prepare('SELECT id, student_id FROM fee_installments WHERE id = ?').bind(instId).first();
+          if (!inst) return jsonRes(404, { error: 'Installment not found.' });
+          await db.prepare('DELETE FROM fee_installments WHERE id = ?').bind(instId).run();
+          const remainingRows = await getStudentInstallments(db, inst.student_id);
+          for (let idx = 0; idx < remainingRows.length; idx++) {
+            await db.prepare('UPDATE fee_installments SET installment_no = ? WHERE id = ?').bind(idx + 1, remainingRows[idx].id).run();
+          }
+          const stuRow = await db.prepare('SELECT id FROM students WHERE student_id = ?').bind(inst.student_id).first();
+          const student = stuRow ? await syncAndFetchStudentRow(db, stuRow.id) : null;
+          return jsonRes(200, { ok: true, student });
+        }
+
+        if (method === 'GET' && pathname === '/api/admin/notifications') {
+          const rows =
+            (
+              await db
+                .prepare(
+                  `SELECT id, institute_id AS instituteId, title, message, is_active AS isActive, created_at AS createdAt, updated_at AS updatedAt
+                   FROM notifications ORDER BY id DESC`
+                )
+                .all()
+            ).results || [];
+          return jsonRes(200, { notifications: rows });
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/notifications') {
+          const body = await readJsonBody(request);
+          const instituteId = String(body.instituteId || 'ALL').trim().toUpperCase();
+          const title = String(body.title || '').trim();
+          const message = String(body.message || '').trim();
+          const isActive = body.isActive === undefined ? 1 : body.isActive ? 1 : 0;
+          if (!['ALL', 'SAMARTH', 'SUMIT'].includes(instituteId)) return jsonRes(400, { error: 'Invalid institute target.' });
+          if (!title || !message) return jsonRes(400, { error: 'Notification title and message are required.' });
+          const now = new Date().toISOString();
+          const info = await db
+            .prepare(`INSERT INTO notifications (institute_id, title, message, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`)
+            .bind(instituteId, title, message, isActive, now, now)
+            .run();
+          const rowId = Number(info.meta?.last_row_id ?? info.lastInsertRowid);
+          const notification = await db
+            .prepare(`SELECT id, institute_id AS instituteId, title, message, is_active AS isActive, created_at AS createdAt, updated_at AS updatedAt FROM notifications WHERE id = ?`)
+            .bind(rowId)
+            .first();
+          return jsonRes(201, { notification });
+        }
+
+        const adminNoticeMatch = pathname.match(/^\/api\/admin\/notifications\/(\d+)$/);
+        if (adminNoticeMatch) {
+          const id = Number(adminNoticeMatch[1]);
+          const existing = await db.prepare('SELECT * FROM notifications WHERE id = ?').bind(id).first();
+          if (!existing) return jsonRes(404, { error: 'Notification not found.' });
+          if (method === 'PUT') {
+            const body = await readJsonBody(request);
+            const instituteId = String(body.instituteId ?? existing.institute_id).trim().toUpperCase();
+            const title = String(body.title ?? existing.title).trim();
+            const message = String(body.message ?? existing.message).trim();
+            const isActive = body.isActive === undefined ? existing.is_active : body.isActive ? 1 : 0;
+            if (!['ALL', 'SAMARTH', 'SUMIT'].includes(instituteId)) return jsonRes(400, { error: 'Invalid institute target.' });
+            if (!title || !message) return jsonRes(400, { error: 'Notification title and message are required.' });
+            const now = new Date().toISOString();
+            await db
+              .prepare(`UPDATE notifications SET institute_id = ?, title = ?, message = ?, is_active = ?, updated_at = ? WHERE id = ?`)
+              .bind(instituteId, title, message, isActive, now, id)
+              .run();
+            const notification = await db
+              .prepare(`SELECT id, institute_id AS instituteId, title, message, is_active AS isActive, created_at AS createdAt, updated_at AS updatedAt FROM notifications WHERE id = ?`)
+              .bind(id)
+              .first();
+            return jsonRes(200, { notification });
+          }
+          if (method === 'DELETE') {
+            await db.prepare('DELETE FROM notifications WHERE id = ?').bind(id).run();
             return jsonRes(200, { ok: true });
           }
         }
@@ -1022,12 +1248,16 @@ export default {
 
         if (method === 'GET' && pathname === '/api/admin/backup') {
           const institutes = (await db.prepare(`SELECT id, name, address, photo_data AS photoData, updated_at AS updatedAt FROM institutes ORDER BY CASE id WHEN 'SAMARTH' THEN 1 WHEN 'SUMIT' THEN 2 ELSE 3 END`).all()).results || [];
-          const students = ((await db.prepare(`SELECT id, student_id AS studentId, full_name AS fullName, institute_id AS instituteId, password_hash AS passwordHash, subjects, practice_minutes AS practiceMinutes, daily_access_minutes AS dailyAccessMinutes, daily_used_seconds AS dailyUsedSeconds, usage_date AS usageDate, is_active AS isActive, created_at AS createdAt FROM students ORDER BY id ASC`).all()).results || []).map((s) => ({
+          const students = ((await db.prepare(`SELECT id, student_id AS studentId, full_name AS fullName, institute_id AS instituteId, password_hash AS passwordHash, subjects, practice_minutes AS practiceMinutes, daily_access_minutes AS dailyAccessMinutes, daily_used_seconds AS dailyUsedSeconds, usage_date AS usageDate, photo_data AS photoData, total_fees AS totalFees, receipt_number AS receiptNumber, receipt_date AS receiptDate, is_active AS isActive, created_at AS createdAt FROM students ORDER BY id ASC`).all()).results || []).map((s) => ({
             ...s,
+            photoData: String(s.photoData || ''),
+            totalFees: Number(s.totalFees) || 0,
             practiceMinutes: Number(s.practiceMinutes) || 7,
             subjects: parseSubjects(s.subjects),
             ...computeDailyAccessState(s)
           }));
+          const feeInstallments = (await db.prepare(`SELECT id, student_id AS studentId, installment_no AS installmentNo, amount, payment_mode AS paymentMode, note, paid_at AS paidAt, created_at AS createdAt FROM fee_installments ORDER BY id ASC`).all()).results || [];
+          const notifications = (await db.prepare(`SELECT id, institute_id AS instituteId, title, message, is_active AS isActive, created_at AS createdAt, updated_at AS updatedAt FROM notifications ORDER BY id ASC`).all()).results || [];
           const passages = (await db.prepare(`SELECT id, title, language, speed, content, word_count AS wordCount, is_active AS isActive, created_at AS createdAt, updated_at AS updatedAt FROM passages ORDER BY id ASC`).all()).results || [];
           return jsonRes(200, {
             format: 'gcctbc-typing-backup-v1',
@@ -1036,6 +1266,8 @@ export default {
             portal: await getPortalStatus(db),
             institutes,
             students,
+            feeInstallments,
+            notifications,
             passages
           });
         }
@@ -1047,8 +1279,10 @@ export default {
           const rawPassages = Array.isArray(backupObj.passages) ? backupObj.passages : [];
           const rawStudents = Array.isArray(backupObj.students) ? backupObj.students : [];
           const rawInstitutes = Array.isArray(backupObj.institutes) ? backupObj.institutes : [];
+          const rawInstallments = Array.isArray(backupObj.feeInstallments) ? backupObj.feeInstallments : [];
+          const rawNotices = Array.isArray(backupObj.notifications) ? backupObj.notifications : [];
           const rawPortal = backupObj.portal && typeof backupObj.portal === 'object' ? backupObj.portal : null;
-          if (rawPassages.length === 0 && rawStudents.length === 0 && rawInstitutes.length === 0 && !rawPortal) {
+          if (rawPassages.length === 0 && rawStudents.length === 0 && rawInstitutes.length === 0 && !rawPortal && rawNotices.length === 0) {
             return jsonRes(400, { error: 'Backup file does not contain valid passages, students, or institutes.' });
           }
 
@@ -1091,6 +1325,7 @@ export default {
           if (rawStudents.length > 0) {
             if (mode === 'replace') {
               await db.prepare('DELETE FROM student_sessions').run();
+              await db.prepare('DELETE FROM fee_installments').run();
               await db.prepare('DELETE FROM students').run();
             }
             for (const stu of rawStudents) {
@@ -1112,17 +1347,57 @@ export default {
               const dailyAccessMinutes = Math.max(0, Math.min(1440, Math.round(Number(stu.dailyAccessMinutes ?? 0) || 0)));
               const dailyUsedSeconds = Math.max(0, Math.round(Number(stu.dailyUsedSeconds ?? 0) || 0));
               const usageDate = String(stu.usageDate || '');
+              const photoData = String(stu.photoData || '');
+              const totalFees = Math.max(0, Math.round(Number(stu.totalFees ?? 0) || 0));
+              const receiptNumber = String(stu.receiptNumber || '');
+              const receiptDate = String(stu.receiptDate || '');
               const isActive = stu.isActive === undefined ? 1 : stu.isActive ? 1 : 0;
               await db
                 .prepare(
-                  `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, is_active, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(student_id) DO UPDATE SET full_name = excluded.full_name, institute_id = excluded.institute_id, password_hash = excluded.password_hash, subjects = excluded.subjects, practice_minutes = excluded.practice_minutes, daily_access_minutes = excluded.daily_access_minutes, daily_used_seconds = excluded.daily_used_seconds, usage_date = excluded.usage_date, is_active = excluded.is_active`
+                  `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, receipt_number, receipt_date, is_active, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(student_id) DO UPDATE SET full_name = excluded.full_name, institute_id = excluded.institute_id, password_hash = excluded.password_hash, subjects = excluded.subjects, practice_minutes = excluded.practice_minutes, daily_access_minutes = excluded.daily_access_minutes, daily_used_seconds = excluded.daily_used_seconds, usage_date = excluded.usage_date, photo_data = excluded.photo_data, total_fees = excluded.total_fees, receipt_number = excluded.receipt_number, receipt_date = excluded.receipt_date, is_active = excluded.is_active`
                 )
-                .bind(studentId, fullName, instituteId, pwdHash, JSON.stringify(finalSubjects), practiceMinutes, dailyAccessMinutes, dailyUsedSeconds, usageDate, isActive, String(stu.createdAt || now))
+                .bind(studentId, fullName, instituteId, pwdHash, JSON.stringify(finalSubjects), practiceMinutes, dailyAccessMinutes, dailyUsedSeconds, usageDate, photoData, totalFees, receiptNumber, receiptDate, isActive, String(stu.createdAt || now))
                 .run();
               if (!isActive) await db.prepare('DELETE FROM student_sessions WHERE student_id = ?').bind(studentId).run();
               restoredStudents++;
+            }
+          }
+
+          if (rawInstallments.length > 0) {
+            if (mode === 'replace') await db.prepare('DELETE FROM fee_installments').run();
+            for (const inst of rawInstallments) {
+              const stuId = String(inst?.studentId || '').trim().toUpperCase();
+              const amount = Math.max(0, Math.round(Number(inst?.amount || 0)));
+              if (!stuId || amount <= 0) continue;
+              const existingCount = (await db.prepare('SELECT COUNT(*) AS cnt FROM fee_installments WHERE student_id = ?').bind(stuId).first())?.cnt || 0;
+              if (existingCount >= MAX_FEE_INSTALLMENTS) continue;
+              const duplicate = await db
+                .prepare('SELECT id FROM fee_installments WHERE student_id = ? AND installment_no = ? AND amount = ? AND paid_at = ?')
+                .bind(stuId, Number(inst.installmentNo || existingCount + 1), amount, String(inst.paidAt || now))
+                .first();
+              if (duplicate) continue;
+              await db
+                .prepare(`INSERT INTO fee_installments (student_id, installment_no, amount, payment_mode, note, paid_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+                .bind(stuId, existingCount + 1, amount, String(inst.paymentMode || 'Cash'), String(inst.note || ''), String(inst.paidAt || now), String(inst.createdAt || now))
+                .run();
+            }
+          }
+
+          if (rawNotices.length > 0) {
+            if (mode === 'replace') await db.prepare('DELETE FROM notifications').run();
+            for (const n of rawNotices) {
+              const title = String(n?.title || '').trim();
+              const message = String(n?.message || '').trim();
+              const instId = String(n?.instituteId || 'ALL').trim().toUpperCase();
+              if (!title || !message) continue;
+              const dupNotice = await db.prepare('SELECT id FROM notifications WHERE institute_id = ? AND title = ? AND message = ?').bind(instId, title, message).first();
+              if (dupNotice) continue;
+              await db
+                .prepare(`INSERT INTO notifications (institute_id, title, message, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`)
+                .bind(instId, title, message, n.isActive ? 1 : 0, String(n.createdAt || now), String(n.updatedAt || now))
+                .run();
             }
           }
 

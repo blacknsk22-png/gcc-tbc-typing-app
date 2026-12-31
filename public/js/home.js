@@ -1,4 +1,14 @@
-import { LANGUAGE_LABELS, SPEEDS_BY_LANGUAGE, SUBJECT_OPTIONS, formatSubjectLabel, escapeHtml, apiJson } from './common.js?v=12';
+import {
+  LANGUAGE_LABELS,
+  SPEEDS_BY_LANGUAGE,
+  SUBJECT_OPTIONS,
+  formatSubjectLabel,
+  escapeHtml,
+  apiJson,
+  formatInr,
+  buildOfficialReceiptHtml,
+  downloadOfficialReceiptHtml
+} from './common.js?v=13';
 
 let currentStep = 1;
 const maxSteps = 4;
@@ -183,6 +193,66 @@ function applyAssignedSubjectConstraints() {
   }
 }
 
+function renderStudentExtras(student) {
+  const stuPhotoEl = document.getElementById('bannerStuPhoto');
+  if (stuPhotoEl) {
+    if (student.photoData) {
+      stuPhotoEl.src = student.photoData;
+      stuPhotoEl.style.display = 'block';
+    } else {
+      stuPhotoEl.style.display = 'none';
+      stuPhotoEl.removeAttribute('src');
+    }
+  }
+
+  const noticesBox = document.getElementById('studentNoticesBox');
+  const notices = Array.isArray(student.notifications) ? student.notifications : [];
+  if (noticesBox) {
+    if (notices.length > 0) {
+      noticesBox.innerHTML = notices
+        .map(
+          (n) => `
+          <div class="notice-card">
+            <div class="notice-card-title">
+              <span>📢 ${escapeHtml(n.title)}</span>
+              <span class="badge badge-info">${n.instituteId === 'ALL' ? 'All Institutes' : escapeHtml(n.instituteId)} Notice</span>
+            </div>
+            <div class="notice-card-body">${escapeHtml(n.message)}</div>
+          </div>
+        `
+        )
+        .join('');
+      noticesBox.style.display = 'flex';
+    } else {
+      noticesBox.innerHTML = '';
+      noticesBox.style.display = 'none';
+    }
+  }
+
+  const pendingCard = document.getElementById('studentFeePendingCard');
+  const paidCard = document.getElementById('studentFeePaidCard');
+  const fees = student.fees || {};
+  if (pendingCard && paidCard) {
+    if ((Number(fees.totalFees) || 0) > 0 && (Number(fees.remainingFees) || 0) > 0) {
+      document.getElementById('studentFeePendingText').textContent =
+        `Aapki ${formatInr(fees.remainingFees)} fees remaining hai. Kripya samay par fees jama karein.`;
+      document.getElementById('studentFeePendingSub').textContent =
+        `Total Fees: ${formatInr(fees.totalFees)} • Paid: ${formatInr(fees.paidFees)} (${fees.installmentCount || 0}/${fees.maxInstallments || 5} Installments)`;
+      document.getElementById('studentFeePendingBadge').textContent = `Remaining: ${formatInr(fees.remainingFees)}`;
+      pendingCard.style.display = 'flex';
+      paidCard.style.display = 'none';
+    } else if (fees.feeStatus === 'PAID') {
+      document.getElementById('studentFeePaidText').textContent =
+        `${student.instituteName} Receipt No: ${fees.receiptNumber || '-'} • Total Paid: ${formatInr(fees.paidFees)}`;
+      pendingCard.style.display = 'none';
+      paidCard.style.display = 'flex';
+    } else {
+      pendingCard.style.display = 'none';
+      paidCard.style.display = 'none';
+    }
+  }
+}
+
 function showAuthenticatedUI(student) {
   currentStudent = student;
   studentLoginView.style.display = 'none';
@@ -200,6 +270,7 @@ function showAuthenticatedUI(student) {
   document.getElementById('headerTitle').textContent = student.instituteName;
   document.getElementById('headerSubtitle').textContent = `${student.instituteAddress} • GCC-TBC Typing Practice`;
 
+  renderStudentExtras(student);
   applyAssignedSubjectConstraints();
   startStudentDailyMonitor(student);
   populateSpeeds();
@@ -253,6 +324,31 @@ document.getElementById('studentLoginForm').addEventListener('submit', async (e)
 document.getElementById('studentLogoutBtn').addEventListener('click', async () => {
   await apiJson('/api/student/logout', { method: 'POST' });
   showLoginUI();
+});
+
+const receiptModal = document.getElementById('receiptModal');
+document.getElementById('openMyReceiptBtn')?.addEventListener('click', () => {
+  if (!currentStudent) return;
+  document.getElementById('receiptModalBody').innerHTML = buildOfficialReceiptHtml(currentStudent, {
+    name: currentStudent.instituteName,
+    address: currentStudent.instituteAddress,
+    photoData: currentStudent.institutePhoto
+  });
+  receiptModal.classList.remove('hidden');
+});
+document.getElementById('closeReceiptModalBtn')?.addEventListener('click', () => {
+  receiptModal.classList.add('hidden');
+});
+document.getElementById('printReceiptBtn')?.addEventListener('click', () => {
+  window.print();
+});
+document.getElementById('downloadReceiptBtn')?.addEventListener('click', () => {
+  if (!currentStudent) return;
+  downloadOfficialReceiptHtml(currentStudent, {
+    name: currentStudent.instituteName,
+    address: currentStudent.instituteAddress,
+    photoData: currentStudent.institutePhoto
+  });
 });
 
 function selectedLanguage() {

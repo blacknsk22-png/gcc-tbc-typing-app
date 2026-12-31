@@ -211,6 +211,49 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     });
     assert.equal(restore.status, 200);
     assert.equal(restore.json.counts.passages, backup.json.passages.length);
+
+    // 8. Worker D1: Optional photo, 5 installments, auto receipt & notifications
+    const noticeRes = await callWorker(d1, '/api/admin/notifications', {
+      method: 'POST',
+      headers: { 'X-Admin-Token': adminToken },
+      body: { instituteId: 'SAMARTH', title: 'Samarth Notice', message: 'Lab opens at 7 AM' }
+    });
+    assert.equal(noticeRes.status, 201);
+
+    const feeStuRes = await callWorker(d1, '/api/admin/students', {
+      method: 'POST',
+      headers: { 'X-Admin-Token': adminToken },
+      body: {
+        instituteId: 'SAMARTH',
+        studentId: 'SAMARTH950',
+        fullName: 'Priya Jadhav',
+        password: 'pass123',
+        subjects: ['eng-30'],
+        photoData: 'data:image/jpeg;base64,WORKERPHOTO',
+        totalFees: 3000,
+        initialPaidAmount: 1000
+      }
+    });
+    assert.equal(feeStuRes.status, 201);
+    assert.equal(feeStuRes.json.student.fees.remainingFees, 2000);
+    assert.equal(feeStuRes.json.student.photoData, 'data:image/jpeg;base64,WORKERPHOTO');
+
+    const instComplete = await callWorker(d1, `/api/admin/students/${feeStuRes.json.student.id}/installments`, {
+      method: 'POST',
+      headers: { 'X-Admin-Token': adminToken },
+      body: { amount: 2000, paymentMode: 'UPI / Online', note: 'Final' }
+    });
+    assert.equal(instComplete.status, 201);
+    assert.equal(instComplete.json.student.fees.feeStatus, 'PAID');
+    assert.match(instComplete.json.student.fees.receiptNumber, /^SAMARTH-\d{4}$/);
+
+    const feeStuLogin = await callWorker(d1, '/api/student/login', {
+      method: 'POST',
+      body: { instituteId: 'SAMARTH', studentId: 'SAMARTH950', password: 'pass123' }
+    });
+    assert.equal(feeStuLogin.status, 200);
+    assert.equal(feeStuLogin.json.student.fees.receiptNumber, instComplete.json.student.fees.receiptNumber);
+    assert.ok(feeStuLogin.json.student.notifications.some((n) => n.title === 'Samarth Notice'));
   } finally {
     sqlite.close();
   }

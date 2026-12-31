@@ -1,5 +1,5 @@
-import { LANGUAGE_LABELS, formatTime, escapeHtml, apiJson } from './common.js?v=12';
-import { RemingtonGailEngine, CdacIsmMarathiEngine, CDAC_KEYBOARD_ROWS } from './remington.js?v=12';
+import { LANGUAGE_LABELS, formatTime, escapeHtml, apiJson } from './common.js?v=13';
+import { RemingtonGailEngine, CdacIsmMarathiEngine, CDAC_KEYBOARD_ROWS } from './remington.js?v=13';
 
 const EXAM_SECONDS = 7 * 60;
 
