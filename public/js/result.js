@@ -1,4 +1,4 @@
-import { LANGUAGE_LABELS, formatTime, apiJson } from './common.js';
+import { LANGUAGE_LABELS, formatTime, apiJson } from './common.js?v=5';
 
 async function loadResult() {
   const qs = new URLSearchParams(window.location.search);
@@ -14,6 +14,22 @@ async function loadResult() {
   try {
     const data = await apiJson(`/api/attempts/${encodeURIComponent(id)}`);
     const { attempt, questionText, evaluation } = data;
+
+    try {
+      const instData = await apiJson('/api/institutes');
+      const inst = (instData.institutes || []).find((i) => i.id === attempt.institute);
+      if (inst) {
+        if (inst.photoData) {
+          const img = document.getElementById('resultInstPhoto');
+          img.src = inst.photoData;
+          img.style.display = 'block';
+        }
+        document.getElementById('resultBrandTitle').textContent =
+          `${inst.name} — Developer by SURAJ PRAJAPATI`;
+      }
+    } catch {
+      // ignore
+    }
 
     document.getElementById('attemptSub').textContent =
       `${attempt.passageTitle} • ${LANGUAGE_LABELS[attempt.language] || attempt.language} ${attempt.speed} WPM • ${
@@ -31,10 +47,9 @@ async function loadResult() {
     badge.textContent = evaluation.resultLabel;
     badge.className = `badge ${evaluation.passed ? 'badge-pass' : 'badge-fail'}`;
 
-    document.getElementById('questionInfo').textContent =
-      `${evaluation.expectedWords} Words`;
-    document.getElementById('studentInfo').textContent =
-      `Student: ${attempt.studentName}`;
+    document.getElementById('questionInfo').textContent = `${evaluation.expectedWords} Words`;
+    const stuLabel = attempt.studentId ? `${attempt.studentName} (${attempt.studentId})` : attempt.studentName;
+    document.getElementById('studentInfo').textContent = `${attempt.institute}: ${stuLabel}`;
 
     document.getElementById('questionText').textContent = questionText;
     document.getElementById('answerDiff').innerHTML = evaluation.diffHtml || '<em>(No text typed)</em>';
@@ -43,6 +58,10 @@ async function loadResult() {
     const pqs = attempt.passageId ? `?passageId=${attempt.passageId}` : '';
     restartBtn.href = `/${attempt.language}/${attempt.timed}/${attempt.speed}/${pqs}`;
   } catch (err) {
+    if (String(err.message).toLowerCase().includes('login')) {
+      window.location.replace('/');
+      return;
+    }
     errorBox.textContent = err.message;
     errorBox.style.display = 'block';
   }

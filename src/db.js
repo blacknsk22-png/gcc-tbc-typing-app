@@ -71,6 +71,18 @@ export function countWords(text) {
   return clean ? clean.split(/\s+/).length : 0;
 }
 
+const DEFAULT_SAMARTH_PHOTO =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1976d2"/><stop offset="100%" stop-color="#0d47a1"/></linearGradient></defs><rect width="120" height="120" rx="24" fill="url(#g1)"/><text x="60" y="64" text-anchor="middle" font-family="Arial,sans-serif" font-size="38" font-weight="700" fill="#fff">SC</text><text x="60" y="92" text-anchor="middle" font-family="Arial,sans-serif" font-size="12" font-weight="700" fill="#bbdefb">SAMARTH</text></svg>`
+  );
+
+const DEFAULT_SUMIT_PHOTO =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#00897b"/><stop offset="100%" stop-color="#004d40"/></linearGradient></defs><rect width="120" height="120" rx="24" fill="url(#g2)"/><text x="60" y="64" text-anchor="middle" font-family="Arial,sans-serif" font-size="38" font-weight="700" fill="#fff">ST</text><text x="60" y="92" text-anchor="middle" font-family="Arial,sans-serif" font-size="12" font-weight="700" fill="#b2dfdb">SUMIT</text></svg>`
+  );
+
 export function initDb(dbPath) {
   const resolved = dbPath || process.env.DB_PATH || path.join(process.cwd(), 'data', 'typing.db');
   if (resolved !== ':memory:') {
@@ -87,12 +99,40 @@ export function initDb(dbPath) {
       username TEXT UNIQUE NOT NULL,
       password_hash TEXT NOT NULL,
       display_name TEXT NOT NULL,
+      email TEXT NOT NULL DEFAULT '',
+      otp_hash TEXT NOT NULL DEFAULT '',
+      otp_expires_at INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS sessions (
       token TEXT PRIMARY KEY,
       username TEXT NOT NULL,
+      expires_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS institutes (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      address TEXT NOT NULL,
+      photo_data TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS students (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      student_id TEXT UNIQUE NOT NULL,
+      full_name TEXT NOT NULL,
+      institute_id TEXT NOT NULL REFERENCES institutes(id),
+      password_hash TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS student_sessions (
+      token TEXT PRIMARY KEY,
+      student_id TEXT NOT NULL,
+      institute_id TEXT NOT NULL,
       expires_at INTEGER NOT NULL
     );
 
@@ -112,6 +152,7 @@ export function initDb(dbPath) {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       passage_id INTEGER,
       passage_title TEXT NOT NULL,
+      student_id TEXT NOT NULL DEFAULT '',
       student_name TEXT NOT NULL DEFAULT 'Guest',
       institute TEXT NOT NULL DEFAULT 'GENERAL',
       language TEXT NOT NULL,
@@ -135,19 +176,65 @@ export function initDb(dbPath) {
     );
   `);
 
+  // Safe column migrations if upgrading an existing typing.db file
+  const userCols = db.prepare(`PRAGMA table_info(users)`).all().map((c) => c.name);
+  if (!userCols.includes('email')) db.exec(`ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''`);
+  if (!userCols.includes('otp_hash')) db.exec(`ALTER TABLE users ADD COLUMN otp_hash TEXT NOT NULL DEFAULT ''`);
+  if (!userCols.includes('otp_expires_at')) db.exec(`ALTER TABLE users ADD COLUMN otp_expires_at INTEGER NOT NULL DEFAULT 0`);
+
+  const attemptCols = db.prepare(`PRAGMA table_info(attempts)`).all().map((c) => c.name);
+  if (!attemptCols.includes('student_id')) db.exec(`ALTER TABLE attempts ADD COLUMN student_id TEXT NOT NULL DEFAULT ''`);
+
   db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('portal_online', '1')`).run();
   db.prepare(
     `INSERT OR IGNORE INTO settings (key, value) VALUES ('offline_message', 'Practice Portal is currently turned OFF by SURAJ PRAJAPATI. Please check back later.')`
   ).run();
+  db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('email_provider', 'emailjs')`).run();
+  db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('emailjs_service_id', '')`).run();
+  db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('emailjs_template_id', '')`).run();
+  db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('emailjs_public_key', '')`).run();
+  db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('resend_api_key', '')`).run();
+  db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('resend_from', '')`).run();
 
   const now = new Date().toISOString();
+
+  // Seed both institutes
+  const instStmt = db.prepare(`
+    INSERT OR IGNORE INTO institutes (id, name, address, photo_data, updated_at)
+    VALUES (?, ?, ?, ?, ?)
+  `);
+  instStmt.run(
+    'SAMARTH',
+    'Samarth Computer Typing Institute',
+    'Ashoknagar, Satpur, Nashik',
+    DEFAULT_SAMARTH_PHOTO,
+    now
+  );
+  instStmt.run(
+    'SUMIT',
+    'Sumit Computer Typing Institute',
+    'Pawan Nagar, Nashik',
+    DEFAULT_SUMIT_PHOTO,
+    now
+  );
 
   // Ensure default admin account exists
   const adminCount = db.prepare('SELECT COUNT(*) AS cnt FROM users').get().cnt;
   if (adminCount === 0) {
     db.prepare(
-      'INSERT INTO users (username, password_hash, display_name, created_at) VALUES (?, ?, ?, ?)'
-    ).run('admin', hashPassword('admin123'), 'SURAJ PRAJAPATI', now);
+      'INSERT INTO users (username, password_hash, display_name, email, created_at) VALUES (?, ?, ?, ?, ?)'
+    ).run('admin', hashPassword('admin123'), 'SURAJ PRAJAPATI', '', now);
+  }
+
+  // Seed 1 demo student per institute only if students table is empty
+  const studentCount = db.prepare('SELECT COUNT(*) AS cnt FROM students').get().cnt;
+  if (studentCount === 0) {
+    const stuStmt = db.prepare(`
+      INSERT INTO students (student_id, full_name, institute_id, password_hash, is_active, created_at)
+      VALUES (?, ?, ?, ?, 1, ?)
+    `);
+    stuStmt.run('SAMARTH101', 'Demo Student (Samarth)', 'SAMARTH', hashPassword('123456'), now);
+    stuStmt.run('SUMIT101', 'Demo Student (Sumit)', 'SUMIT', hashPassword('123456'), now);
   }
 
   // Seed starter passages only when passages table is empty

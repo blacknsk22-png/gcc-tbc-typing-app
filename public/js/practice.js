@@ -1,5 +1,5 @@
-import { LANGUAGE_LABELS, formatTime, escapeHtml, apiJson } from './common.js?v=4';
-import { RemingtonGailEngine, CdacIsmMarathiEngine, CDAC_KEYBOARD_ROWS } from './remington.js?v=4';
+import { LANGUAGE_LABELS, formatTime, escapeHtml, apiJson } from './common.js?v=5';
+import { RemingtonGailEngine, CdacIsmMarathiEngine, CDAC_KEYBOARD_ROWS } from './remington.js?v=5';
 
 const EXAM_SECONDS = 7 * 60; // 7 minutes
 
@@ -434,6 +434,38 @@ document.getElementById('changePassageBtn').addEventListener('click', async () =
   }
 });
 
-fetchPassage().then((ok) => {
-  if (ok) startFiveSecondCountdown();
+async function ensurePracticeAuth() {
+  try {
+    const me = await apiJson('/api/student/me');
+    if (me.authenticated && me.student) {
+      const s = me.student;
+      const photo = document.getElementById('practiceInstPhoto');
+      if (s.institutePhoto) {
+        photo.src = s.institutePhoto;
+        photo.style.display = 'block';
+      }
+      document.getElementById('practiceBrandTitle').textContent =
+        `${s.instituteName} (${s.studentId}) — Developer by SURAJ PRAJAPATI`;
+      document.getElementById('countdownInstLabel').innerHTML =
+        `${escapeHtml(s.instituteName)} (${escapeHtml(s.instituteAddress)}) • <strong>Developer by SURAJ PRAJAPATI</strong>`;
+      return true;
+    }
+  } catch {
+    // check admin fallback
+  }
+  try {
+    const admin = await apiJson('/api/admin/me');
+    if (admin.authenticated) return true;
+  } catch {
+    // not logged in
+  }
+  window.location.replace('/');
+  return false;
+}
+
+ensurePracticeAuth().then((allowed) => {
+  if (!allowed) return;
+  fetchPassage().then((ok) => {
+    if (ok) startFiveSecondCountdown();
+  });
 });

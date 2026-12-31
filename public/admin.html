@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Passage Manager &amp; Admin — SURAJ PRAJAPATI</title>
+  <title>Admin Portal — Developer by SURAJ PRAJAPATI</title>
   <meta name="author" content="SURAJ PRAJAPATI" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
@@ -12,8 +12,8 @@
     <div class="card">
       <div class="card-header">
         <div>
-          <h2>Passage Manager &amp; Admin Portal</h2>
-          <div class="subtitle">Sumit &amp; Samarth Computer Typing Institute • Developer: SURAJ PRAJAPATI</div>
+          <h2>Admin Portal — Samarth &amp; Sumit Typing Institutes</h2>
+          <div class="subtitle">Developer by SURAJ PRAJAPATI</div>
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <a href="/" class="btn btn-sm btn-white-outline">← Practice Home</a>
@@ -23,13 +23,15 @@
 
       <div class="card-body">
         <!-- Login View -->
-        <section id="loginView" style="max-width:420px;margin:16px auto;">
+        <section id="loginView" style="max-width:440px;margin:16px auto;">
           <h3 style="margin-top:0;">Admin Login</h3>
-          <p style="color:var(--muted);font-size:14px;">Sign in to add, edit, or delete typing passages.</p>
+          <p style="color:var(--muted);font-size:14px;">Sign in to manage Institutes, Photos, Students, Passages &amp; Results.</p>
           <div id="loginError" class="alert alert-error" style="display:none;"></div>
+          <div id="loginSuccess" class="alert alert-success" style="display:none;"></div>
+
           <form id="loginForm">
             <div class="form-group">
-              <label for="loginUsername">Username</label>
+              <label for="loginUsername">Admin User ID</label>
               <input id="loginUsername" class="form-control" type="text" value="admin" required />
             </div>
             <div class="form-group">
@@ -37,7 +39,42 @@
               <input id="loginPassword" class="form-control" type="password" placeholder="Enter admin password" required />
             </div>
             <button type="submit" class="btn btn-primary" style="width:100%;">Sign In</button>
+            <div style="text-align:right;margin-top:10px;">
+              <button type="button" id="showForgotBtn" class="btn btn-sm btn-ghost">Forgot User ID / Password? (Verify via Email OTP)</button>
+            </div>
           </form>
+
+          <!-- Forgot Password via Email OTP -->
+          <div id="forgotBox" style="display:none;margin-top:18px;padding-top:16px;border-top:1px solid var(--border);">
+            <h4 style="margin-top:0;">Reset Admin User ID / Password via Email OTP</h4>
+            <div class="form-group">
+              <label for="forgotEmail">Registered Admin Email ID</label>
+              <div style="display:flex;gap:8px;">
+                <input id="forgotEmail" type="email" class="form-control" placeholder="yourname@gmail.com" />
+                <button type="button" id="forgotSendOtpBtn" class="btn btn-sm btn-primary" style="white-space:nowrap;">Send OTP</button>
+              </div>
+            </div>
+            <form id="forgotResetForm">
+              <div class="form-group">
+                <label for="forgotOtp">6-Digit Email OTP</label>
+                <input id="forgotOtp" type="text" class="form-control" placeholder="Enter OTP received in email" required />
+              </div>
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="forgotNewUser">New User ID (Optional)</label>
+                  <input id="forgotNewUser" type="text" class="form-control" placeholder="Leave blank to keep" />
+                </div>
+                <div class="form-group">
+                  <label for="forgotNewPwd">New Password</label>
+                  <input id="forgotNewPwd" type="password" class="form-control" minlength="4" placeholder="Min 4 chars" required />
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;justify-content:space-between;">
+                <button type="button" id="cancelForgotBtn" class="btn btn-ghost">Cancel</button>
+                <button type="submit" class="btn btn-success">Verify OTP &amp; Reset</button>
+              </div>
+            </form>
+          </div>
         </section>
 
         <!-- Dashboard View -->
@@ -54,22 +91,97 @@
                 </div>
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                <input id="portalOfflineMsg" class="form-control" type="text" style="width:260px;padding:6px 10px;font-size:13px;" placeholder="Offline message (optional)" />
+                <input id="portalOfflineMsg" class="form-control" type="text" style="width:240px;padding:6px 10px;font-size:13px;" placeholder="Offline message (optional)" />
                 <button type="button" id="togglePortalBtn" class="btn btn-sm btn-danger">Turn Portal OFF (Band)</button>
               </div>
             </div>
           </div>
 
           <div class="tabs">
-            <button type="button" class="tab-btn active" data-tab="passagesTab">Passages (<span id="passageCountBadge">0</span>)</button>
+            <button type="button" class="tab-btn active" data-tab="studentsTab">Students (<span id="studentCountBadge">0</span>)</button>
+            <button type="button" class="tab-btn" data-tab="institutesTab">Institutes &amp; Photos</button>
+            <button type="button" class="tab-btn" data-tab="passagesTab">Passages (<span id="passageCountBadge">0</span>)</button>
             <button type="button" class="tab-btn" data-tab="addTab">+ Add / Edit Passage</button>
             <button type="button" class="tab-btn" data-tab="bulkTab">Bulk Import / Export</button>
             <button type="button" class="tab-btn" data-tab="resultsTab">Student Results</button>
-            <button type="button" class="tab-btn" data-tab="settingsTab">Account</button>
+            <button type="button" class="tab-btn" data-tab="settingsTab">Account &amp; Email OTP</button>
           </div>
 
-          <!-- Tab 1: Passages List -->
-          <div id="passagesTab" class="tab-pane">
+          <!-- Tab: Students -->
+          <div id="studentsTab" class="tab-pane">
+            <div class="portlet" style="padding:16px;margin-bottom:16px;background:#fcfdff;">
+              <h4 id="studentFormHeading" style="margin-top:0;">Add New Student ID &amp; Password</h4>
+              <form id="studentForm">
+                <input type="hidden" id="editStudentDbId" value="" />
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="stuInstitute">Institute</label>
+                    <select id="stuInstitute" class="form-control">
+                      <option value="SAMARTH">Samarth Computer Typing Institute (Ashoknagar, Satpur, Nashik)</option>
+                      <option value="SUMIT">Sumit Computer Typing Institute (Pawan Nagar, Nashik)</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="stuId">Student Login ID</label>
+                    <input id="stuId" class="form-control" type="text" placeholder="e.g. SAMARTH102 or SUMIT102" required />
+                  </div>
+                </div>
+                <div class="form-row-3">
+                  <div class="form-group">
+                    <label for="stuName">Student Full Name</label>
+                    <input id="stuName" class="form-control" type="text" placeholder="e.g. Amit Kulkarni" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="stuPwd">Password <span id="stuPwdHint" style="font-weight:400;color:var(--muted);"></span></label>
+                    <input id="stuPwd" class="form-control" type="text" placeholder="Min 4 chars" />
+                  </div>
+                  <div class="form-group" style="display:flex;align-items:flex-end;gap:8px;">
+                    <label style="display:flex;align-items:center;gap:6px;margin-bottom:10px;cursor:pointer;">
+                      <input id="stuActive" type="checkbox" checked />
+                      <span>Active</span>
+                    </label>
+                    <button type="submit" id="saveStudentBtn" class="btn btn-success">Save Student</button>
+                    <button type="button" id="cancelStudentEditBtn" class="btn btn-ghost" style="display:none;">Cancel</button>
+                  </div>
+                </div>
+              </form>
+            </div>
+
+            <div class="form-row-2" style="margin-bottom:12px;">
+              <input id="filterStuQuery" class="form-control" type="text" placeholder="Search student ID or name..." />
+              <select id="filterStuInst" class="form-control">
+                <option value="">All Institutes</option>
+                <option value="SAMARTH">Samarth Computer Typing Institute</option>
+                <option value="SUMIT">Sumit Computer Typing Institute</option>
+              </select>
+            </div>
+
+            <div class="result-table-wrap">
+              <table class="table table-left">
+                <thead>
+                  <tr>
+                    <th>Student ID</th>
+                    <th>Full Name</th>
+                    <th>Institute</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="studentsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Tab: Institutes & Photos -->
+          <div id="institutesTab" class="tab-pane" style="display:none;">
+            <p style="color:var(--muted);font-size:14px;margin-top:0;">
+              Dono institutes ke naam, address aur alag-alag Photo/Logo yahan se set karein.
+            </p>
+            <div id="institutesEditorGrid" class="form-row-2"></div>
+          </div>
+
+          <!-- Tab: Passages List -->
+          <div id="passagesTab" class="tab-pane" style="display:none;">
             <div class="form-row-3" style="margin-bottom:14px;">
               <div class="form-group" style="margin:0;">
                 <input id="filterQuery" class="form-control" type="text" placeholder="Search title or text..." />
@@ -111,7 +223,7 @@
             </div>
           </div>
 
-          <!-- Tab 2: Add / Edit Passage -->
+          <!-- Tab: Add / Edit Passage -->
           <div id="addTab" class="tab-pane" style="display:none;">
             <h3 id="formModeHeading" style="margin-top:0;">Add New Passage</h3>
             <form id="passageForm">
@@ -161,7 +273,7 @@
             </form>
           </div>
 
-          <!-- Tab 3: Bulk Import / Export -->
+          <!-- Tab: Bulk Import / Export -->
           <div id="bulkTab" class="tab-pane" style="display:none;">
             <div class="form-row-2">
               <div class="portlet" style="padding:16px;">
@@ -206,16 +318,24 @@
             </div>
           </div>
 
-          <!-- Tab 4: Student Results -->
+          <!-- Tab: Student Results -->
           <div id="resultsTab" class="tab-pane" style="display:none;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
               <h4 style="margin:0;">Recent Practice Submissions</h4>
-              <button type="button" id="refreshResultsBtn" class="btn btn-sm btn-ghost">↻ Refresh</button>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <select id="filterResultsInst" class="form-control" style="width:auto;padding:6px 10px;font-size:13px;">
+                  <option value="">All Institutes</option>
+                  <option value="SAMARTH">Samarth Institute</option>
+                  <option value="SUMIT">Sumit Institute</option>
+                </select>
+                <button type="button" id="refreshResultsBtn" class="btn btn-sm btn-ghost">↻ Refresh</button>
+              </div>
             </div>
             <div class="result-table-wrap">
               <table class="table table-left">
                 <thead>
                   <tr>
+                    <th>Institute</th>
                     <th>Student</th>
                     <th>Passage</th>
                     <th>Lang / Speed</th>
@@ -231,20 +351,91 @@
             </div>
           </div>
 
-          <!-- Tab 5: Account Settings -->
-          <div id="settingsTab" class="tab-pane" style="display:none;max-width:440px;">
-            <h4 style="margin-top:0;">Change Admin Password</h4>
-            <form id="passwordForm">
-              <div class="form-group">
-                <label for="curPwd">Current Password</label>
-                <input id="curPwd" type="password" class="form-control" required />
+          <!-- Tab: Account & Email OTP -->
+          <div id="settingsTab" class="tab-pane" style="display:none;">
+            <div class="form-row-2">
+              <!-- Step 1: Email Setup -->
+              <div class="portlet" style="padding:16px;">
+                <h4 style="margin-top:0;">1. Admin Email &amp; OTP Service Setup</h4>
+                <p style="font-size:13px;color:var(--muted);">
+                  User ID ya Password change karne ke liye registered Email par OTP bhejna zaroori hai.
+                  Free <strong>EmailJS</strong> (browser/GitHub Pages + server dono par chalta hai) ya <strong>Resend</strong> API keys dalein.
+                </p>
+                <form id="emailSettingsForm">
+                  <div class="form-group">
+                    <label for="adminEmailInput">Registered Admin Email ID</label>
+                    <input id="adminEmailInput" type="email" class="form-control" placeholder="suraj...@gmail.com" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="emailProviderSelect">Email Provider</label>
+                    <select id="emailProviderSelect" class="form-control">
+                      <option value="emailjs">EmailJS (Recommended — works everywhere)</option>
+                      <option value="resend">Resend API (Node.js / Render Server)</option>
+                    </select>
+                  </div>
+
+                  <div id="emailjsFields">
+                    <div class="form-group">
+                      <label for="ejsServiceId">EmailJS Service ID</label>
+                      <input id="ejsServiceId" type="text" class="form-control" placeholder="service_xxxxxx" />
+                    </div>
+                    <div class="form-group">
+                      <label for="ejsTemplateId">EmailJS Template ID (use {{to_email}} &amp; {{otp}})</label>
+                      <input id="ejsTemplateId" type="text" class="form-control" placeholder="template_xxxxxx" />
+                    </div>
+                    <div class="form-group">
+                      <label for="ejsPublicKey">EmailJS Public Key</label>
+                      <input id="ejsPublicKey" type="text" class="form-control" placeholder="Public Key" />
+                    </div>
+                  </div>
+
+                  <div id="resendFields" style="display:none;">
+                    <div class="form-group">
+                      <label for="resendApiKey">Resend API Key</label>
+                      <input id="resendApiKey" type="password" class="form-control" placeholder="re_xxxxxxxxx (leave blank to keep)" />
+                    </div>
+                    <div class="form-group">
+                      <label for="resendFrom">From Email</label>
+                      <input id="resendFrom" type="text" class="form-control" placeholder="GCC-TBC Typing <onboarding@resend.dev>" />
+                    </div>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="emailSaveCurPwd">Confirm Current Admin Password</label>
+                    <input id="emailSaveCurPwd" type="password" class="form-control" required />
+                  </div>
+                  <button type="submit" class="btn btn-primary">Save Email Settings</button>
+                </form>
               </div>
-              <div class="form-group">
-                <label for="newPwd">New Password</label>
-                <input id="newPwd" type="password" class="form-control" minlength="4" required />
+
+              <!-- Step 2: Change User ID & Password via OTP -->
+              <div class="portlet" style="padding:16px;">
+                <h4 style="margin-top:0;">2. Change Admin User ID &amp; Password (Email OTP)</h4>
+                <p style="font-size:13px;color:var(--muted);">
+                  Current User ID: <strong id="currentAdminUserLabel">admin</strong> &nbsp;|&nbsp;
+                  Email: <strong id="currentAdminEmailLabel">Not Set</strong>
+                </p>
+                <div style="margin-bottom:14px;">
+                  <button type="button" id="sendChangeOtpBtn" class="btn btn-primary">📧 Send OTP to Registered Email</button>
+                </div>
+
+                <form id="credentialsForm">
+                  <div class="form-group">
+                    <label for="credOtp">6-Digit Email OTP</label>
+                    <input id="credOtp" type="text" class="form-control" placeholder="Enter OTP from your email inbox" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="credNewUser">New Admin User ID (Optional)</label>
+                    <input id="credNewUser" type="text" class="form-control" placeholder="Leave blank to keep current User ID" />
+                  </div>
+                  <div class="form-group">
+                    <label for="credNewPwd">New Password (Optional)</label>
+                    <input id="credNewPwd" type="password" class="form-control" minlength="4" placeholder="Leave blank to keep current password" />
+                  </div>
+                  <button type="submit" class="btn btn-success">Verify Email OTP &amp; Update</button>
+                </form>
               </div>
-              <button type="submit" class="btn btn-primary">Update Password</button>
-            </form>
+            </div>
           </div>
         </section>
       </div>
@@ -252,10 +443,10 @@
   </div>
 
   <footer class="site-footer">
-    <span><strong>Sumit &amp; Samarth Computer Typing Institute</strong> — Admin Portal</span>
-    <span>Developed by <strong>SURAJ PRAJAPATI</strong></span>
+    <span><strong>Samarth Computer Typing Institute (Ashoknagar, Satpur, Nashik)</strong> &amp; <strong>Sumit Computer Typing Institute (Pawan Nagar, Nashik)</strong></span>
+    <span>Developer by <strong>SURAJ PRAJAPATI</strong></span>
   </footer>
 
-  <script type="module" src="/js/admin.js"></script>
+  <script type="module" src="/js/admin.js?v=5"></script>
 </body>
 </html>

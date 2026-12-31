@@ -1,7 +1,14 @@
-import { LANGUAGE_LABELS, SPEEDS_BY_LANGUAGE, apiJson } from './common.js';
+import { LANGUAGE_LABELS, SPEEDS_BY_LANGUAGE, escapeHtml, apiJson } from './common.js?v=5';
 
 let currentStep = 1;
 const maxSteps = 4;
+let selectedInstituteId = 'SAMARTH';
+let currentStudent = null;
+
+const studentLoginView = document.getElementById('studentLoginView');
+const practiceSetupView = document.getElementById('practiceSetupView');
+const instituteGrid = document.getElementById('instituteGrid');
+const studentLoginError = document.getElementById('studentLoginError');
 
 const stepper = document.getElementById('stepper');
 const progressBar = document.getElementById('progressBar');
@@ -10,7 +17,104 @@ const nextBtn = document.getElementById('nextBtn');
 const speedSelect = document.getElementById('speedSelect');
 const timedSelect = document.getElementById('timedSelect');
 const passageSelect = document.getElementById('passageSelect');
-const studentNameInput = document.getElementById('studentName');
+
+function renderInstitutes(institutes) {
+  if (!institutes.length) return;
+  if (!institutes.some((i) => i.id === selectedInstituteId)) {
+    selectedInstituteId = institutes[0].id;
+  }
+  instituteGrid.innerHTML = institutes
+    .map(
+      (inst) => `
+      <div class="institute-card ${inst.id === selectedInstituteId ? 'selected' : ''}" data-inst="${escapeHtml(inst.id)}">
+        <img class="institute-avatar" src="${escapeHtml(inst.photoData)}" alt="${escapeHtml(inst.name)}" />
+        <div>
+          <div style="font-weight:700;font-size:14px;color:#1e293b;">${escapeHtml(inst.name)}</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px;">${escapeHtml(inst.address)}</div>
+        </div>
+      </div>
+    `
+    )
+    .join('');
+}
+
+instituteGrid.addEventListener('click', (e) => {
+  const card = e.target.closest('.institute-card');
+  if (!card) return;
+  selectedInstituteId = card.dataset.inst;
+  instituteGrid.querySelectorAll('.institute-card').forEach((c) => {
+    c.classList.toggle('selected', c.dataset.inst === selectedInstituteId);
+  });
+});
+
+function showAuthenticatedUI(student) {
+  currentStudent = student;
+  studentLoginView.style.display = 'none';
+  practiceSetupView.style.display = 'block';
+
+  document.getElementById('bannerStudentName').textContent = `${student.fullName} (${student.studentId})`;
+  document.getElementById('bannerInstituteInfo').textContent = `${student.instituteName} — ${student.instituteAddress}`;
+  document.getElementById('bannerInstPhoto').src = student.institutePhoto || '';
+
+  const hdrPhoto = document.getElementById('headerInstPhoto');
+  if (student.institutePhoto) {
+    hdrPhoto.src = student.institutePhoto;
+    hdrPhoto.style.display = 'block';
+  }
+  document.getElementById('headerTitle').textContent = student.instituteName;
+  document.getElementById('headerSubtitle').textContent = `${student.instituteAddress} • GCC-TBC Typing Practice`;
+
+  populateSpeeds();
+  setStep(1);
+  apiJson('/api/stats')
+    .then((stats) => {
+      document.getElementById('statsText').innerHTML =
+        `Active Passages: <strong>${stats.passagesCount}</strong> &nbsp;|&nbsp; Tests Completed: <strong>${stats.attemptsCount}</strong>`;
+    })
+    .catch(() => {
+      document.getElementById('statsText').textContent = 'Ready for practice';
+    });
+}
+
+function showLoginUI() {
+  currentStudent = null;
+  studentLoginView.style.display = 'block';
+  practiceSetupView.style.display = 'none';
+  document.getElementById('headerInstPhoto').style.display = 'none';
+  document.getElementById('headerTitle').textContent = 'GCC-TBC → Typing Practice';
+  document.getElementById('headerSubtitle').textContent =
+    'Samarth Computer Typing Institute, Ashoknagar, Satpur, Nashik & Sumit Computer Typing Institute, Pawan Nagar, Nashik';
+}
+
+document.getElementById('studentLoginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  studentLoginError.style.display = 'none';
+  const btn = document.getElementById('studentLoginBtn');
+  btn.disabled = true;
+  btn.textContent = 'Signing In...';
+  try {
+    const res = await apiJson('/api/student/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        instituteId: selectedInstituteId,
+        studentId: document.getElementById('loginStudentId').value.trim(),
+        password: document.getElementById('loginStudentPassword').value
+      })
+    });
+    showAuthenticatedUI(res.student);
+  } catch (err) {
+    studentLoginError.textContent = err.message;
+    studentLoginError.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Login & Start Practice';
+  }
+});
+
+document.getElementById('studentLogoutBtn').addEventListener('click', async () => {
+  await apiJson('/api/student/logout', { method: 'POST' });
+  showLoginUI();
+});
 
 function selectedLanguage() {
   const checked = document.querySelector('input[name="language"]:checked');
@@ -21,12 +125,8 @@ function populateSpeeds() {
   const lang = selectedLanguage();
   const prev = speedSelect.value;
   const speeds = SPEEDS_BY_LANGUAGE[lang] || [30, 40];
-  speedSelect.innerHTML = speeds
-    .map((s) => `<option value="${s}">${s} WPM</option>`)
-    .join('');
-  if (speeds.map(String).includes(prev)) {
-    speedSelect.value = prev;
-  }
+  speedSelect.innerHTML = speeds.map((s) => `<option value="${s}">${s} WPM</option>`).join('');
+  if (speeds.map(String).includes(prev)) speedSelect.value = prev;
 }
 
 async function loadPassagesForSelection() {
@@ -42,7 +142,7 @@ async function loadPassagesForSelection() {
       passageSelect.appendChild(opt);
     }
   } catch {
-    // Keep Random fallback
+    // fallback
   }
 }
 
@@ -70,9 +170,7 @@ function setStep(n) {
   prevBtn.style.visibility = currentStep > 1 ? 'visible' : 'hidden';
   nextBtn.textContent = currentStep < maxSteps ? 'Next ›' : 'Start Practice ▶';
 
-  if (currentStep === 2) {
-    populateSpeeds();
-  }
+  if (currentStep === 2) populateSpeeds();
   if (currentStep === 4) {
     updateReview();
     loadPassagesForSelection();
@@ -84,15 +182,8 @@ function startPractice() {
   const speed = speedSelect.value || '30';
   const timed = timedSelect.value || 'yes';
   const passageId = passageSelect.value;
-  const studentName = studentNameInput.value.trim();
-
-  if (studentName) {
-    localStorage.setItem('gcctbc_student_name', studentName);
-  }
-
   const params = new URLSearchParams();
   if (passageId) params.set('passageId', passageId);
-  if (studentName) params.set('student', studentName);
   const qs = params.toString();
   window.location.href = `/${lang}/${timed}/${speed}/${qs ? `?${qs}` : ''}`;
 }
@@ -112,25 +203,28 @@ stepper.addEventListener('click', (e) => {
 
 prevBtn.addEventListener('click', () => setStep(currentStep - 1));
 nextBtn.addEventListener('click', () => {
-  if (currentStep < maxSteps) {
-    setStep(currentStep + 1);
-  } else {
-    startPractice();
-  }
+  if (currentStep < maxSteps) setStep(currentStep + 1);
+  else startPractice();
 });
 
-// Restore student name if saved
-const savedName = localStorage.getItem('gcctbc_student_name');
-if (savedName) studentNameInput.value = savedName;
+async function init() {
+  try {
+    const instData = await apiJson('/api/institutes');
+    renderInstitutes(instData.institutes || []);
+  } catch {
+    // ignore
+  }
 
-populateSpeeds();
-setStep(1);
+  try {
+    const me = await apiJson('/api/student/me');
+    if (me.authenticated && me.student) {
+      showAuthenticatedUI(me.student);
+      return;
+    }
+  } catch {
+    // Not logged in
+  }
+  showLoginUI();
+}
 
-apiJson('/api/stats')
-  .then((stats) => {
-    document.getElementById('statsText').innerHTML =
-      `Active Passages: <strong>${stats.passagesCount}</strong> &nbsp;|&nbsp; Tests Completed: <strong>${stats.attemptsCount}</strong>`;
-  })
-  .catch(() => {
-    document.getElementById('statsText').textContent = 'Ready for practice';
-  });
+init();

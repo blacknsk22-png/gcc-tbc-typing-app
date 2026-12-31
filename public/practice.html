@@ -35,8 +35,8 @@
         <rect x="253" y="102" width="35" height="18" rx="4"/><rect x="293" y="102" width="45" height="18" rx="4"/>
       </g>
     </svg>
-    <div style="font-size:15px;opacity:.92;margin-bottom:8px;">
-      GCC-TBC Typing Practice • <strong>SURAJ PRAJAPATI</strong> (Sumit &amp; Samarth Typing Institute)
+    <div style="font-size:15px;opacity:.92;margin-bottom:8px;" id="countdownInstLabel">
+      GCC-TBC Typing Practice • <strong>Developer by SURAJ PRAJAPATI</strong>
     </div>
     <div style="font-size:26px;font-weight:700;">Speed Passage will start in 5 seconds.</div>
     <div id="countdownNumber" class="countdown-number">5</div>
@@ -44,14 +44,17 @@
   </div>
 
   <header class="practice-topbar">
-    <div>
-      <div class="brand-title">GCC-TBC Speed Practice — By SURAJ PRAJAPATI</div>
-      <div class="brand-sub" id="modeBadge">Loading passage...</div>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <img id="practiceInstPhoto" class="institute-avatar-sm" style="display:none;border-color:var(--border);" alt="Institute" />
+      <div>
+        <div class="brand-title" id="practiceBrandTitle">GCC-TBC Speed Practice — Developer by SURAJ PRAJAPATI</div>
+        <div class="brand-sub" id="modeBadge">Loading passage...</div>
+      </div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
       <a href="/" class="btn btn-sm btn-ghost">← Change Mode</a>
       <button type="button" id="changePassageBtn" class="btn btn-sm btn-ghost">↻ Another Passage</button>
-      <a href="/admin" class="btn btn-sm btn-primary">+ Add Passage</a>
+      <a href="/admin" class="btn btn-sm btn-primary">Admin Panel</a>
     </div>
   </header>
 
@@ -161,10 +164,10 @@
   </div>
 
   <footer class="site-footer">
-    <span><strong>Sumit &amp; Samarth Computer Typing Institute</strong></span>
-    <span>Made by <strong>SURAJ PRAJAPATI</strong></span>
+    <span><strong>Samarth Computer Typing Institute</strong> &amp; <strong>Sumit Computer Typing Institute</strong></span>
+    <span>Developer by <strong>SURAJ PRAJAPATI</strong></span>
   </footer>
 
-  <script type="module" src="/js/practice.js?v=4"></script>
+  <script type="module" src="/js/practice.js?v=5"></script>
 </body>
 </html>

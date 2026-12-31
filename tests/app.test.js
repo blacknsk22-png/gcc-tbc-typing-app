@@ -100,27 +100,53 @@ test('HTML routes render SURAJ PRAJAPATI branding', async () => {
       assert.equal(res.status, 200, `Expected 200 on ${route}`);
       const html = await res.text();
       assert.match(html, /SURAJ PRAJAPATI/);
-      assert.match(html, /Sumit &amp; Samarth|Sumit & Samarth/);
+      assert.match(html, /Samarth/);
+      assert.match(html, /Sumit/);
     }
   } finally {
     await app.close();
   }
 });
 
-test('Admin authentication, passage CRUD, bulk import, and practice attempt flow', async () => {
+test('Admin authentication, strict student login, institutes, email OTP credentials change, and practice flow', async () => {
   const app = await startTestServer();
   try {
-    // 1. Starter passages exist
-    const listRes = await fetch(`${app.baseUrl}/api/passages`);
+    // 1. Both institutes exist with names, addresses, and photos
+    const instRes = await fetch(`${app.baseUrl}/api/institutes`);
+    assert.equal(instRes.status, 200);
+    const instData = await instRes.json();
+    assert.equal(instData.institutes.length, 2);
+    assert.equal(instData.institutes[0].id, 'SAMARTH');
+    assert.match(instData.institutes[0].address, /Ashoknagar, Satpur, Nashik/);
+    assert.equal(instData.institutes[1].id, 'SUMIT');
+    assert.match(instData.institutes[1].address, /Pawan Nagar, Nashik/);
+
+    // 2. Unauthenticated practice & admin routes are blocked (401)
+    assert.equal((await fetch(`${app.baseUrl}/api/passages`)).status, 401);
+    assert.equal((await fetch(`${app.baseUrl}/api/admin/passages`)).status, 401);
+
+    // 3. Student login succeeds for demo SAMARTH101 and rejects wrong institute/password
+    const badStuLogin = await fetch(`${app.baseUrl}/api/student/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instituteId: 'SUMIT', studentId: 'SAMARTH101', password: '123456' })
+    });
+    assert.equal(badStuLogin.status, 401);
+
+    const stuLoginRes = await fetch(`${app.baseUrl}/api/student/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instituteId: 'SAMARTH', studentId: 'SAMARTH101', password: '123456' })
+    });
+    assert.equal(stuLoginRes.status, 200);
+    const stuCookie = stuLoginRes.headers.get('set-cookie').split(';')[0];
+
+    const listRes = await fetch(`${app.baseUrl}/api/passages`, { headers: { Cookie: stuCookie } });
     assert.equal(listRes.status, 200);
     const listData = await listRes.json();
     assert.ok(listData.passages.length >= 10);
 
-    // 2. Protected admin route rejects unauthenticated access
-    const unauth = await fetch(`${app.baseUrl}/api/admin/passages`);
-    assert.equal(unauth.status, 401);
-
-    // 3. Login with default admin credentials
+    // 4. Login with default admin credentials
     const loginRes = await fetch(`${app.baseUrl}/api/admin/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -129,7 +155,40 @@ test('Admin authentication, passage CRUD, bulk import, and practice attempt flow
     assert.equal(loginRes.status, 200);
     const cookie = loginRes.headers.get('set-cookie').split(';')[0];
 
-    // 4. Add a new custom passage
+    // 4b. Admin can update institute photo & create a SUMIT student
+    const updInst = await fetch(`${app.baseUrl}/api/admin/institutes/SUMIT`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        name: 'Sumit Computer Typing Institute',
+        address: 'Pawan Nagar, Nashik',
+        photoData: 'data:image/png;base64,iVBORw0KGgo='
+      })
+    });
+    assert.equal(updInst.status, 200);
+    assert.equal((await updInst.json()).institute.photoData, 'data:image/png;base64,iVBORw0KGgo=');
+
+    const newStuRes = await fetch(`${app.baseUrl}/api/admin/students`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        instituteId: 'SUMIT',
+        studentId: 'SUMIT202',
+        fullName: 'Rahul Patil',
+        password: 'pass123'
+      })
+    });
+    assert.equal(newStuRes.status, 201);
+
+    const sumitLogin = await fetch(`${app.baseUrl}/api/student/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instituteId: 'SUMIT', studentId: 'SUMIT202', password: 'pass123' })
+    });
+    assert.equal(sumitLogin.status, 200);
+    const sumitCookie = sumitLogin.headers.get('set-cookie').split(';')[0];
+
+    // 5. Add a new custom passage
     const createRes = await fetch(`${app.baseUrl}/api/admin/passages`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
@@ -177,16 +236,15 @@ test('Admin authentication, passage CRUD, bulk import, and practice attempt flow
     const bulkData = await bulkRes.json();
     assert.equal(bulkData.inserted, 2);
 
-    // 7. Submit a student practice attempt for the newly created passage
+    // 7. Submit a student practice attempt (as authenticated SUMIT202 student)
     const attemptRes = await fetch(`${app.baseUrl}/api/attempts`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: sumitCookie },
       body: JSON.stringify({
         passageId: created.id,
         typedText: 'Nashik is famous for its pleasant climate and dedicated typing institutes.',
         timed: 'yes',
-        elapsedSeconds: 30,
-        studentName: 'Suraj Student'
+        elapsedSeconds: 30
       })
     });
     assert.equal(attemptRes.status, 201);
@@ -195,10 +253,13 @@ test('Admin authentication, passage CRUD, bulk import, and practice attempt flow
     assert.equal(attemptData.evaluation.resultLabel, 'PASS');
 
     // 8. Fetch saved result
-    const getAttemptRes = await fetch(`${app.baseUrl}/api/attempts/${attemptData.attemptId}`);
+    const getAttemptRes = await fetch(`${app.baseUrl}/api/attempts/${attemptData.attemptId}`, {
+      headers: { Cookie: sumitCookie }
+    });
     assert.equal(getAttemptRes.status, 200);
     const fetchedAttempt = await getAttemptRes.json();
-    assert.equal(fetchedAttempt.attempt.studentName, 'Suraj Student');
+    assert.equal(fetchedAttempt.attempt.studentName, 'Rahul Patil');
+    assert.equal(fetchedAttempt.attempt.institute, 'SUMIT');
 
     // 9. Delete the custom passage
     const delRes = await fetch(`${app.baseUrl}/api/admin/passages/${created.id}`, {
@@ -231,6 +292,74 @@ test('Admin authentication, passage CRUD, bulk import, and practice attempt flow
     });
     assert.equal(onRes.status, 200);
     assert.equal((await onRes.json()).online, true);
+    // 11. Email OTP strictly requires EmailJS/Resend configuration
+    const noEmailRes = await fetch(`${app.baseUrl}/api/admin/send-otp`, {
+      method: 'POST',
+      headers: { Cookie: cookie }
+    });
+    assert.equal(noEmailRes.status, 400);
+
+    // Configure EmailJS and intercept outgoing email fetch to test real OTP verification
+    const saveEmailRes = await fetch(`${app.baseUrl}/api/admin/email-settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        email: 'suraj.test@example.com',
+        provider: 'emailjs',
+        emailjsServiceId: 'svc_test',
+        emailjsTemplateId: 'tpl_test',
+        emailjsPublicKey: 'pub_test',
+        currentPassword: 'admin123'
+      })
+    });
+    assert.equal(saveEmailRes.status, 200);
+
+    let capturedOtp = '';
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (url, opts) => {
+      if (String(url).startsWith('https://api.emailjs.com/')) {
+        const sent = JSON.parse(opts.body);
+        capturedOtp = sent.template_params.otp;
+        return new Response('OK', { status: 200 });
+      }
+      return origFetch(url, opts);
+    };
+
+    try {
+      const otpSendRes = await origFetch(`${app.baseUrl}/api/admin/send-otp`, {
+        method: 'POST',
+        headers: { Cookie: cookie }
+      });
+      assert.equal(otpSendRes.status, 200);
+      assert.match(capturedOtp, /^\d{6}$/);
+
+      // Wrong OTP is rejected
+      const badOtpRes = await origFetch(`${app.baseUrl}/api/admin/change-credentials`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ otp: '000000', newUsername: 'suraj_admin', newPassword: 'newpass99' })
+      });
+      assert.equal(badOtpRes.status, 400);
+
+      // Valid OTP updates Admin User ID & Password
+      const okCredRes = await origFetch(`${app.baseUrl}/api/admin/change-credentials`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ otp: capturedOtp, newUsername: 'suraj_admin', newPassword: 'newpass99' })
+      });
+      assert.equal(okCredRes.status, 200);
+      assert.equal((await okCredRes.json()).username, 'suraj_admin');
+
+      // Login works with new User ID & Password
+      const newLogin = await origFetch(`${app.baseUrl}/api/admin/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'suraj_admin', password: 'newpass99' })
+      });
+      assert.equal(newLogin.status, 200);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   } finally {
     await app.close();
   }
