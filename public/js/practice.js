@@ -1,7 +1,8 @@
-import { LANGUAGE_LABELS, formatTime, escapeHtml, apiJson } from './common.js?v=8';
-import { RemingtonGailEngine, CdacIsmMarathiEngine, CDAC_KEYBOARD_ROWS } from './remington.js?v=8';
+import { LANGUAGE_LABELS, formatTime, escapeHtml, apiJson } from './common.js?v=9';
+import { RemingtonGailEngine, CdacIsmMarathiEngine, CDAC_KEYBOARD_ROWS } from './remington.js?v=9';
 
-const EXAM_SECONDS = 7 * 60; // 7 minutes
+let examMinutes = 7;
+let EXAM_SECONDS = examMinutes * 60;
 
 function parseRouteParams() {
   const qs = new URLSearchParams(window.location.search);
@@ -202,17 +203,22 @@ closeRemingtonHelpBtn.addEventListener('click', () => {
   typingTest.focus();
 });
 
-document.getElementById('modeBadge').textContent =
-  `${LANGUAGE_LABELS[config.language] || 'English'} • ${config.speed} WPM • ${
-    config.timed === 'yes' ? '7 Min Timed' : 'Stopwatch'
-  }`;
-
-if (config.timed === 'no') {
-  timerDisplay.classList.add('stopwatch');
-  timerDisplay.textContent = '00:00';
-} else {
-  timerDisplay.textContent = formatTime(EXAM_SECONDS);
+function updateModeBadgeAndTimer() {
+  document.getElementById('modeBadge').textContent =
+    `${LANGUAGE_LABELS[config.language] || 'English'} • ${config.speed} WPM • ${
+      config.timed === 'yes' ? `${examMinutes} Min Timed` : 'Stopwatch'
+    }`;
+  if (!examStarted) {
+    if (config.timed === 'no') {
+      timerDisplay.classList.add('stopwatch');
+      timerDisplay.textContent = '00:00';
+    } else {
+      timerDisplay.textContent = formatTime(EXAM_SECONDS);
+    }
+  }
 }
+
+updateModeBadgeAndTimer();
 
 async function fetchPassage(excludeId = 0) {
   errorBox.style.display = 'none';
@@ -439,6 +445,13 @@ async function ensurePracticeAuth() {
     const me = await apiJson('/api/student/me');
     if (me.authenticated && me.student) {
       const s = me.student;
+      examMinutes = Math.max(1, Number(s.practiceMinutes) || 7);
+      EXAM_SECONDS = examMinutes * 60;
+      updateModeBadgeAndTimer();
+      const timeUpMsg = document.getElementById('timeUpMsg');
+      if (timeUpMsg) {
+        timeUpMsg.textContent = `Your ${examMinutes}-minute typing exam timer has finished. Click below to view your marks and diff report.`;
+      }
       const photo = document.getElementById('practiceInstPhoto');
       if (s.institutePhoto) {
         photo.src = s.institutePhoto;

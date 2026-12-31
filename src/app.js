@@ -194,7 +194,7 @@ export function createApp({ dbPath } = {}) {
         const student = db
           .prepare(
             `SELECT s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
-                    s.password_hash AS passwordHash, s.subjects, s.is_active AS isActive,
+                    s.password_hash AS passwordHash, s.subjects, s.practice_minutes AS practiceMinutes, s.is_active AS isActive,
                     i.name AS instituteName, i.address AS instituteAddress, i.photo_data AS institutePhoto
              FROM students s
              JOIN institutes i ON i.id = s.institute_id
@@ -206,10 +206,11 @@ export function createApp({ dbPath } = {}) {
           return sendJson(res, 401, { error: 'Invalid Institute, Student ID, or Password.' });
         }
         if (!student.isActive) {
-          return sendJson(res, 403, { error: 'This student ID is deactivated. Contact SURAJ PRAJAPATI.' });
+          return sendJson(res, 403, { error: 'This student ID is blocked by Admin. Contact SURAJ PRAJAPATI.' });
         }
 
         const subjects = parseSubjects(student.subjects);
+        const practiceMinutes = Number(student.practiceMinutes) || 7;
         const session = createStudentSession(db, student.studentId, student.instituteId);
         return sendJson(
           res,
@@ -223,6 +224,7 @@ export function createApp({ dbPath } = {}) {
               instituteName: student.instituteName,
               instituteAddress: student.instituteAddress,
               institutePhoto: student.institutePhoto,
+              practiceMinutes,
               subjects
             }
           },
@@ -600,14 +602,15 @@ export function createApp({ dbPath } = {}) {
           const students = db
             .prepare(
               `SELECT s.id, s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
-                      s.subjects, s.is_active AS isActive, s.created_at AS createdAt, i.name AS instituteName
+                      s.subjects, s.practice_minutes AS practiceMinutes, s.is_active AS isActive,
+                      s.created_at AS createdAt, i.name AS instituteName
                FROM students s
                JOIN institutes i ON i.id = s.institute_id
                WHERE ${clauses.join(' AND ')}
                ORDER BY s.id DESC`
             )
             .all(...params)
-            .map((s) => ({ ...s, subjects: parseSubjects(s.subjects) }));
+            .map((s) => ({ ...s, practiceMinutes: Number(s.practiceMinutes) || 7, subjects: parseSubjects(s.subjects) }));
           return sendJson(res, 200, { students });
         }
 
@@ -618,6 +621,7 @@ export function createApp({ dbPath } = {}) {
           const instituteId = String(body.instituteId || '').trim().toUpperCase();
           const password = String(body.password || '');
           const subjects = normalizeSubjects(body.subjects);
+          const practiceMinutes = Math.round(Number(body.practiceMinutes ?? 7));
 
           if (!studentId || studentId.length < 3) {
             return sendJson(res, 400, { error: 'Student ID (min 3 chars) is required.' });
@@ -635,6 +639,9 @@ export function createApp({ dbPath } = {}) {
           if (subjects.length === 0) {
             return sendJson(res, 400, { error: 'Select at least one subject for this student.' });
           }
+          if (!Number.isFinite(practiceMinutes) || practiceMinutes < 1 || practiceMinutes > 180) {
+            return sendJson(res, 400, { error: 'Practice time must be between 1 and 180 minutes.' });
+          }
           const duplicate = db.prepare('SELECT id FROM students WHERE UPPER(student_id) = ?').get(studentId);
           if (duplicate) {
             return sendJson(res, 409, { error: `Student ID "${studentId}" already exists.` });
@@ -643,19 +650,22 @@ export function createApp({ dbPath } = {}) {
           const now = new Date().toISOString();
           const info = db
             .prepare(
-              `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, is_active, created_at)
-               VALUES (?, ?, ?, ?, ?, 1, ?)`
+              `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, is_active, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, 1, ?)`
             )
-            .run(studentId, fullName, instituteId, hashPassword(password), JSON.stringify(subjects), now);
+            .run(studentId, fullName, instituteId, hashPassword(password), JSON.stringify(subjects), practiceMinutes, now);
 
           const student = db
             .prepare(
               `SELECT s.id, s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
-                      s.subjects, s.is_active AS isActive, s.created_at AS createdAt, i.name AS instituteName
+                      s.subjects, s.practice_minutes AS practiceMinutes, s.is_active AS isActive,
+                      s.created_at AS createdAt, i.name AS instituteName
                FROM students s JOIN institutes i ON i.id = s.institute_id WHERE s.id = ?`
             )
             .get(Number(info.lastInsertRowid));
-          return sendJson(res, 201, { student: { ...student, subjects: parseSubjects(student.subjects) } });
+          return sendJson(res, 201, {
+            student: { ...student, practiceMinutes: Number(student.practiceMinutes) || 7, subjects: parseSubjects(student.subjects) }
+          });
         }
 
         const adminStudentMatch = pathname.match(/^\/api\/admin\/students\/(\d+)$/);
@@ -673,18 +683,25 @@ export function createApp({ dbPath } = {}) {
             const password = body.password ? String(body.password) : '';
             const subjects =
               body.subjects !== undefined ? normalizeSubjects(body.subjects) : parseSubjects(existing.subjects);
+            const practiceMinutes =
+              body.practiceMinutes !== undefined
+                ? Math.round(Number(body.practiceMinutes))
+                : Number(existing.practice_minutes) || 7;
 
             if (!fullName) return sendJson(res, 400, { error: 'Full name is required.' });
             if (subjects.length === 0) {
               return sendJson(res, 400, { error: 'Select at least one subject for this student.' });
+            }
+            if (!Number.isFinite(practiceMinutes) || practiceMinutes < 1 || practiceMinutes > 180) {
+              return sendJson(res, 400, { error: 'Practice time must be between 1 and 180 minutes.' });
             }
             if (password && password.length < 4) {
               return sendJson(res, 400, { error: 'Password must be at least 4 characters.' });
             }
             const nextHash = password ? hashPassword(password) : existing.password_hash;
             db.prepare(
-              `UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, is_active = ? WHERE id = ?`
-            ).run(fullName, instituteId, nextHash, JSON.stringify(subjects), isActive, id);
+              `UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, practice_minutes = ?, is_active = ? WHERE id = ?`
+            ).run(fullName, instituteId, nextHash, JSON.stringify(subjects), practiceMinutes, isActive, id);
 
             if (!isActive) {
               db.prepare('DELETE FROM student_sessions WHERE student_id = ?').run(existing.student_id);
@@ -693,11 +710,14 @@ export function createApp({ dbPath } = {}) {
             const student = db
               .prepare(
                 `SELECT s.id, s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
-                        s.subjects, s.is_active AS isActive, s.created_at AS createdAt, i.name AS instituteName
+                        s.subjects, s.practice_minutes AS practiceMinutes, s.is_active AS isActive,
+                        s.created_at AS createdAt, i.name AS instituteName
                  FROM students s JOIN institutes i ON i.id = s.institute_id WHERE s.id = ?`
               )
               .get(id);
-            return sendJson(res, 200, { student: { ...student, subjects: parseSubjects(student.subjects) } });
+            return sendJson(res, 200, {
+              student: { ...student, practiceMinutes: Number(student.practiceMinutes) || 7, subjects: parseSubjects(student.subjects) }
+            });
           }
           if (method === 'DELETE') {
             db.prepare('DELETE FROM student_sessions WHERE student_id = ?').run(existing.student_id);

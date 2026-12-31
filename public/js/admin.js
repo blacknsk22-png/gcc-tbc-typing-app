@@ -1,4 +1,4 @@
-import { LANGUAGE_LABELS, SUBJECT_OPTIONS, formatSubjectLabel, escapeHtml, apiJson } from './common.js?v=8';
+import { LANGUAGE_LABELS, SUBJECT_OPTIONS, formatSubjectLabel, escapeHtml, apiJson } from './common.js?v=9';
 
 const loginView = document.getElementById('loginView');
 const dashboardView = document.getElementById('dashboardView');
@@ -161,7 +161,7 @@ async function loadStudents() {
 
   const tbody = document.getElementById('studentsTableBody');
   if (cachedStudents.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">No students found.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);">No students found.</td></tr>';
     return;
   }
 
@@ -179,13 +179,17 @@ async function loadStudents() {
               .join('')}
           </div>
         </td>
+        <td><strong>${Number(s.practiceMinutes) || 7} min</strong></td>
         <td>
           <span class="badge ${s.isActive ? 'badge-pass' : 'badge-fail'}">
             ${s.isActive ? 'Active' : 'Blocked'}
           </span>
         </td>
         <td style="white-space:nowrap;">
-          <button type="button" class="btn btn-sm btn-primary edit-stu-btn" data-id="${s.id}">Edit / Password</button>
+          <button type="button" class="btn btn-sm ${s.isActive ? 'btn-ghost' : 'btn-success'} toggle-stu-btn" data-id="${s.id}" data-active="${s.isActive ? '1' : '0'}">
+            ${s.isActive ? 'Block' : 'Unblock'}
+          </button>
+          <button type="button" class="btn btn-sm btn-primary edit-stu-btn" data-id="${s.id}">Edit</button>
           <button type="button" class="btn btn-sm btn-danger del-stu-btn" data-id="${s.id}">Delete</button>
         </td>
       </tr>
@@ -201,6 +205,7 @@ function resetStudentForm() {
   document.getElementById('editStudentDbId').value = '';
   document.getElementById('studentForm').reset();
   document.getElementById('stuId').disabled = false;
+  document.getElementById('stuMinutes').value = '7';
   document.getElementById('stuActive').checked = true;
   renderSubjectCheckboxes(['eng-30']);
   document.getElementById('studentFormHeading').textContent = 'Add New Student ID & Password';
@@ -224,6 +229,7 @@ document.getElementById('studentForm').addEventListener('submit', async (e) => {
     studentId: document.getElementById('stuId').value.trim(),
     fullName: document.getElementById('stuName').value.trim(),
     password: document.getElementById('stuPwd').value,
+    practiceMinutes: Number(document.getElementById('stuMinutes').value || 7),
     subjects,
     isActive: document.getElementById('stuActive').checked
   };
@@ -250,6 +256,23 @@ document.getElementById('studentForm').addEventListener('submit', async (e) => {
 });
 
 document.getElementById('studentsTableBody').addEventListener('click', async (e) => {
+  const toggleBtn = e.target.closest('.toggle-stu-btn');
+  if (toggleBtn) {
+    const id = Number(toggleBtn.dataset.id);
+    const currentlyActive = toggleBtn.dataset.active === '1';
+    try {
+      await apiJson(`/api/admin/students/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ isActive: !currentlyActive })
+      });
+      showAlert(currentlyActive ? 'Student ko BLOCK kar diya gaya hai.' : 'Student ko UNBLOCK kar diya gaya hai.');
+      await loadStudents();
+    } catch (err) {
+      showAlert(err.message, 'error');
+    }
+    return;
+  }
+
   const editBtn = e.target.closest('.edit-stu-btn');
   if (editBtn) {
     const s = cachedStudents.find((item) => item.id === Number(editBtn.dataset.id));
@@ -261,6 +284,7 @@ document.getElementById('studentsTableBody').addEventListener('click', async (e)
     document.getElementById('stuName').value = s.fullName;
     document.getElementById('stuPwd').value = '';
     document.getElementById('stuPwdHint').textContent = '(leave blank to keep old password)';
+    document.getElementById('stuMinutes').value = String(Number(s.practiceMinutes) || 7);
     document.getElementById('stuActive').checked = Boolean(s.isActive);
     renderSubjectCheckboxes(s.subjects || []);
     document.getElementById('studentFormHeading').textContent = `Edit Student: ${s.studentId}`;

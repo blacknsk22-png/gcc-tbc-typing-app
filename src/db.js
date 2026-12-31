@@ -165,6 +165,7 @@ export function initDb(dbPath) {
       institute_id TEXT NOT NULL REFERENCES institutes(id),
       password_hash TEXT NOT NULL,
       subjects TEXT NOT NULL DEFAULT '["eng-30","eng-40","eng-50","eng-60","mar-30","mar-40","hin-30","hin-40"]',
+      practice_minutes INTEGER NOT NULL DEFAULT 7,
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
     );
@@ -231,6 +232,9 @@ export function initDb(dbPath) {
       `ALTER TABLE students ADD COLUMN subjects TEXT NOT NULL DEFAULT '["eng-30","eng-40","eng-50","eng-60","mar-30","mar-40","hin-30","hin-40"]'`
     );
   }
+  if (!studentCols.includes('practice_minutes')) {
+    db.exec(`ALTER TABLE students ADD COLUMN practice_minutes INTEGER NOT NULL DEFAULT 7`);
+  }
 
   db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('portal_online', '1')`).run();
   db.prepare(
@@ -278,8 +282,8 @@ export function initDb(dbPath) {
   const studentCount = db.prepare('SELECT COUNT(*) AS cnt FROM students').get().cnt;
   if (studentCount === 0) {
     const stuStmt = db.prepare(`
-      INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, is_active, created_at)
-      VALUES (?, ?, ?, ?, ?, 1, ?)
+      INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, is_active, created_at)
+      VALUES (?, ?, ?, ?, ?, 7, 1, ?)
     `);
     const allSubJson = JSON.stringify(ALL_SUBJECTS);
     stuStmt.run('SAMARTH101', 'Demo Student (Samarth)', 'SAMARTH', hashPassword('123456'), allSubJson, now);

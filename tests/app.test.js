@@ -176,12 +176,14 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
         studentId: 'SUMIT202',
         fullName: 'Rahul Patil',
         password: 'pass123',
+        practiceMinutes: 15,
         subjects: ['eng-50', 'mar-30']
       })
     });
     assert.equal(newStuRes.status, 201);
     const createdStudent = (await newStuRes.json()).student;
     assert.deepEqual(createdStudent.subjects, ['eng-50', 'mar-30']);
+    assert.equal(createdStudent.practiceMinutes, 15);
 
     const sumitLogin = await fetch(`${app.baseUrl}/api/student/login`, {
       method: 'POST',
@@ -191,6 +193,7 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
     assert.equal(sumitLogin.status, 200);
     const sumitLoginData = await sumitLogin.json();
     assert.deepEqual(sumitLoginData.student.subjects, ['eng-50', 'mar-30']);
+    assert.equal(sumitLoginData.student.practiceMinutes, 15);
     const sumitCookie = sumitLogin.headers.get('set-cookie').split(';')[0];
 
     // Assigned subject succeeds, unassigned subject is blocked (403)
@@ -209,14 +212,42 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
     });
     assert.equal(blockedSpeed.status, 403);
 
-    // Admin can update student subjects (add mar-40)
+    // Admin can block & unblock a student with 1 click
+    const blockStu = await fetch(`${app.baseUrl}/api/admin/students/${createdStudent.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ isActive: false })
+    });
+    assert.equal(blockStu.status, 200);
+    assert.equal((await blockStu.json()).student.isActive, 0);
+
+    const blockedLogin = await fetch(`${app.baseUrl}/api/student/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instituteId: 'SUMIT', studentId: 'SUMIT202', password: 'pass123' })
+    });
+    assert.equal(blockedLogin.status, 403);
+
+    // Admin unblocks student and updates subjects & practiceMinutes
     const updStu = await fetch(`${app.baseUrl}/api/admin/students/${createdStudent.id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
-      body: JSON.stringify({ subjects: ['eng-50', 'mar-30', 'mar-40'] })
+      body: JSON.stringify({ isActive: true, practiceMinutes: 10, subjects: ['eng-50', 'mar-30', 'mar-40'] })
     });
     assert.equal(updStu.status, 200);
-    assert.deepEqual((await updStu.json()).student.subjects, ['eng-50', 'mar-30', 'mar-40']);
+    const updStuJson = (await updStu.json()).student;
+    assert.equal(updStuJson.isActive, 1);
+    assert.equal(updStuJson.practiceMinutes, 10);
+    assert.deepEqual(updStuJson.subjects, ['eng-50', 'mar-30', 'mar-40']);
+
+    // Re-login after unblock
+    const sumitRelogin = await fetch(`${app.baseUrl}/api/student/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instituteId: 'SUMIT', studentId: 'SUMIT202', password: 'pass123' })
+    });
+    assert.equal(sumitRelogin.status, 200);
+    const activeSumitCookie = sumitRelogin.headers.get('set-cookie').split(';')[0];
 
     // 5. Add a new custom passage
     const createRes = await fetch(`${app.baseUrl}/api/admin/passages`, {
@@ -269,7 +300,7 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
     // 7. Submit a student practice attempt (as authenticated SUMIT202 student)
     const attemptRes = await fetch(`${app.baseUrl}/api/attempts`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: sumitCookie },
+      headers: { 'Content-Type': 'application/json', Cookie: activeSumitCookie },
       body: JSON.stringify({
         passageId: created.id,
         typedText: 'Nashik is famous for its pleasant climate and dedicated typing institutes.',
@@ -284,7 +315,7 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
 
     // 8. Fetch saved result
     const getAttemptRes = await fetch(`${app.baseUrl}/api/attempts/${attemptData.attemptId}`, {
-      headers: { Cookie: sumitCookie }
+      headers: { Cookie: activeSumitCookie }
     });
     assert.equal(getAttemptRes.status, 200);
     const fetchedAttempt = await getAttemptRes.json();

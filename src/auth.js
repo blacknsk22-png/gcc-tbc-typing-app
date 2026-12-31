@@ -104,7 +104,7 @@ export function getStudentSession(db, req) {
   const student = db
     .prepare(
       `SELECT s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
-              s.subjects, s.is_active AS isActive,
+              s.subjects, s.practice_minutes AS practiceMinutes, s.is_active AS isActive,
               i.name AS instituteName, i.address AS instituteAddress, i.photo_data AS institutePhoto
        FROM students s
        JOIN institutes i ON i.id = s.institute_id
@@ -119,6 +119,7 @@ export function getStudentSession(db, req) {
 
   return {
     ...student,
+    practiceMinutes: Number(student.practiceMinutes) || 7,
     subjects: parseSubjects(student.subjects)
   };
 }

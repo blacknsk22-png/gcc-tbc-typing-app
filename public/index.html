@@ -144,11 +144,11 @@
 
             <!-- Step 3 -->
             <div class="step-pane" data-step="3">
-              <h4 class="pane-title">Practice with time limit of 7 minutes?</h4>
-              <p class="pane-desc">Yes starts a 7-minute exam countdown; No runs an open stopwatch.</p>
+              <h4 class="pane-title" id="step3Title">Practice with time limit of 7 minutes?</h4>
+              <p class="pane-desc" id="step3Desc">Yes starts your assigned exam countdown; No runs an open stopwatch.</p>
               <div class="form-group">
                 <select id="timedSelect" class="form-control">
-                  <option value="yes">Yes (7 Minutes Timed Exam)</option>
+                  <option value="yes" id="timedYesOption">Yes (7 Minutes Timed Exam)</option>
                   <option value="no">No (Stopwatch Practice)</option>
                 </select>
               </div>
@@ -162,7 +162,7 @@
               <ul class="review-list">
                 <li><strong>Language</strong><span id="reviewLang">English</span></li>
                 <li><strong>Speed</strong><span id="reviewSpeed">30 WPM</span></li>
-                <li><strong>Timed (7 min)</strong><span id="reviewTimed">Yes</span></li>
+                <li><strong>Timed</strong><span id="reviewTimed">Yes</span></li>
               </ul>
 
               <div class="form-group">
@@ -193,6 +193,6 @@
     <span>Developer by <strong>SURAJ PRAJAPATI</strong></span>
   </footer>
 
-  <script type="module" src="/js/home.js?v=8"></script>
+  <script type="module" src="/js/home.js?v=9"></script>
 </body>
 </html>

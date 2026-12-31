@@ -91,7 +91,7 @@
                     <input id="stuId" class="form-control" type="text" placeholder="e.g. SAMARTH102 or SUMIT102" required />
                   </div>
                 </div>
-                <div class="form-row-3">
+                <div class="form-row-2">
                   <div class="form-group">
                     <label for="stuName">Student Full Name</label>
                     <input id="stuName" class="form-control" type="text" placeholder="e.g. Amit Kulkarni" required />
@@ -100,10 +100,16 @@
                     <label for="stuPwd">Password <span id="stuPwdHint" style="font-weight:400;color:var(--muted);"></span></label>
                     <input id="stuPwd" class="form-control" type="text" placeholder="Min 4 chars" />
                   </div>
-                  <div class="form-group" style="display:flex;align-items:flex-end;gap:8px;">
-                    <label style="display:flex;align-items:center;gap:6px;margin-bottom:10px;cursor:pointer;">
+                </div>
+                <div class="form-row-2" style="align-items:end;">
+                  <div class="form-group">
+                    <label for="stuMinutes">Practice Time (Minutes)</label>
+                    <input id="stuMinutes" class="form-control" type="number" min="1" max="180" value="7" required />
+                  </div>
+                  <div class="form-group" style="display:flex;align-items:center;gap:8px;">
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
                       <input id="stuActive" type="checkbox" checked />
-                      <span>Active</span>
+                      <span>Active (Unblocked)</span>
                     </label>
                     <button type="submit" id="saveStudentBtn" class="btn btn-success">Save Student</button>
                     <button type="button" id="cancelStudentEditBtn" class="btn btn-ghost" style="display:none;">Cancel</button>
@@ -139,6 +145,7 @@
                     <th>Full Name</th>
                     <th>Institute</th>
                     <th>Assigned Subjects</th>
+                    <th>Time</th>
                     <th>Status</th>
                     <th>Actions</th>
                   </tr>
@@ -361,6 +368,6 @@
     <span>Developer by <strong>SURAJ PRAJAPATI</strong></span>
   </footer>
 
-  <script type="module" src="/js/admin.js?v=8"></script>
+  <script type="module" src="/js/admin.js?v=9"></script>
 </body>
 </html>

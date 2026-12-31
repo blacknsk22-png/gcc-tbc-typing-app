@@ -1,4 +1,4 @@
-import { LANGUAGE_LABELS, SPEEDS_BY_LANGUAGE, SUBJECT_OPTIONS, formatSubjectLabel, escapeHtml, apiJson } from './common.js?v=8';
+import { LANGUAGE_LABELS, SPEEDS_BY_LANGUAGE, SUBJECT_OPTIONS, formatSubjectLabel, escapeHtml, apiJson } from './common.js?v=9';
 
 let currentStep = 1;
 const maxSteps = 4;
@@ -62,9 +62,14 @@ instituteGrid.addEventListener('click', (e) => {
 
 function applyAssignedSubjectConstraints() {
   const allowed = getAllowedSubjects();
-  document.getElementById('bannerSubjects').innerHTML = allowed
-    .map((code) => `<span class="badge badge-info">${escapeHtml(formatSubjectLabel(code))}</span>`)
-    .join('');
+  const mins = Number(currentStudent?.practiceMinutes) || 7;
+  document.getElementById('bannerSubjects').innerHTML =
+    `<span class="badge badge-pass">Time: ${mins} Min</span>` +
+    allowed
+      .map((code) => `<span class="badge badge-info">${escapeHtml(formatSubjectLabel(code))}</span>`)
+      .join('');
+  document.getElementById('step3Title').textContent = `Practice with time limit of ${mins} minutes?`;
+  document.getElementById('timedYesOption').textContent = `Yes (${mins} Minutes Timed Exam)`;
 
   let firstAvailableLang = null;
   for (const lang of ['eng', 'mar', 'hin']) {
@@ -204,10 +209,11 @@ async function loadPassagesForSelection() {
 
 function updateReview() {
   const lang = selectedLanguage();
+  const mins = Number(currentStudent?.practiceMinutes) || 7;
   document.getElementById('reviewLang').textContent = LANGUAGE_LABELS[lang] || 'English';
   document.getElementById('reviewSpeed').textContent = `${speedSelect.value} WPM`;
   document.getElementById('reviewTimed').textContent =
-    timedSelect.value === 'yes' ? 'Yes (7 Minutes)' : 'No (Stopwatch)';
+    timedSelect.value === 'yes' ? `Yes (${mins} Minutes)` : 'No (Stopwatch)';
 }
 
 function setStep(n) {
