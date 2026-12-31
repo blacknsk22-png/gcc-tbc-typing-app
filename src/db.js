@@ -221,9 +221,10 @@ export function initDb(dbPath) {
   // Ensure default admin account exists
   const adminCount = db.prepare('SELECT COUNT(*) AS cnt FROM users').get().cnt;
   if (adminCount === 0) {
+    const initialPwd = process.env.ADMIN_DEFAULT_PASSWORD || 'Surajnsk';
     db.prepare(
       'INSERT INTO users (username, password_hash, display_name, email, created_at) VALUES (?, ?, ?, ?, ?)'
-    ).run('admin', hashPassword('admin123'), 'SURAJ PRAJAPATI', '', now);
+    ).run('admin', hashPassword(initialPwd), 'SURAJ PRAJAPATI', '', now);
   }
 
   // Seed 1 demo student per institute only if students table is empty

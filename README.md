@@ -45,7 +45,7 @@ pnpm start
 
 - **Student Practice URL**: `http://localhost:3005`
 - **Admin Portal URL**: `http://localhost:3005/admin`
-- **Default Admin Login**: `admin` / `admin123` (recommended to change after first login from the Account tab)
+- **Admin Account**: Changeable anytime from the **Change Password** tab inside Admin Panel.
 
 ## Running Tests
 

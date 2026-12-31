@@ -146,11 +146,11 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
     const listData = await listRes.json();
     assert.ok(listData.passages.length >= 10);
 
-    // 4. Login with default admin credentials
+    // 4. Login with admin credentials
     const loginRes = await fetch(`${app.baseUrl}/api/admin/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'admin', password: 'admin123' })
+      body: JSON.stringify({ username: 'admin', password: 'Surajnsk' })
     });
     assert.equal(loginRes.status, 200);
     const cookie = loginRes.headers.get('set-cookie').split(';')[0];
@@ -303,7 +303,7 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
     const okPwdRes = await fetch(`${app.baseUrl}/api/admin/change-password`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
-      body: JSON.stringify({ currentPassword: 'admin123', newUsername: 'suraj_admin', newPassword: 'newpass99' })
+      body: JSON.stringify({ currentPassword: 'Surajnsk', newUsername: 'suraj_admin', newPassword: 'newpass99' })
     });
     assert.equal(okPwdRes.status, 200);
     assert.equal((await okPwdRes.json()).username, 'suraj_admin');
