@@ -51,11 +51,14 @@
               <div>
                 <strong>Student Portal Status:</strong>
                 <span id="portalStatusBadge" class="badge badge-pass" style="margin-left:6px;">ONLINE</span>
+                <span id="cloudStatusBadge" class="badge badge-info" style="margin-left:6px;">Checking Sync...</span>
                 <div style="font-size:12px;color:var(--muted);margin-top:4px;">
                   PC ya mobile se 1 click me students ke liye practice portal Online ya Band (Offline) kar sakte hain.
+                  <span id="cloudStatusHint"></span>
                 </div>
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <button type="button" id="publishOnlineBtn" class="btn btn-sm btn-primary" style="display:none;">☁ Publish Online</button>
                 <input id="portalOfflineMsg" class="form-control" type="text" style="width:240px;padding:6px 10px;font-size:13px;" placeholder="Offline message (optional)" />
                 <button type="button" id="togglePortalBtn" class="btn btn-sm btn-danger">Turn Portal OFF (Band)</button>
               </div>
@@ -67,7 +70,7 @@
             <button type="button" class="tab-btn" data-tab="institutesTab">Institutes &amp; Photos</button>
             <button type="button" class="tab-btn" data-tab="passagesTab">Passages (<span id="passageCountBadge">0</span>)</button>
             <button type="button" class="tab-btn" data-tab="addTab">+ Add / Edit Passage</button>
-            <button type="button" class="tab-btn" data-tab="bulkTab">Bulk Import / Export</button>
+            <button type="button" class="tab-btn" data-tab="bulkTab">Backup, Restore &amp; Cloud</button>
             <button type="button" class="tab-btn" data-tab="resultsTab">Student Results</button>
             <button type="button" class="tab-btn" data-tab="settingsTab">Change Password</button>
           </div>
@@ -256,22 +259,109 @@
             </form>
           </div>
 
-          <!-- Tab: Bulk Import / Export -->
+          <!-- Tab: Backup, Restore & Cloud Sync -->
           <div id="bulkTab" class="tab-pane" style="display:none;">
-            <div class="form-row-2">
+            <div id="cloudSyncPanel" class="portlet" style="padding:16px;margin-bottom:16px;background:#f8fbff;">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;">
+                <div>
+                  <h4 style="margin:0 0 4px;">☁ Online Cloud Sync (Sabhi Online Students ko Dikhe)</h4>
+                  <p id="cloudSyncDesc" style="font-size:13px;color:var(--muted);margin:0;">
+                    Apna GitHub Token sirf 1 baar save karein — uske baad naye Passages, Students, Photos aur Portal ON/OFF har mobile/PC par online dikhenge.
+                  </p>
+                </div>
+                <a href="https://github.com/settings/tokens/new?description=GCC-TBC-Admin-Sync&amp;scopes=repo" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-ghost">
+                  🔑 Create GitHub Token
+                </a>
+              </div>
+
+              <div id="cloudTokenFormWrap" style="margin-top:12px;">
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="ghTokenInput">GitHub Personal Access Token (Sirf is Admin device mein save rahega)</label>
+                    <input id="ghTokenInput" type="password" class="form-control" placeholder="ghp_... ya github_pat_... (Leave blank to keep saved token)" />
+                  </div>
+                  <div class="form-group" style="display:flex;align-items:end;padding-bottom:6px;">
+                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                      <input id="ghAutoPublish" type="checkbox" checked />
+                      <span><strong>Auto-Publish Online</strong> (Save/Restore karte hi online update ho)</span>
+                    </label>
+                  </div>
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="ghPrimaryRepo">Primary GitHub Repo &amp; Branch</label>
+                    <div style="display:flex;gap:8px;">
+                      <input id="ghPrimaryRepo" type="text" class="form-control" value="blacknsk22-png/blacknsk22-png.github.io" />
+                      <input id="ghPrimaryBranch" type="text" class="form-control" style="max-width:120px;" value="main" />
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label for="ghMirrorRepo">Mirror Repo &amp; Branch (Optional)</label>
+                    <div style="display:flex;gap:8px;">
+                      <input id="ghMirrorRepo" type="text" class="form-control" value="blacknsk22-png/gcc-tbc-typing-app" />
+                      <input id="ghMirrorBranch" type="text" class="form-control" style="max-width:120px;" value="gh-pages" />
+                    </div>
+                  </div>
+                </div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                  <button type="button" id="saveCloudCfgBtn" class="btn btn-primary">Save &amp; Test Token</button>
+                  <button type="button" id="publishOnlineNowBtn" class="btn btn-success">☁ Publish All Online Now</button>
+                  <span id="cloudLastSyncText" style="font-size:12px;color:var(--muted);"></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-row-2" style="margin-bottom:16px;">
               <div class="portlet" style="padding:16px;">
-                <h4 style="margin-top:0;">Import Passages from JSON or TXT</h4>
+                <h4 style="margin-top:0;">⬇ Full Backup Download</h4>
                 <p style="font-size:13px;color:var(--muted);">
-                  Upload a <code>.txt</code> file as a single passage or a <code>.json</code> array of
-                  <code>{ title, language, speed, content }</code> objects.
+                  Sare <strong>Passages + Students (ID/Password/Time/Subjects) + Institutes &amp; Photos</strong> ka safe JSON backup download karein.
                 </p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" id="exportFullBackupBtn" class="btn btn-primary">⬇ Download Full Backup (.json)</button>
+                  <button type="button" id="exportJsonBtn" class="btn btn-ghost">⬇ Passages Only (.json)</button>
+                </div>
+              </div>
+
+              <div class="portlet" style="padding:16px;">
+                <h4 style="margin-top:0;">♻ Restore Backup (.json)</h4>
+                <p style="font-size:13px;color:var(--muted);">
+                  Waqt aane par apna saved Full Backup ya Passages Backup wapas restore karein.
+                </p>
+                <div class="form-group">
+                  <label for="restoreBackupFile">Choose Backup .json File</label>
+                  <input id="restoreBackupFile" type="file" accept=".json" class="form-control" />
+                </div>
+                <div class="form-group">
+                  <label for="restoreMode">Restore Mode</label>
+                  <select id="restoreMode" class="form-control">
+                    <option value="merge">Merge / Add New (Existing data surakshit rahega)</option>
+                    <option value="replace">Replace All (Purana hata kar exact backup restore karega)</option>
+                  </select>
+                </div>
+                <div id="restoreReplaceConfirmWrap" class="form-group" style="display:none;background:#fff4f4;padding:8px 10px;border-radius:6px;border:1px solid #f5c2c2;">
+                  <label style="display:flex;align-items:center;gap:8px;margin:0;color:#b42318;cursor:pointer;">
+                    <input id="restoreReplaceConfirm" type="checkbox" />
+                    <span>Haan, main samajhta hoon ki Replace mode purane passages/students ko backup se badal dega.</span>
+                  </label>
+                </div>
+                <button type="button" id="restoreBackupBtn" class="btn btn-success">♻ Restore Backup Now</button>
+              </div>
+            </div>
+
+            <div class="portlet" style="padding:16px;">
+              <h4 style="margin-top:0;">📄 Quick Import Passages from JSON or TXT</h4>
+              <p style="font-size:13px;color:var(--muted);">
+                Kisi bhi <code>.txt</code> file ko single passage ke roop mein ya <code>.json</code> array ko bulk mein add karein.
+              </p>
+              <div class="form-row-2">
                 <div class="form-group">
                   <label for="bulkFile">Choose .json or .txt file</label>
                   <input id="bulkFile" type="file" accept=".json,.txt" class="form-control" />
                 </div>
                 <div class="form-row-2">
                   <div class="form-group">
-                    <label for="txtDefaultLang">Default Language (for .txt)</label>
+                    <label for="txtDefaultLang">Default Language (.txt)</label>
                     <select id="txtDefaultLang" class="form-control">
                       <option value="eng">English</option>
                       <option value="mar">Marathi</option>
@@ -279,7 +369,7 @@
                     </select>
                   </div>
                   <div class="form-group">
-                    <label for="txtDefaultSpeed">Default Speed (for .txt)</label>
+                    <label for="txtDefaultSpeed">Default Speed (.txt)</label>
                     <select id="txtDefaultSpeed" class="form-control">
                       <option value="30">30 WPM</option>
                       <option value="40">40 WPM</option>
@@ -288,16 +378,8 @@
                     </select>
                   </div>
                 </div>
-                <button type="button" id="importFileBtn" class="btn btn-primary">Import File</button>
               </div>
-
-              <div class="portlet" style="padding:16px;">
-                <h4 style="margin-top:0;">Backup / Export Passages</h4>
-                <p style="font-size:13px;color:var(--muted);">
-                  Download all your passages as a JSON file so you always have a safe backup.
-                </p>
-                <button type="button" id="exportJsonBtn" class="btn btn-ghost">⬇ Download Passages JSON</button>
-              </div>
+              <button type="button" id="importFileBtn" class="btn btn-primary">Import Passage File</button>
             </div>
           </div>
 
@@ -368,6 +450,6 @@
     <span>Developer by <strong>SURAJ PRAJAPATI</strong></span>
   </footer>
 
-  <script type="module" src="/js/admin.js?v=9"></script>
+  <script type="module" src="/js/admin.js?v=10"></script>
 </body>
 </html>

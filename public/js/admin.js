@@ -1,4 +1,4 @@
-import { LANGUAGE_LABELS, SUBJECT_OPTIONS, formatSubjectLabel, escapeHtml, apiJson } from './common.js?v=9';
+import { LANGUAGE_LABELS, SUBJECT_OPTIONS, formatSubjectLabel, escapeHtml, apiJson } from './common.js?v=10';
 
 const loginView = document.getElementById('loginView');
 const dashboardView = document.getElementById('dashboardView');
@@ -64,12 +64,114 @@ document.getElementById('togglePortalBtn').addEventListener('click', async () =>
   try {
     const nextState = !portalOnlineState;
     const message = document.getElementById('portalOfflineMsg').value.trim();
-    await apiJson('/api/admin/portal-status', {
+    const res = await apiJson('/api/admin/portal-status', {
       method: 'POST',
       body: JSON.stringify({ online: nextState, message })
     });
-    await loadPortalStatus();
-    showAlert(nextState ? 'Student Portal ab ONLINE hai!' : 'Student Portal ab BAND (Offline) kar diya gaya hai.');
+    await Promise.all([loadPortalStatus(), loadCloudStatus()]);
+    const note = res.cloudPublished ? ' (Online Synced!)' : '';
+    showAlert((nextState ? 'Student Portal ab ONLINE hai!' : 'Student Portal ab BAND (Offline) kar diya gaya hai.') + note);
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+// --- Cloud Sync Status & Publish ---
+async function loadCloudStatus() {
+  try {
+    const st = await apiJson('/api/admin/cloud-status');
+    const badge = document.getElementById('cloudStatusBadge');
+    const hint = document.getElementById('cloudStatusHint');
+    const topBtn = document.getElementById('publishOnlineBtn');
+    const syncPanel = document.getElementById('cloudTokenFormWrap');
+    const syncDesc = document.getElementById('cloudSyncDesc');
+    const lastSync = document.getElementById('cloudLastSyncText');
+
+    if (st.mode === 'server') {
+      badge.textContent = 'LIVE SERVER DB';
+      badge.className = 'badge badge-pass';
+      hint.textContent = ' | Server database connected: sab changes automatically sabhi online students ko dikhenge.';
+      topBtn.style.display = 'none';
+      syncPanel.style.display = 'none';
+      syncDesc.textContent =
+        st.message || 'Live Node.js server database connected hai — sabhi passages aur students automatically online save hote hain.';
+      return;
+    }
+
+    syncPanel.style.display = 'block';
+    document.getElementById('ghPrimaryRepo').value = st.primaryRepo || 'blacknsk22-png/blacknsk22-png.github.io';
+    document.getElementById('ghPrimaryBranch').value = st.primaryBranch || 'main';
+    document.getElementById('ghMirrorRepo').value = st.mirrorRepo || 'blacknsk22-png/gcc-tbc-typing-app';
+    document.getElementById('ghMirrorBranch').value = st.mirrorBranch || 'gh-pages';
+    document.getElementById('ghAutoPublish').checked = Boolean(st.autoPublish);
+    if (st.hasToken) {
+      document.getElementById('ghTokenInput').placeholder = `Saved Token (${st.tokenPreview || '****'}) — leave blank to keep`;
+    }
+    if (lastSync) {
+      lastSync.textContent = st.lastPublishedAt
+        ? `Last published: ${new Date(st.lastPublishedAt).toLocaleString()}`
+        : 'Not published from this browser yet';
+    }
+
+    if (!st.configured) {
+      badge.textContent = 'SYNC SETUP NEEDED';
+      badge.className = 'badge badge-fail';
+      hint.textContent =
+        ' | Sabhi online students ko naye passages dikhane ke liye "Backup, Restore & Cloud" tab mein 1-time GitHub Token save karein.';
+      topBtn.style.display = 'none';
+    } else if (st.dirty) {
+      badge.textContent = 'UNPUBLISHED CHANGES';
+      badge.className = 'badge badge-fail';
+      hint.textContent = ' | Naye changes online bhejne ke liye "Publish Online" dabayein.';
+      topBtn.style.display = 'inline-flex';
+    } else {
+      badge.textContent = 'CLOUD SYNCED';
+      badge.className = 'badge badge-pass';
+      hint.textContent = ' | GitHub Cloud Sync connected hai.';
+      topBtn.style.display = 'inline-flex';
+    }
+  } catch {
+    // ignore
+  }
+}
+
+async function publishAllOnline() {
+  const btns = [document.getElementById('publishOnlineBtn'), document.getElementById('publishOnlineNowBtn')].filter(Boolean);
+  btns.forEach((b) => {
+    b.disabled = true;
+  });
+  try {
+    const res = await apiJson('/api/admin/cloud-publish', { method: 'POST', body: '{}' });
+    await loadCloudStatus();
+    showAlert(res.message || 'Online publish ho gaya! ~30 seconds mein sabhi students ko naye passages dikhne lagenge.');
+  } catch (err) {
+    showAlert(err.message, 'error');
+  } finally {
+    btns.forEach((b) => {
+      b.disabled = false;
+    });
+  }
+}
+
+document.getElementById('publishOnlineBtn').addEventListener('click', publishAllOnline);
+document.getElementById('publishOnlineNowBtn').addEventListener('click', publishAllOnline);
+
+document.getElementById('saveCloudCfgBtn').addEventListener('click', async () => {
+  try {
+    const res = await apiJson('/api/admin/cloud-config', {
+      method: 'POST',
+      body: JSON.stringify({
+        token: document.getElementById('ghTokenInput').value.trim(),
+        primaryRepo: document.getElementById('ghPrimaryRepo').value.trim(),
+        primaryBranch: document.getElementById('ghPrimaryBranch').value.trim(),
+        mirrorRepo: document.getElementById('ghMirrorRepo').value.trim(),
+        mirrorBranch: document.getElementById('ghMirrorBranch').value.trim(),
+        autoPublish: document.getElementById('ghAutoPublish').checked
+      })
+    });
+    document.getElementById('ghTokenInput').value = '';
+    await loadCloudStatus();
+    showAlert(res.message || 'GitHub Cloud Sync saved & verified!');
   } catch (err) {
     showAlert(err.message, 'error');
   }
@@ -83,7 +185,7 @@ async function checkAuth() {
     dashboardView.style.display = 'block';
     logoutBtn.style.display = 'inline-flex';
     document.getElementById('currentAdminUserLabel').textContent = me.username || 'admin';
-    await Promise.all([loadPortalStatus(), loadStudents(), loadPassages()]);
+    await Promise.all([loadPortalStatus(), loadCloudStatus(), loadStudents(), loadPassages()]);
   } catch {
     loginView.style.display = 'block';
     dashboardView.style.display = 'none';
@@ -249,7 +351,7 @@ document.getElementById('studentForm').addEventListener('submit', async (e) => {
       showAlert(`Student "${payload.studentId.toUpperCase()}" created!`);
     }
     resetStudentForm();
-    await loadStudents();
+    await Promise.all([loadStudents(), loadCloudStatus()]);
   } catch (err) {
     showAlert(err.message, 'error');
   }
@@ -266,7 +368,7 @@ document.getElementById('studentsTableBody').addEventListener('click', async (e)
         body: JSON.stringify({ isActive: !currentlyActive })
       });
       showAlert(currentlyActive ? 'Student ko BLOCK kar diya gaya hai.' : 'Student ko UNBLOCK kar diya gaya hai.');
-      await loadStudents();
+      await Promise.all([loadStudents(), loadCloudStatus()]);
     } catch (err) {
       showAlert(err.message, 'error');
     }
@@ -310,7 +412,7 @@ document.getElementById('studentsTableBody').addEventListener('click', async (e)
     try {
       await apiJson(`/api/admin/students/${id}`, { method: 'DELETE' });
       showAlert('Student deleted.');
-      await loadStudents();
+      await Promise.all([loadStudents(), loadCloudStatus()]);
     } catch (err) {
       showAlert(err.message, 'error');
     }
@@ -407,6 +509,7 @@ document.getElementById('institutesEditorGrid').addEventListener('click', async 
       body: JSON.stringify(payload)
     });
     delete pendingInstitutePhotos[instId];
+    await loadCloudStatus();
     showAlert(`${instId} Institute details & photo updated!`);
   } catch (err) {
     showAlert(err.message, 'error');
@@ -498,7 +601,7 @@ document.getElementById('passagesTableBody').addEventListener('click', async (e)
     try {
       await apiJson(`/api/admin/passages/${id}`, { method: 'DELETE' });
       showAlert(`Passage #${id} deleted.`);
-      await loadPassages();
+      await Promise.all([loadPassages(), loadCloudStatus()]);
     } catch (err) {
       showAlert(err.message, 'error');
     }
@@ -547,14 +650,67 @@ document.getElementById('passageForm').addEventListener('submit', async (e) => {
       showAlert('New passage added successfully!');
     }
     resetPassageForm();
-    await loadPassages();
+    await Promise.all([loadPassages(), loadCloudStatus()]);
     switchTab('passagesTab');
   } catch (err) {
     showAlert(err.message, 'error');
   }
 });
 
-// Bulk Import / Export
+// Backup, Restore & Bulk Import / Export
+document.getElementById('restoreMode').addEventListener('change', () => {
+  const isReplace = document.getElementById('restoreMode').value === 'replace';
+  document.getElementById('restoreReplaceConfirmWrap').style.display = isReplace ? 'block' : 'none';
+  if (!isReplace) document.getElementById('restoreReplaceConfirm').checked = false;
+});
+
+document.getElementById('exportFullBackupBtn').addEventListener('click', async () => {
+  try {
+    const backup = await apiJson('/api/admin/backup');
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    const dateStr = new Date().toISOString().slice(0, 10);
+    a.href = URL.createObjectURL(blob);
+    a.download = `gcctbc-full-backup-suraj-prajapati-${dateStr}.json`;
+    a.click();
+    showAlert(`Full backup downloaded (${(backup.passages || []).length} passages, ${(backup.students || []).length} students).`);
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+document.getElementById('restoreBackupBtn').addEventListener('click', async () => {
+  const fileInput = document.getElementById('restoreBackupFile');
+  const file = fileInput.files && fileInput.files[0];
+  if (!file) {
+    showAlert('Pehle backup .json file select karein.', 'error');
+    return;
+  }
+  const mode = document.getElementById('restoreMode').value;
+  if (mode === 'replace' && !document.getElementById('restoreReplaceConfirm').checked) {
+    showAlert('Replace All restore ke liye confirmation checkbox tick karein.', 'error');
+    return;
+  }
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    const res = await apiJson('/api/admin/restore', {
+      method: 'POST',
+      body: JSON.stringify({ mode, backup: parsed })
+    });
+    fileInput.value = '';
+    document.getElementById('restoreReplaceConfirm').checked = false;
+    await Promise.all([loadPassages(), loadStudents(), loadPortalStatus(), loadCloudStatus()]);
+    const c = res.counts || {};
+    const syncNote = res.cloudPublished ? ' aur online publish ho gaya hai!' : '';
+    showAlert(
+      `Backup restored (${mode}): ${c.passages || 0} passages, ${c.students || 0} students, ${c.institutes || 0} institutes${syncNote}`
+    );
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
 document.getElementById('importFileBtn').addEventListener('click', async () => {
   const fileInput = document.getElementById('bulkFile');
   const file = fileInput.files && fileInput.files[0];
@@ -587,7 +743,7 @@ document.getElementById('importFileBtn').addEventListener('click', async () => {
       showAlert(`Imported "${title}" from TXT file.`);
     }
     fileInput.value = '';
-    await loadPassages();
+    await Promise.all([loadPassages(), loadCloudStatus()]);
     switchTab('passagesTab');
   } catch (err) {
     showAlert(err.message, 'error');

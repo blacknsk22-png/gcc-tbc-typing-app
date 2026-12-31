@@ -850,6 +850,207 @@ export function createApp({ dbPath } = {}) {
           }
         }
 
+        if (method === 'GET' && pathname === '/api/admin/cloud-status') {
+          return sendJson(res, 200, {
+            mode: 'server',
+            configured: true,
+            dirty: false,
+            message: 'Connected to live Node.js server database (all changes save automatically).'
+          });
+        }
+
+        if (method === 'GET' && pathname === '/api/admin/backup') {
+          const institutes = db
+            .prepare(
+              `SELECT id, name, address, photo_data AS photoData, updated_at AS updatedAt
+               FROM institutes ORDER BY CASE id WHEN 'SAMARTH' THEN 1 WHEN 'SUMIT' THEN 2 ELSE 3 END`
+            )
+            .all();
+          const students = db
+            .prepare(
+              `SELECT id, student_id AS studentId, full_name AS fullName, institute_id AS instituteId,
+                      password_hash AS passwordHash, subjects, practice_minutes AS practiceMinutes,
+                      is_active AS isActive, created_at AS createdAt
+               FROM students ORDER BY id ASC`
+            )
+            .all()
+            .map((s) => ({
+              ...s,
+              practiceMinutes: Number(s.practiceMinutes) || 7,
+              subjects: parseSubjects(s.subjects)
+            }));
+          const passages = db
+            .prepare(
+              `SELECT id, title, language, speed, content, word_count AS wordCount,
+                      is_active AS isActive, created_at AS createdAt, updated_at AS updatedAt
+               FROM passages ORDER BY id ASC`
+            )
+            .all();
+
+          return sendJson(res, 200, {
+            format: 'gcctbc-typing-backup-v1',
+            exportedAt: new Date().toISOString(),
+            developer: 'SURAJ PRAJAPATI',
+            portal: getPortalStatus(),
+            institutes,
+            students,
+            passages
+          });
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/restore') {
+          const body = await readJsonBody(req, 10 * 1024 * 1024);
+          const mode = body.mode === 'replace' ? 'replace' : 'merge';
+          const backupObj = Array.isArray(body.backup) ? { passages: body.backup } : body.backup && typeof body.backup === 'object' ? body.backup : body;
+
+          const rawPassages = Array.isArray(backupObj.passages) ? backupObj.passages : [];
+          const rawStudents = Array.isArray(backupObj.students) ? backupObj.students : [];
+          const rawInstitutes = Array.isArray(backupObj.institutes) ? backupObj.institutes : [];
+          const rawPortal = backupObj.portal && typeof backupObj.portal === 'object' ? backupObj.portal : null;
+
+          if (rawPassages.length === 0 && rawStudents.length === 0 && rawInstitutes.length === 0 && !rawPortal) {
+            return sendJson(res, 400, { error: 'Backup file does not contain valid passages, students, or institutes.' });
+          }
+
+          const now = new Date().toISOString();
+          let restoredPassages = 0;
+          let restoredStudents = 0;
+          let restoredInstitutes = 0;
+
+          db.exec('BEGIN IMMEDIATE');
+          try {
+            if (rawInstitutes.length > 0) {
+              const upInst = db.prepare(`
+                INSERT INTO institutes (id, name, address, photo_data, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                  name = excluded.name,
+                  address = excluded.address,
+                  photo_data = excluded.photo_data,
+                  updated_at = excluded.updated_at
+              `);
+              for (const inst of rawInstitutes) {
+                const id = String(inst?.id || '').trim().toUpperCase();
+                const name = String(inst?.name || '').trim();
+                const address = String(inst?.address || '').trim();
+                if (!id || !name || !address) continue;
+                upInst.run(id, name, address, String(inst.photoData || ''), String(inst.updatedAt || now));
+                restoredInstitutes++;
+              }
+            }
+
+            if (rawPassages.length > 0) {
+              if (mode === 'replace') {
+                db.prepare('DELETE FROM passages').run();
+              }
+              const existingKeys = new Set(
+                db
+                  .prepare('SELECT title, language, speed, content FROM passages')
+                  .all()
+                  .map((p) => `${p.title}::${p.language}::${p.speed}::${p.content}`)
+              );
+              const insPassage = db.prepare(`
+                INSERT INTO passages (title, language, speed, content, word_count, is_active, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+              `);
+              for (const rawP of rawPassages) {
+                const validated = validatePassageInput(rawP || {});
+                if (validated.error) continue;
+                const { title, language, speed, content, wordCount, isActive } = validated.data;
+                const dedupeKey = `${title}::${language}::${speed}::${content}`;
+                if (mode === 'merge' && existingKeys.has(dedupeKey)) continue;
+                existingKeys.add(dedupeKey);
+                insPassage.run(
+                  title,
+                  language,
+                  speed,
+                  content,
+                  wordCount,
+                  isActive,
+                  String(rawP.createdAt || now),
+                  String(rawP.updatedAt || now)
+                );
+                restoredPassages++;
+              }
+            }
+
+            if (rawStudents.length > 0) {
+              if (mode === 'replace') {
+                db.prepare('DELETE FROM student_sessions').run();
+                db.prepare('DELETE FROM students').run();
+              }
+              const upStudent = db.prepare(`
+                INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, is_active, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(student_id) DO UPDATE SET
+                  full_name = excluded.full_name,
+                  institute_id = excluded.institute_id,
+                  password_hash = excluded.password_hash,
+                  subjects = excluded.subjects,
+                  practice_minutes = excluded.practice_minutes,
+                  is_active = excluded.is_active
+              `);
+              for (const stu of rawStudents) {
+                const studentId = String(stu?.studentId || '').trim().toUpperCase();
+                const fullName = String(stu?.fullName || '').trim();
+                const instituteId = String(stu?.instituteId || '').trim().toUpperCase();
+                if (studentId.length < 3 || !fullName || !instituteId) continue;
+                const instExists = db.prepare('SELECT id FROM institutes WHERE id = ?').get(instituteId);
+                if (!instExists) continue;
+                const pwdHash =
+                  stu.passwordHash && String(stu.passwordHash).includes(':')
+                    ? String(stu.passwordHash)
+                    : hashPassword(String(stu.password || '123456'));
+                const subjects = normalizeSubjects(stu.subjects);
+                const finalSubjects = subjects.length > 0 ? subjects : ['eng-30'];
+                const parsedMin = Math.round(Number(stu.practiceMinutes ?? 7));
+                const practiceMinutes = Number.isFinite(parsedMin) ? Math.min(180, Math.max(1, parsedMin)) : 7;
+                const isActive = stu.isActive === undefined ? 1 : stu.isActive ? 1 : 0;
+                upStudent.run(
+                  studentId,
+                  fullName,
+                  instituteId,
+                  pwdHash,
+                  JSON.stringify(finalSubjects),
+                  practiceMinutes,
+                  isActive,
+                  String(stu.createdAt || now)
+                );
+                if (!isActive) {
+                  db.prepare('DELETE FROM student_sessions WHERE student_id = ?').run(studentId);
+                }
+                restoredStudents++;
+              }
+            }
+
+            if (rawPortal) {
+              db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('portal_online', ?)`).run(
+                rawPortal.online ? '1' : '0'
+              );
+              if (rawPortal.message) {
+                db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('offline_message', ?)`).run(
+                  String(rawPortal.message)
+                );
+              }
+            }
+
+            db.exec('COMMIT');
+          } catch (err) {
+            db.exec('ROLLBACK');
+            throw err;
+          }
+
+          return sendJson(res, 200, {
+            ok: true,
+            mode,
+            counts: {
+              passages: restoredPassages,
+              students: restoredStudents,
+              institutes: restoredInstitutes
+            }
+          });
+        }
+
         if (method === 'GET' && pathname === '/api/admin/attempts') {
           const instituteId = (urlObj.searchParams.get('instituteId') || '').trim().toUpperCase();
           const clauses = ['1 = 1'];

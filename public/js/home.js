@@ -1,4 +1,4 @@
-import { LANGUAGE_LABELS, SPEEDS_BY_LANGUAGE, SUBJECT_OPTIONS, formatSubjectLabel, escapeHtml, apiJson } from './common.js?v=9';
+import { LANGUAGE_LABELS, SPEEDS_BY_LANGUAGE, SUBJECT_OPTIONS, formatSubjectLabel, escapeHtml, apiJson } from './common.js?v=10';
 
 let currentStep = 1;
 const maxSteps = 4;

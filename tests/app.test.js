@@ -375,6 +375,60 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
       body: JSON.stringify({ username: 'suraj_admin', password: 'newpass99' })
     });
     assert.equal(newLogin.status, 200);
+    const updatedAdminCookie = newLogin.headers.get('set-cookie').split(';')[0];
+
+    // 12. Cloud status & Full Backup / Restore (merge + replace)
+    const cloudRes = await fetch(`${app.baseUrl}/api/admin/cloud-status`, {
+      headers: { Cookie: updatedAdminCookie }
+    });
+    assert.equal(cloudRes.status, 200);
+    assert.equal((await cloudRes.json()).mode, 'server');
+
+    const backupRes = await fetch(`${app.baseUrl}/api/admin/backup`, {
+      headers: { Cookie: updatedAdminCookie }
+    });
+    assert.equal(backupRes.status, 200);
+    const backup = await backupRes.json();
+    assert.equal(backup.format, 'gcctbc-typing-backup-v1');
+    assert.ok(backup.passages.length >= 2);
+    assert.ok(backup.students.some((s) => s.studentId === 'SUMIT202'));
+
+    // Merge restore same backup adds 0 duplicate passages
+    const mergeSameRes = await fetch(`${app.baseUrl}/api/admin/restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: updatedAdminCookie },
+      body: JSON.stringify({ mode: 'merge', backup })
+    });
+    assert.equal(mergeSameRes.status, 200);
+    assert.equal((await mergeSameRes.json()).counts.passages, 0);
+
+    // Add a temporary extra passage then Replace-restore original backup
+    await fetch(`${app.baseUrl}/api/admin/passages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: updatedAdminCookie },
+      body: JSON.stringify({
+        title: 'Temp Passage Before Restore',
+        language: 'eng',
+        speed: 40,
+        content: 'Temporary content that replace restore should remove.',
+        isActive: true
+      })
+    });
+
+    const replaceRes = await fetch(`${app.baseUrl}/api/admin/restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: updatedAdminCookie },
+      body: JSON.stringify({ mode: 'replace', backup })
+    });
+    assert.equal(replaceRes.status, 200);
+    const replaceData = await replaceRes.json();
+    assert.equal(replaceData.counts.passages, backup.passages.length);
+
+    const afterPassagesRes = await fetch(`${app.baseUrl}/api/admin/passages`, {
+      headers: { Cookie: updatedAdminCookie }
+    });
+    const afterPassages = (await afterPassagesRes.json()).passages;
+    assert.ok(!afterPassages.some((p) => p.title === 'Temp Passage Before Restore'));
   } finally {
     await app.close();
   }
