@@ -1,4 +1,4 @@
-import { LANGUAGE_LABELS, formatTime, apiJson } from './common.js?v=11';
+import { LANGUAGE_LABELS, formatTime, apiJson } from './common.js?v=12';
 
 async function loadResult() {
   const qs = new URLSearchParams(window.location.search);

@@ -1,5 +1,5 @@
-import { LANGUAGE_LABELS, formatTime, escapeHtml, apiJson } from './common.js?v=11';
-import { RemingtonGailEngine, CdacIsmMarathiEngine, CDAC_KEYBOARD_ROWS } from './remington.js?v=11';
+import { LANGUAGE_LABELS, formatTime, escapeHtml, apiJson } from './common.js?v=12';
+import { RemingtonGailEngine, CdacIsmMarathiEngine, CDAC_KEYBOARD_ROWS } from './remington.js?v=12';
 
 const EXAM_SECONDS = 7 * 60;
 
@@ -444,6 +444,32 @@ async function ensurePracticeAuth() {
     const me = await apiJson('/api/student/me');
     if (me.authenticated && me.student) {
       const s = me.student;
+      if (Number(s.dailyAccessMinutes) > 0) {
+        let lastPing = Date.now();
+        setInterval(async () => {
+          if (document.visibilityState !== 'visible') {
+            lastPing = Date.now();
+            return;
+          }
+          const delta = Math.max(1, Math.min(45, Math.round((Date.now() - lastPing) / 1000)));
+          lastPing = Date.now();
+          try {
+            await apiJson('/api/student/ping', {
+              method: 'POST',
+              body: JSON.stringify({ deltaSeconds: delta })
+            });
+          } catch (err) {
+            clearInterval(examTimer);
+            clearInterval(countdownTimer);
+            typingTest.setAttribute('readonly', 'readonly');
+            errorBox.textContent = err.message || 'Aaj ka online practice time poora ho gaya hai.';
+            errorBox.style.display = 'block';
+            if (examStarted && !submitted && currentPassage) {
+              submitPractice();
+            }
+          }
+        }, 30000);
+      }
       const photo = document.getElementById('practiceInstPhoto');
       if (s.institutePhoto) {
         photo.src = s.institutePhoto;

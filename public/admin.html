@@ -115,14 +115,28 @@
                     <input id="stuPwd" class="form-control" type="text" placeholder="Min 4 chars" />
                   </div>
                 </div>
-                <div class="form-group" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-                  <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">
-                    <input id="stuActive" type="checkbox" checked />
-                    <span>Active (Unblocked)</span>
-                  </label>
-                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                    <button type="submit" id="saveStudentBtn" class="btn btn-success">Save Student</button>
-                    <button type="button" id="cancelStudentEditBtn" class="btn btn-ghost" style="display:none;">Cancel</button>
+                <div class="form-row-2" style="align-items:end;">
+                  <div class="form-group">
+                    <label for="stuDailyMinutes">Daily Online Practice Time (Rozana Ghante)</label>
+                    <select id="stuDailyMinutes" class="form-control">
+                      <option value="60">1 Hour / Day</option>
+                      <option value="90">1 Hr 30 Min / Day</option>
+                      <option value="120">2 Hours / Day</option>
+                      <option value="180">3 Hours / Day</option>
+                      <option value="240">4 Hours / Day</option>
+                      <option value="300">5 Hours / Day</option>
+                      <option value="0" selected>Full Day (Unlimited)</option>
+                    </select>
+                  </div>
+                  <div class="form-group" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">
+                      <input id="stuActive" type="checkbox" checked />
+                      <span>Active (Unblocked)</span>
+                    </label>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                      <button type="submit" id="saveStudentBtn" class="btn btn-success">Save Student</button>
+                      <button type="button" id="cancelStudentEditBtn" class="btn btn-ghost" style="display:none;">Cancel</button>
+                    </div>
                   </div>
                 </div>
                 <div class="form-group" style="margin-bottom:0;">
@@ -155,6 +169,7 @@
                     <th>Full Name</th>
                     <th>Institute</th>
                     <th>Assigned Subjects</th>
+                    <th>Daily Time</th>
                     <th>Status</th>
                     <th>Actions</th>
                   </tr>
@@ -456,6 +471,6 @@
     <span>Developer by <strong>SURAJ PRAJAPATI</strong></span>
   </footer>
 
-  <script type="module" src="/js/admin.js?v=11"></script>
+  <script type="module" src="/js/admin.js?v=12"></script>
 </body>
 </html>

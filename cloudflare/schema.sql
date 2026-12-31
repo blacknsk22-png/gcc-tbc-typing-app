@@ -31,6 +31,9 @@ CREATE TABLE IF NOT EXISTS students (
   password_hash TEXT NOT NULL,
   subjects TEXT NOT NULL DEFAULT '["eng-30","eng-40","eng-50","eng-60","mar-30","mar-40","hin-30","hin-40"]',
   practice_minutes INTEGER NOT NULL DEFAULT 7,
+  daily_access_minutes INTEGER NOT NULL DEFAULT 0,
+  daily_used_seconds INTEGER NOT NULL DEFAULT 0,
+  usage_date TEXT NOT NULL DEFAULT '',
   is_active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL
 );

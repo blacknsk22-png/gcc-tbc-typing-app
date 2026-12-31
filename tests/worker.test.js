@@ -101,7 +101,7 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     assert.equal(pc2Passages.status, 200);
     assert.ok(pc2Passages.json.passages.some((p) => p.title === 'Cloudflare D1 Speed Passage'));
 
-    // 5. Create student, login via X-Student-Token, verify subject gating & passage visibility
+    // 5. Create student with 2-hour daily quota, login via X-Student-Token, verify subject gating & ping quota
     const addStu = await callWorker(d1, '/api/admin/students', {
       method: 'POST',
       headers: { 'X-Admin-Token': adminToken },
@@ -110,10 +110,13 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
         studentId: 'SAMARTH900',
         fullName: 'Cloud Student',
         password: 'pass123',
+        dailyAccessMinutes: 120,
         subjects: ['eng-40']
       }
     });
     assert.equal(addStu.status, 201);
+    assert.equal(addStu.json.student.dailyAccessMinutes, 120);
+    assert.equal(addStu.json.student.remainingSeconds, 7200);
 
     const stuLogin = await callWorker(d1, '/api/student/login', {
       method: 'POST',
@@ -123,14 +126,49 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     const stuToken = stuLogin.json.studentToken;
     assert.ok(stuToken);
 
+    const pingOk = await callWorker(d1, '/api/student/ping', {
+      method: 'POST',
+      headers: { 'X-Student-Token': stuToken },
+      body: { deltaSeconds: 30 }
+    });
+    assert.equal(pingOk.status, 200);
+    assert.equal(pingOk.json.access.remainingSeconds, 7170);
+
+    // Modify student daily limit to 1 min -> exhaust -> blocks, then resetDailyUsage restores
+    await callWorker(d1, `/api/admin/students/${addStu.json.student.id}`, {
+      method: 'PUT',
+      headers: { 'X-Admin-Token': adminToken },
+      body: { dailyAccessMinutes: 1 }
+    });
+    const pingExhaust = await callWorker(d1, '/api/student/ping', {
+      method: 'POST',
+      headers: { 'X-Student-Token': stuToken },
+      body: { deltaSeconds: 35 }
+    });
+    assert.equal(pingExhaust.status, 403);
+    assert.equal(pingExhaust.json.dailyLimitReached, true);
+
+    await callWorker(d1, `/api/admin/students/${addStu.json.student.id}`, {
+      method: 'PUT',
+      headers: { 'X-Admin-Token': adminToken },
+      body: { dailyAccessMinutes: 180, resetDailyUsage: true }
+    });
+    const stuRelogin = await callWorker(d1, '/api/student/login', {
+      method: 'POST',
+      body: { instituteId: 'SAMARTH', studentId: 'SAMARTH900', password: 'pass123' }
+    });
+    assert.equal(stuRelogin.status, 200);
+    const activeStuToken = stuRelogin.json.studentToken;
+    assert.equal(stuRelogin.json.student.remainingSeconds, 10800);
+
     const stuPassages = await callWorker(d1, '/api/passages?language=eng&speed=40', {
-      headers: { 'X-Student-Token': stuToken }
+      headers: { 'X-Student-Token': activeStuToken }
     });
     assert.equal(stuPassages.status, 200);
     assert.ok(stuPassages.json.passages.some((p) => p.title === 'Cloudflare D1 Speed Passage'));
 
     const forbidden = await callWorker(d1, '/api/passages?language=mar&speed=30', {
-      headers: { 'X-Student-Token': stuToken }
+      headers: { 'X-Student-Token': activeStuToken }
     });
     assert.equal(forbidden.status, 403);
 
@@ -148,7 +186,7 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     assert.equal(expiredPortal.json.online, false);
 
     const blockedStu = await callWorker(d1, '/api/passages?language=eng&speed=40', {
-      headers: { 'X-Student-Token': stuToken }
+      headers: { 'X-Student-Token': activeStuToken }
     });
     assert.equal(blockedStu.status, 503);
 

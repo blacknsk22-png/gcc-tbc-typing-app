@@ -1,4 +1,4 @@
-import { LANGUAGE_LABELS, SUBJECT_OPTIONS, formatSubjectLabel, escapeHtml, apiJson } from './common.js?v=11';
+import { LANGUAGE_LABELS, SUBJECT_OPTIONS, formatSubjectLabel, escapeHtml, apiJson } from './common.js?v=12';
 
 const loginView = document.getElementById('loginView');
 const dashboardView = document.getElementById('dashboardView');
@@ -320,6 +320,17 @@ document.getElementById('clearSubjectsBtn').addEventListener('click', () => {
   });
 });
 
+function formatDailyLimitCell(s) {
+  const mins = Number(s.dailyAccessMinutes) || 0;
+  if (mins <= 0) return '<span class="badge badge-pass">Full Day</span>';
+  const label = mins === 60 ? '1 Hr' : mins === 90 ? '1.5 Hr' : `${mins / 60} Hr`;
+  const rem = Number(s.remainingSeconds ?? 0);
+  if (rem <= 0) {
+    return `<div><span class="badge badge-fail">${label} / Day</span><div style="font-size:11px;color:#b42318;margin-top:3px;">Today Full</div></div>`;
+  }
+  return `<div><span class="badge badge-info">${label} / Day</span><div style="font-size:11px;color:var(--muted);margin-top:3px;">${formatPortalCountdown(rem)} left</div></div>`;
+}
+
 async function loadStudents() {
   const q = document.getElementById('filterStuQuery').value.trim();
   const instituteId = document.getElementById('filterStuInst').value;
@@ -333,7 +344,7 @@ async function loadStudents() {
 
   const tbody = document.getElementById('studentsTableBody');
   if (cachedStudents.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">No students found.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);">No students found.</td></tr>';
     return;
   }
 
@@ -351,6 +362,7 @@ async function loadStudents() {
               .join('')}
           </div>
         </td>
+        <td>${formatDailyLimitCell(s)}</td>
         <td>
           <span class="badge ${s.isActive ? 'badge-pass' : 'badge-fail'}">
             ${s.isActive ? 'Active' : 'Blocked'}
@@ -360,6 +372,7 @@ async function loadStudents() {
           <button type="button" class="btn btn-sm ${s.isActive ? 'btn-ghost' : 'btn-success'} toggle-stu-btn" data-id="${s.id}" data-active="${s.isActive ? '1' : '0'}">
             ${s.isActive ? 'Block' : 'Unblock'}
           </button>
+          ${Number(s.dailyUsedSeconds) > 0 && Number(s.dailyAccessMinutes) > 0 ? `<button type="button" class="btn btn-sm btn-ghost reset-time-btn" data-id="${s.id}" title="Aaj ka time reset karein">↻ Reset Time</button>` : ''}
           <button type="button" class="btn btn-sm btn-primary edit-stu-btn" data-id="${s.id}">Edit</button>
           <button type="button" class="btn btn-sm btn-danger del-stu-btn" data-id="${s.id}">Delete</button>
         </td>
@@ -376,6 +389,7 @@ function resetStudentForm() {
   document.getElementById('editStudentDbId').value = '';
   document.getElementById('studentForm').reset();
   document.getElementById('stuId').disabled = false;
+  document.getElementById('stuDailyMinutes').value = '0';
   document.getElementById('stuActive').checked = true;
   renderSubjectCheckboxes(['eng-30']);
   document.getElementById('studentFormHeading').textContent = 'Add New Student ID & Password';
@@ -399,6 +413,7 @@ document.getElementById('studentForm').addEventListener('submit', async (e) => {
     studentId: document.getElementById('stuId').value.trim(),
     fullName: document.getElementById('stuName').value.trim(),
     password: document.getElementById('stuPwd').value,
+    dailyAccessMinutes: Number(document.getElementById('stuDailyMinutes').value || 0),
     subjects,
     isActive: document.getElementById('stuActive').checked
   };
@@ -442,6 +457,22 @@ document.getElementById('studentsTableBody').addEventListener('click', async (e)
     return;
   }
 
+  const resetBtn = e.target.closest('.reset-time-btn');
+  if (resetBtn) {
+    const id = Number(resetBtn.dataset.id);
+    try {
+      await apiJson(`/api/admin/students/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ resetDailyUsage: true })
+      });
+      showAlert('Student ka aaj ka online practice time reset kar diya gaya hai.');
+      await Promise.all([loadStudents(), loadCloudStatus()]);
+    } catch (err) {
+      showAlert(err.message, 'error');
+    }
+    return;
+  }
+
   const editBtn = e.target.closest('.edit-stu-btn');
   if (editBtn) {
     const s = cachedStudents.find((item) => item.id === Number(editBtn.dataset.id));
@@ -453,6 +484,9 @@ document.getElementById('studentsTableBody').addEventListener('click', async (e)
     document.getElementById('stuName').value = s.fullName;
     document.getElementById('stuPwd').value = '';
     document.getElementById('stuPwdHint').textContent = '(leave blank to keep old password)';
+    const dMin = String(Number(s.dailyAccessMinutes) || 0);
+    const sel = document.getElementById('stuDailyMinutes');
+    sel.value = Array.from(sel.options).some((o) => o.value === dMin) ? dMin : '0';
     document.getElementById('stuActive').checked = Boolean(s.isActive);
     renderSubjectCheckboxes(s.subjects || []);
     document.getElementById('studentFormHeading').textContent = `Edit Student: ${s.studentId}`;

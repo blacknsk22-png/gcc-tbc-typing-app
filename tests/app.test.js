@@ -179,12 +179,15 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
         studentId: 'SUMIT202',
         fullName: 'Rahul Patil',
         password: 'pass123',
+        dailyAccessMinutes: 120,
         subjects: ['eng-50', 'mar-30']
       })
     });
     assert.equal(newStuRes.status, 201);
     const createdStudent = (await newStuRes.json()).student;
     assert.deepEqual(createdStudent.subjects, ['eng-50', 'mar-30']);
+    assert.equal(createdStudent.dailyAccessMinutes, 120);
+    assert.equal(createdStudent.remainingSeconds, 7200);
 
     const sumitLogin = await fetch(`${app.baseUrl}/api/student/login`, {
       method: 'POST',
@@ -194,6 +197,7 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
     assert.equal(sumitLogin.status, 200);
     const sumitLoginData = await sumitLogin.json();
     assert.deepEqual(sumitLoginData.student.subjects, ['eng-50', 'mar-30']);
+    assert.equal(sumitLoginData.student.dailyAccessMinutes, 120);
     const sumitCookie = sumitLogin.headers.get('set-cookie').split(';')[0];
 
     // Assigned subject succeeds, unassigned subject is blocked (403)
@@ -228,18 +232,19 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
     });
     assert.equal(blockedLogin.status, 403);
 
-    // Admin unblocks student and updates subjects
+    // Admin unblocks student, modifies daily hours (180 = 3 Hours) and updates subjects
     const updStu = await fetch(`${app.baseUrl}/api/admin/students/${createdStudent.id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
-      body: JSON.stringify({ isActive: true, subjects: ['eng-50', 'mar-30', 'mar-40'] })
+      body: JSON.stringify({ isActive: true, dailyAccessMinutes: 1, subjects: ['eng-50', 'mar-30', 'mar-40'] })
     });
     assert.equal(updStu.status, 200);
     const updStuJson = (await updStu.json()).student;
     assert.equal(updStuJson.isActive, 1);
+    assert.equal(updStuJson.dailyAccessMinutes, 1);
     assert.deepEqual(updStuJson.subjects, ['eng-50', 'mar-30', 'mar-40']);
 
-    // Re-login after unblock
+    // Re-login after unblock & verify ping tracks daily usage and enforces daily limit
     const sumitRelogin = await fetch(`${app.baseUrl}/api/student/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -247,6 +252,46 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
     });
     assert.equal(sumitRelogin.status, 200);
     const activeSumitCookie = sumitRelogin.headers.get('set-cookie').split(';')[0];
+
+    const ping1 = await fetch(`${app.baseUrl}/api/student/ping`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: activeSumitCookie },
+      body: JSON.stringify({ deltaSeconds: 40 })
+    });
+    assert.equal(ping1.status, 200);
+    assert.equal((await ping1.json()).access.remainingSeconds, 20);
+
+    const ping2 = await fetch(`${app.baseUrl}/api/student/ping`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: activeSumitCookie },
+      body: JSON.stringify({ deltaSeconds: 25 })
+    });
+    assert.equal(ping2.status, 403);
+    assert.equal((await ping2.json()).dailyLimitReached, true);
+
+    const quotaBlockedLogin = await fetch(`${app.baseUrl}/api/student/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instituteId: 'SUMIT', studentId: 'SUMIT202', password: 'pass123' })
+    });
+    assert.equal(quotaBlockedLogin.status, 403);
+
+    // Admin resets daily usage & updates to 3 Hours (180 min)
+    const resetStu = await fetch(`${app.baseUrl}/api/admin/students/${createdStudent.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ dailyAccessMinutes: 180, resetDailyUsage: true })
+    });
+    assert.equal(resetStu.status, 200);
+    assert.equal((await resetStu.json()).student.remainingSeconds, 10800);
+
+    const sumitRelogin2 = await fetch(`${app.baseUrl}/api/student/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instituteId: 'SUMIT', studentId: 'SUMIT202', password: 'pass123' })
+    });
+    assert.equal(sumitRelogin2.status, 200);
+    const activeSumitCookieFinal = sumitRelogin2.headers.get('set-cookie').split(';')[0];
 
     // 5. Add a new custom passage
     const createRes = await fetch(`${app.baseUrl}/api/admin/passages`, {
@@ -299,7 +344,7 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
     // 7. Submit a student practice attempt (as authenticated SUMIT202 student)
     const attemptRes = await fetch(`${app.baseUrl}/api/attempts`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: activeSumitCookie },
+      headers: { 'Content-Type': 'application/json', Cookie: activeSumitCookieFinal },
       body: JSON.stringify({
         passageId: created.id,
         typedText: 'Nashik is famous for its pleasant climate and dedicated typing institutes.',
@@ -314,7 +359,7 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
 
     // 8. Fetch saved result
     const getAttemptRes = await fetch(`${app.baseUrl}/api/attempts/${attemptData.attemptId}`, {
-      headers: { Cookie: activeSumitCookie }
+      headers: { Cookie: activeSumitCookieFinal }
     });
     assert.equal(getAttemptRes.status, 200);
     const fetchedAttempt = await getAttemptRes.json();

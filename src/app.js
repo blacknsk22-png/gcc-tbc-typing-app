@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initDb, countWords, normalizeSubjects, parseSubjects } from './db.js';
+import { getIstDateStr, computeDailyAccessState, formatDailyHoursLabel } from './seed.js';
 import { evaluatePassage } from './diff.js';
 import {
   verifyPassword,
@@ -124,14 +125,16 @@ export function createApp({ dbPath } = {}) {
       .prepare(
         `SELECT id, student_id AS studentId, full_name AS fullName, institute_id AS instituteId,
                 password_hash AS passwordHash, subjects, practice_minutes AS practiceMinutes,
-                is_active AS isActive, created_at AS createdAt
+                daily_access_minutes AS dailyAccessMinutes, daily_used_seconds AS dailyUsedSeconds,
+                usage_date AS usageDate, is_active AS isActive, created_at AS createdAt
          FROM students ORDER BY id ASC`
       )
       .all()
       .map((s) => ({
         ...s,
         practiceMinutes: Number(s.practiceMinutes) || 7,
-        subjects: parseSubjects(s.subjects)
+        subjects: parseSubjects(s.subjects),
+        ...computeDailyAccessState(s)
       }));
     const passages = db
       .prepare(
@@ -269,7 +272,9 @@ export function createApp({ dbPath } = {}) {
         const student = db
           .prepare(
             `SELECT s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
-                    s.password_hash AS passwordHash, s.subjects, s.practice_minutes AS practiceMinutes, s.is_active AS isActive,
+                    s.password_hash AS passwordHash, s.subjects, s.practice_minutes AS practiceMinutes,
+                    s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
+                    s.usage_date AS usageDate, s.is_active AS isActive,
                     i.name AS instituteName, i.address AS instituteAddress, i.photo_data AS institutePhoto
              FROM students s
              JOIN institutes i ON i.id = s.institute_id
@@ -282,6 +287,15 @@ export function createApp({ dbPath } = {}) {
         }
         if (!student.isActive) {
           return sendJson(res, 403, { error: 'This student ID is blocked by Admin. Contact SURAJ PRAJAPATI.' });
+        }
+
+        const access = computeDailyAccessState(student);
+        if (access.limitReached) {
+          return sendJson(res, 403, {
+            error: `Aaj ka aapka ${formatDailyHoursLabel(access.dailyAccessMinutes)} online practice time poora ho gaya hai. Kal wapas login karein ya Admin SURAJ PRAJAPATI se time badhwayein.`,
+            dailyLimitReached: true,
+            access
+          });
         }
 
         const subjects = parseSubjects(student.subjects);
@@ -300,7 +314,8 @@ export function createApp({ dbPath } = {}) {
               instituteAddress: student.instituteAddress,
               institutePhoto: student.institutePhoto,
               practiceMinutes,
-              subjects
+              subjects,
+              ...access
             }
           },
           { 'Set-Cookie': buildStudentCookie(session.token) }
@@ -317,7 +332,47 @@ export function createApp({ dbPath } = {}) {
         if (!student) {
           return sendJson(res, 401, { authenticated: false });
         }
+        if (student.limitReached) {
+          deleteStudentSession(db, req);
+          return sendJson(res, 403, {
+            authenticated: false,
+            dailyLimitReached: true,
+            error: `Aaj ka aapka ${formatDailyHoursLabel(student.dailyAccessMinutes)} online practice time poora ho gaya hai. Kal wapas login karein ya Admin SURAJ PRAJAPATI se time badhwayein.`
+          });
+        }
         return sendJson(res, 200, { authenticated: true, student });
+      }
+
+      if (method === 'POST' && pathname === '/api/student/ping') {
+        const student = getStudentSession(db, req);
+        if (!student) {
+          return sendJson(res, 401, { error: 'Student login required.', loginRequired: true });
+        }
+        const body = await readJsonBody(req);
+        const delta = Math.max(0, Math.min(45, Math.round(Number(body.deltaSeconds || 0))));
+        const todayIst = getIstDateStr();
+        const nextUsed = student.usageDate === todayIst ? student.dailyUsedSeconds + delta : delta;
+        if (delta > 0 || student.usageDate !== todayIst) {
+          db.prepare('UPDATE students SET daily_used_seconds = ?, usage_date = ? WHERE student_id = ?').run(
+            nextUsed,
+            todayIst,
+            student.studentId
+          );
+        }
+        const access = computeDailyAccessState({
+          dailyAccessMinutes: student.dailyAccessMinutes,
+          dailyUsedSeconds: nextUsed,
+          usageDate: todayIst
+        });
+        if (access.limitReached) {
+          deleteStudentSession(db, req);
+          return sendJson(res, 403, {
+            error: `Aaj ka aapka ${formatDailyHoursLabel(access.dailyAccessMinutes)} online practice time poora ho gaya hai. Kal wapas login karein ya Admin SURAJ PRAJAPATI se time badhwayein.`,
+            dailyLimitReached: true,
+            access
+          });
+        }
+        return sendJson(res, 200, { ok: true, access });
       }
 
       // Require authenticated Student (or Admin testing) for practice & attempt endpoints
@@ -327,6 +382,16 @@ export function createApp({ dbPath } = {}) {
         return sendJson(res, 401, { error: 'Student login required.', loginRequired: true });
       }
       const isStrictStudent = Boolean(studentSession && !adminSessionForStudentApi);
+      if (
+        isStrictStudent &&
+        studentSession.limitReached &&
+        (pathname === '/api/passages' || pathname === '/api/passages/random')
+      ) {
+        return sendJson(res, 403, {
+          error: `Aaj ka aapka ${formatDailyHoursLabel(studentSession.dailyAccessMinutes)} online practice time poora ho gaya hai. Kal wapas login karein ya Admin SURAJ PRAJAPATI se time badhwayein.`,
+          dailyLimitReached: true
+        });
+      }
       const hasSubject = (lang, spd) =>
         !isStrictStudent || studentSession.subjects.includes(`${lang}-${spd}`);
 
@@ -691,7 +756,9 @@ export function createApp({ dbPath } = {}) {
           const students = db
             .prepare(
               `SELECT s.id, s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
-                      s.subjects, s.practice_minutes AS practiceMinutes, s.is_active AS isActive,
+                      s.subjects, s.practice_minutes AS practiceMinutes,
+                      s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
+                      s.usage_date AS usageDate, s.is_active AS isActive,
                       s.created_at AS createdAt, i.name AS instituteName
                FROM students s
                JOIN institutes i ON i.id = s.institute_id
@@ -699,7 +766,12 @@ export function createApp({ dbPath } = {}) {
                ORDER BY s.id DESC`
             )
             .all(...params)
-            .map((s) => ({ ...s, practiceMinutes: Number(s.practiceMinutes) || 7, subjects: parseSubjects(s.subjects) }));
+            .map((s) => ({
+              ...s,
+              practiceMinutes: Number(s.practiceMinutes) || 7,
+              subjects: parseSubjects(s.subjects),
+              ...computeDailyAccessState(s)
+            }));
           return sendJson(res, 200, { students });
         }
 
@@ -711,6 +783,8 @@ export function createApp({ dbPath } = {}) {
           const password = String(body.password || '');
           const subjects = normalizeSubjects(body.subjects);
           const practiceMinutes = Math.round(Number(body.practiceMinutes ?? 7));
+          const rawDaily = Math.round(Number(body.dailyAccessMinutes ?? 0));
+          const dailyAccessMinutes = Number.isFinite(rawDaily) && rawDaily > 0 ? Math.min(1440, rawDaily) : 0;
 
           if (!studentId || studentId.length < 3) {
             return sendJson(res, 400, { error: 'Student ID (min 3 chars) is required.' });
@@ -739,22 +813,29 @@ export function createApp({ dbPath } = {}) {
           const now = new Date().toISOString();
           const info = db
             .prepare(
-              `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, is_active, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, 1, ?)`
+              `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, is_active, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 1, ?)`
             )
-            .run(studentId, fullName, instituteId, hashPassword(password), JSON.stringify(subjects), practiceMinutes, now);
+            .run(studentId, fullName, instituteId, hashPassword(password), JSON.stringify(subjects), practiceMinutes, dailyAccessMinutes, getIstDateStr(), now);
 
           const student = db
             .prepare(
               `SELECT s.id, s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
-                      s.subjects, s.practice_minutes AS practiceMinutes, s.is_active AS isActive,
+                      s.subjects, s.practice_minutes AS practiceMinutes,
+                      s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
+                      s.usage_date AS usageDate, s.is_active AS isActive,
                       s.created_at AS createdAt, i.name AS instituteName
                FROM students s JOIN institutes i ON i.id = s.institute_id WHERE s.id = ?`
             )
             .get(Number(info.lastInsertRowid));
           writeServerAutoBackup();
           return sendJson(res, 201, {
-            student: { ...student, practiceMinutes: Number(student.practiceMinutes) || 7, subjects: parseSubjects(student.subjects) }
+            student: {
+              ...student,
+              practiceMinutes: Number(student.practiceMinutes) || 7,
+              subjects: parseSubjects(student.subjects),
+              ...computeDailyAccessState(student)
+            }
           });
         }
 
@@ -777,6 +858,12 @@ export function createApp({ dbPath } = {}) {
               body.practiceMinutes !== undefined
                 ? Math.round(Number(body.practiceMinutes))
                 : Number(existing.practice_minutes) || 7;
+            const dailyAccessMinutes =
+              body.dailyAccessMinutes !== undefined
+                ? Math.max(0, Math.min(1440, Math.round(Number(body.dailyAccessMinutes) || 0)))
+                : Number(existing.daily_access_minutes) || 0;
+            const nextUsedSeconds = body.resetDailyUsage ? 0 : Number(existing.daily_used_seconds) || 0;
+            const nextUsageDate = body.resetDailyUsage ? getIstDateStr() : String(existing.usage_date || '');
 
             if (!fullName) return sendJson(res, 400, { error: 'Full name is required.' });
             if (subjects.length === 0) {
@@ -790,8 +877,8 @@ export function createApp({ dbPath } = {}) {
             }
             const nextHash = password ? hashPassword(password) : existing.password_hash;
             db.prepare(
-              `UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, practice_minutes = ?, is_active = ? WHERE id = ?`
-            ).run(fullName, instituteId, nextHash, JSON.stringify(subjects), practiceMinutes, isActive, id);
+              `UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, practice_minutes = ?, daily_access_minutes = ?, daily_used_seconds = ?, usage_date = ?, is_active = ? WHERE id = ?`
+            ).run(fullName, instituteId, nextHash, JSON.stringify(subjects), practiceMinutes, dailyAccessMinutes, nextUsedSeconds, nextUsageDate, isActive, id);
 
             if (!isActive) {
               db.prepare('DELETE FROM student_sessions WHERE student_id = ?').run(existing.student_id);
@@ -800,14 +887,21 @@ export function createApp({ dbPath } = {}) {
             const student = db
               .prepare(
                 `SELECT s.id, s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
-                        s.subjects, s.practice_minutes AS practiceMinutes, s.is_active AS isActive,
+                        s.subjects, s.practice_minutes AS practiceMinutes,
+                        s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
+                        s.usage_date AS usageDate, s.is_active AS isActive,
                         s.created_at AS createdAt, i.name AS instituteName
                  FROM students s JOIN institutes i ON i.id = s.institute_id WHERE s.id = ?`
               )
               .get(id);
             writeServerAutoBackup();
             return sendJson(res, 200, {
-              student: { ...student, practiceMinutes: Number(student.practiceMinutes) || 7, subjects: parseSubjects(student.subjects) }
+              student: {
+                ...student,
+                practiceMinutes: Number(student.practiceMinutes) || 7,
+                subjects: parseSubjects(student.subjects),
+                ...computeDailyAccessState(student)
+              }
             });
           }
           if (method === 'DELETE') {
@@ -1041,14 +1135,17 @@ export function createApp({ dbPath } = {}) {
                 db.prepare('DELETE FROM students').run();
               }
               const upStudent = db.prepare(`
-                INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, is_active, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, is_active, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(student_id) DO UPDATE SET
                   full_name = excluded.full_name,
                   institute_id = excluded.institute_id,
                   password_hash = excluded.password_hash,
                   subjects = excluded.subjects,
                   practice_minutes = excluded.practice_minutes,
+                  daily_access_minutes = excluded.daily_access_minutes,
+                  daily_used_seconds = excluded.daily_used_seconds,
+                  usage_date = excluded.usage_date,
                   is_active = excluded.is_active
               `);
               for (const stu of rawStudents) {
@@ -1066,6 +1163,9 @@ export function createApp({ dbPath } = {}) {
                 const finalSubjects = subjects.length > 0 ? subjects : ['eng-30'];
                 const parsedMin = Math.round(Number(stu.practiceMinutes ?? 7));
                 const practiceMinutes = Number.isFinite(parsedMin) ? Math.min(180, Math.max(1, parsedMin)) : 7;
+                const dailyAccessMinutes = Math.max(0, Math.min(1440, Math.round(Number(stu.dailyAccessMinutes ?? 0) || 0)));
+                const dailyUsedSeconds = Math.max(0, Math.round(Number(stu.dailyUsedSeconds ?? 0) || 0));
+                const usageDate = String(stu.usageDate || '');
                 const isActive = stu.isActive === undefined ? 1 : stu.isActive ? 1 : 0;
                 upStudent.run(
                   studentId,
@@ -1074,6 +1174,9 @@ export function createApp({ dbPath } = {}) {
                   pwdHash,
                   JSON.stringify(finalSubjects),
                   practiceMinutes,
+                  dailyAccessMinutes,
+                  dailyUsedSeconds,
+                  usageDate,
                   isActive,
                   String(stu.createdAt || now)
                 );

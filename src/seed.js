@@ -105,6 +105,48 @@ export function countWords(text) {
   return clean ? clean.split(/\s+/).length : 0;
 }
 
+export function getIstDateStr(nowMs = Date.now()) {
+  return new Date(nowMs + 19800000).toISOString().slice(0, 10);
+}
+
+export function formatDailyHoursLabel(minutes) {
+  const m = Math.max(0, Math.round(Number(minutes) || 0));
+  if (m <= 0) return 'Full Day (Unlimited)';
+  if (m === 60) return '1 Hour';
+  if (m === 90) return '1 Hr 30 Min';
+  if (m % 60 === 0) return `${m / 60} Hours`;
+  return `${m} Minutes`;
+}
+
+export function computeDailyAccessState(stu, nowMs = Date.now()) {
+  const rawMin = Math.round(Number(stu?.dailyAccessMinutes ?? stu?.daily_access_minutes ?? 0) || 0);
+  const dailyAccessMinutes = rawMin > 0 ? Math.min(1440, rawMin) : 0;
+  const todayIst = getIstDateStr(nowMs);
+  const storedDate = String(stu?.usageDate ?? stu?.usage_date ?? '');
+  const dailyUsedSeconds =
+    storedDate === todayIst ? Math.max(0, Math.round(Number(stu?.dailyUsedSeconds ?? stu?.daily_used_seconds ?? 0) || 0)) : 0;
+  if (dailyAccessMinutes <= 0) {
+    return {
+      dailyAccessMinutes: 0,
+      dailyUsedSeconds,
+      usageDate: todayIst,
+      allowedSeconds: 0,
+      remainingSeconds: null,
+      limitReached: false
+    };
+  }
+  const allowedSeconds = dailyAccessMinutes * 60;
+  const remainingSeconds = Math.max(0, allowedSeconds - dailyUsedSeconds);
+  return {
+    dailyAccessMinutes,
+    dailyUsedSeconds,
+    usageDate: todayIst,
+    allowedSeconds,
+    remainingSeconds,
+    limitReached: remainingSeconds <= 0
+  };
+}
+
 export const DEFAULT_SAMARTH_PHOTO =
   'data:image/svg+xml;utf8,' +
   encodeURIComponent(

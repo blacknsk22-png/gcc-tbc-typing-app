@@ -66,6 +66,9 @@ export function initDb(dbPath) {
       password_hash TEXT NOT NULL,
       subjects TEXT NOT NULL DEFAULT '["eng-30","eng-40","eng-50","eng-60","mar-30","mar-40","hin-30","hin-40"]',
       practice_minutes INTEGER NOT NULL DEFAULT 7,
+      daily_access_minutes INTEGER NOT NULL DEFAULT 0,
+      daily_used_seconds INTEGER NOT NULL DEFAULT 0,
+      usage_date TEXT NOT NULL DEFAULT '',
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
     );
@@ -134,6 +137,15 @@ export function initDb(dbPath) {
   }
   if (!studentCols.includes('practice_minutes')) {
     db.exec(`ALTER TABLE students ADD COLUMN practice_minutes INTEGER NOT NULL DEFAULT 7`);
+  }
+  if (!studentCols.includes('daily_access_minutes')) {
+    db.exec(`ALTER TABLE students ADD COLUMN daily_access_minutes INTEGER NOT NULL DEFAULT 0`);
+  }
+  if (!studentCols.includes('daily_used_seconds')) {
+    db.exec(`ALTER TABLE students ADD COLUMN daily_used_seconds INTEGER NOT NULL DEFAULT 0`);
+  }
+  if (!studentCols.includes('usage_date')) {
+    db.exec(`ALTER TABLE students ADD COLUMN usage_date TEXT NOT NULL DEFAULT ''`);
   }
 
   db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('portal_online', '1')`).run();

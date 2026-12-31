@@ -1,4 +1,4 @@
-import { LANGUAGE_LABELS, SPEEDS_BY_LANGUAGE, SUBJECT_OPTIONS, formatSubjectLabel, escapeHtml, apiJson } from './common.js?v=11';
+import { LANGUAGE_LABELS, SPEEDS_BY_LANGUAGE, SUBJECT_OPTIONS, formatSubjectLabel, escapeHtml, apiJson } from './common.js?v=12';
 
 let currentStep = 1;
 const maxSteps = 4;
@@ -60,11 +60,92 @@ instituteGrid.addEventListener('click', (e) => {
   });
 });
 
+function formatClockHms(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
+
+let dailyHeartbeatTimer = null;
+let dailyClockTimer = null;
+let dailyRemainingLocal = null;
+
+function stopDailyTimers() {
+  if (dailyHeartbeatTimer) clearInterval(dailyHeartbeatTimer);
+  if (dailyClockTimer) clearInterval(dailyClockTimer);
+  dailyHeartbeatTimer = null;
+  dailyClockTimer = null;
+}
+
+function updateDailyBadgeText() {
+  const el = document.getElementById('dailyQuotaBadge');
+  if (!el || !currentStudent) return;
+  const mins = Number(currentStudent.dailyAccessMinutes) || 0;
+  if (mins <= 0) {
+    el.textContent = 'Online Time: Full Day';
+    el.className = 'badge badge-pass';
+    return;
+  }
+  const hLabel = mins === 90 ? '1.5 Hr' : `${mins / 60} Hr`;
+  el.textContent = `Today: ${formatClockHms(dailyRemainingLocal ?? 0)} / ${hLabel}`;
+  el.className = (dailyRemainingLocal ?? 0) <= 300 ? 'badge badge-fail' : 'badge badge-pass';
+}
+
+function startStudentDailyMonitor(student) {
+  stopDailyTimers();
+  const mins = Number(student.dailyAccessMinutes) || 0;
+  if (mins <= 0) return;
+  dailyRemainingLocal = Number(student.remainingSeconds ?? mins * 60);
+  updateDailyBadgeText();
+
+  let lastTick = Date.now();
+  dailyClockTimer = setInterval(() => {
+    const now = Date.now();
+    const diffSec = Math.max(0, Math.floor((now - lastTick) / 1000));
+    lastTick = now;
+    if (document.visibilityState === 'visible' && dailyRemainingLocal > 0) {
+      dailyRemainingLocal = Math.max(0, dailyRemainingLocal - diffSec);
+      updateDailyBadgeText();
+    }
+  }, 1000);
+
+  let lastPingAt = Date.now();
+  dailyHeartbeatTimer = setInterval(async () => {
+    if (document.visibilityState !== 'visible') {
+      lastPingAt = Date.now();
+      return;
+    }
+    const delta = Math.max(1, Math.min(45, Math.round((Date.now() - lastPingAt) / 1000)));
+    lastPingAt = Date.now();
+    try {
+      const res = await apiJson('/api/student/ping', {
+        method: 'POST',
+        body: JSON.stringify({ deltaSeconds: delta })
+      });
+      if (res.access && res.access.remainingSeconds !== null) {
+        dailyRemainingLocal = Number(res.access.remainingSeconds);
+        updateDailyBadgeText();
+      }
+    } catch (err) {
+      stopDailyTimers();
+      showLoginUI();
+      studentLoginError.textContent = err.message || 'Aaj ka online practice time poora ho gaya hai.';
+      studentLoginError.style.display = 'block';
+    }
+  }, 30000);
+}
+
 function applyAssignedSubjectConstraints() {
   const allowed = getAllowedSubjects();
-  document.getElementById('bannerSubjects').innerHTML = allowed
-    .map((code) => `<span class="badge badge-info">${escapeHtml(formatSubjectLabel(code))}</span>`)
-    .join('');
+  const dailyBadge = '<span id="dailyQuotaBadge" class="badge badge-pass">Online Time: Full Day</span>';
+  document.getElementById('bannerSubjects').innerHTML =
+    dailyBadge +
+    allowed
+      .map((code) => `<span class="badge badge-info">${escapeHtml(formatSubjectLabel(code))}</span>`)
+      .join('');
+  updateDailyBadgeText();
 
   let firstAvailableLang = null;
   for (const lang of ['eng', 'mar', 'hin']) {
@@ -120,6 +201,7 @@ function showAuthenticatedUI(student) {
   document.getElementById('headerSubtitle').textContent = `${student.instituteAddress} • GCC-TBC Typing Practice`;
 
   applyAssignedSubjectConstraints();
+  startStudentDailyMonitor(student);
   populateSpeeds();
   setStep(1);
   apiJson('/api/stats')
@@ -133,6 +215,7 @@ function showAuthenticatedUI(student) {
 }
 
 function showLoginUI() {
+  stopDailyTimers();
   currentStudent = null;
   studentLoginView.style.display = 'block';
   practiceSetupView.style.display = 'none';
@@ -264,6 +347,11 @@ nextBtn.addEventListener('click', () => {
 });
 
 async function init() {
+  try {
+    await apiJson('/api/portal-status');
+  } catch {
+    // ignore
+  }
   try {
     const instData = await apiJson('/api/institutes');
     renderInstitutes(instData.institutes || []);
