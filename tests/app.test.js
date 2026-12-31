@@ -779,21 +779,18 @@ test('Bulk create students from Excel (.xlsx and .csv) with fees, subjects, and 
     assert.equal(sumitStu.fees.feeStatus, 'PAID');
     assert.match(sumitStu.fees.receiptNumber, /^SUMIT-\d{4}$/);
 
-    // Verify 50 English 30 WPM 210-word story passages are seeded
-    const eng30Res = await fetch(`${app.baseUrl}/api/admin/passages?language=eng&speed=30`, {
-      headers: { Cookie: adminCookie }
-    });
-    const eng30Passages = (await eng30Res.json()).passages;
-    const exact210Stories = eng30Passages.filter((p) => p.wordCount === 210);
-    assert.ok(exact210Stories.length >= 50, `Expected at least 50 210-word stories, got ${exact210Stories.length}`);
-
-    // Verify 50 English 40 WPM 280-word passages are seeded
-    const eng40Res = await fetch(`${app.baseUrl}/api/admin/passages?language=eng&speed=40`, {
-      headers: { Cookie: adminCookie }
-    });
-    const eng40Passages = (await eng40Res.json()).passages;
-    const exact280Passages = eng40Passages.filter((p) => p.wordCount === 280);
-    assert.ok(exact280Passages.length >= 50, `Expected at least 50 280-word passages, got ${exact280Passages.length}`);
+    // Verify 50-passage packs are seeded across English 30 (210w), English 40 (280w), and Marathi 30 (210w)
+    for (const check of [
+      { language: 'eng', speed: 30, words: 210 },
+      { language: 'eng', speed: 40, words: 280 },
+      { language: 'mar', speed: 30, words: 210 }
+    ]) {
+      const pRes = await fetch(`${app.baseUrl}/api/admin/passages?language=${check.language}&speed=${check.speed}`, {
+        headers: { Cookie: adminCookie }
+      });
+      const matching = (await pRes.json()).passages.filter((p) => p.wordCount === check.words);
+      assert.ok(matching.length >= 50, `Expected >= 50 ${check.language}-${check.speed} ${check.words}w passages, got ${matching.length}`);
+    }
   } finally {
     await app.close();
   }

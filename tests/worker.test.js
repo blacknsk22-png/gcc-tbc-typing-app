@@ -286,21 +286,19 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     assert.equal(bulkLogin.json.student.fees.feeStatus, 'PAID');
     assert.match(bulkLogin.json.student.fees.receiptNumber, /^SAMARTH-\d{4}$/);
 
-    // Verify 50 English 210-word stories are seeded in Worker D1
-    const eng30Worker = await callWorker(d1, '/api/admin/passages?language=eng&speed=30', {
-      headers: { 'X-Admin-Token': adminToken }
-    });
-    assert.equal(eng30Worker.status, 200);
-    const story210Count = eng30Worker.json.passages.filter((p) => p.wordCount === 210).length;
-    assert.ok(story210Count >= 50, `Expected >= 50 210-word stories in D1, got ${story210Count}`);
-
-    // Verify 50 English 40 WPM 280-word passages are seeded in Worker D1
-    const eng40Worker = await callWorker(d1, '/api/admin/passages?language=eng&speed=40', {
-      headers: { 'X-Admin-Token': adminToken }
-    });
-    assert.equal(eng40Worker.status, 200);
-    const pass280Count = eng40Worker.json.passages.filter((p) => p.wordCount === 280).length;
-    assert.ok(pass280Count >= 50, `Expected >= 50 280-word passages in D1, got ${pass280Count}`);
+    // Verify 50-passage packs are seeded in Worker D1 across English 30, English 40, and Marathi 30
+    for (const check of [
+      { language: 'eng', speed: 30, words: 210 },
+      { language: 'eng', speed: 40, words: 280 },
+      { language: 'mar', speed: 30, words: 210 }
+    ]) {
+      const wRes = await callWorker(d1, `/api/admin/passages?language=${check.language}&speed=${check.speed}`, {
+        headers: { 'X-Admin-Token': adminToken }
+      });
+      assert.equal(wRes.status, 200);
+      const count = wRes.json.passages.filter((p) => p.wordCount === check.words).length;
+      assert.ok(count >= 50, `Expected >= 50 ${check.language}-${check.speed} ${check.words}w passages in D1, got ${count}`);
+    }
   } finally {
     sqlite.close();
   }
