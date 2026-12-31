@@ -189,6 +189,44 @@ function isDevanagariBase(ch) {
   return code >= 0x0904 && code <= 0x0939;
 }
 
+const SYLLABLE_RE =
+  /((?:[\u0915-\u0939\u0958-\u095F]\u093C?\u094D[\u200C\u200D]?)*[\u0915-\u0939\u0958-\u095F]\u093C?[\u093E-\u094C\u094E\u094F\u0955-\u0957\u0962\u0963\u0901-\u0903]*)$/;
+
+const CONS_MATRA_RE =
+  /([\u0915-\u0939\u0958-\u095F]\u093C?)([\u093E-\u094C\u094E\u094F\u0955-\u0957\u0962\u0963\u0901-\u0903]+)$/;
+
+function applyRakar(before, after) {
+  if (before.endsWith('\u093F')) {
+    return { handled: true, before: before.slice(0, -1) + '\u094D\u0930\u093F', after };
+  }
+  const m = before.match(CONS_MATRA_RE);
+  if (m) {
+    const idx = before.length - m[0].length;
+    return { handled: true, before: before.slice(0, idx) + m[1] + '\u094D\u0930' + m[2], after };
+  }
+  return { handled: true, before: before + '\u094D\u0930', after };
+}
+
+function applyReph(before, after, pendingShortI) {
+  if (before.endsWith('\u0907')) {
+    return { handled: true, before: before.slice(0, -1) + '\u0908', after, keepPending: false };
+  }
+  if (pendingShortI && before.endsWith('\u093F')) {
+    return { handled: true, before: before.slice(0, -1) + '\u0930\u094D\u093F', after, keepPending: true };
+  }
+  const match = before.match(SYLLABLE_RE);
+  if (match) {
+    const idx = before.length - match[1].length;
+    return {
+      handled: true,
+      before: before.slice(0, idx) + '\u0930\u094D' + match[1],
+      after,
+      keepPending: false
+    };
+  }
+  return { handled: true, before: before + '\u0930\u094D', after, keepPending: false };
+}
+
 export class RemingtonGailEngine {
   constructor() {
     // True when user typed 'f' (ि) and is about to type the consonant/conjunct
@@ -311,18 +349,10 @@ export class RemingtonGailEngine {
       return { handled: true, before: before + out, after };
     }
 
-    // Rakar ('z' -> \u094D\u0930) e.g. f + d + z -> क्रि
+    // Rakar ('z' -> \u094D\u0930) e.g. f + d + z -> क्रि, i + k + z -> प्रा
     if (key === 'z') {
-      if (before.endsWith('\u093F')) {
-        this.pendingShortI = false;
-        return {
-          handled: true,
-          before: before.slice(0, -1) + '\u094D\u0930\u093F',
-          after
-        };
-      }
       this.pendingShortI = false;
-      return { handled: true, before: before + '\u094D\u0930', after };
+      return applyRakar(before, after);
     }
 
     // Halant ('+' = Shift+=) e.g. f + d + + + r -> क्ति
@@ -338,22 +368,11 @@ export class RemingtonGailEngine {
       return { handled: true, before: before + '\u094D', after };
     }
 
-    // Reph ('Z' = Shift+z -> र्)
+    // Reph ('Z' = Shift+z -> र्) supports post-base (oZ = र्व, loZ = सर्व) & pre-base (Zo = र्व)
     if (key === 'Z') {
-      if (before.endsWith('\u0907')) {
-        // इ + Z -> ई
-        this.pendingShortI = false;
-        return { handled: true, before: before.slice(0, -1) + '\u0908', after };
-      }
-      // If pendingShortI is active (e.g. f + Z + d -> र्कि), keep ि after र् and wait for consonant!
-      if (this.pendingShortI && before.endsWith('\u093F')) {
-        return {
-          handled: true,
-          before: before.slice(0, -1) + '\u0930\u094D\u093F',
-          after
-        };
-      }
-      return { handled: true, before: before + '\u0930\u094D', after };
+      const res = applyReph(before, after, this.pendingShortI);
+      this.pendingShortI = res.keepPending;
+      return { handled: true, before: res.before, after: res.after };
     }
 
     // Composite vowel & matra rules
@@ -612,12 +631,8 @@ export class CdacIsmMarathiEngine {
 
     // Rakar ('z' -> \u094D\u0930)
     if (key === 'z') {
-      if (before.endsWith('\u093F')) {
-        this.pendingShortI = false;
-        return { handled: true, before: before.slice(0, -1) + '\u094D\u0930\u093F', after };
-      }
       this.pendingShortI = false;
-      return { handled: true, before: before + '\u094D\u0930', after };
+      return applyRakar(before, after);
     }
 
     // Halant ('+' = Shift+=)
@@ -630,32 +645,10 @@ export class CdacIsmMarathiEngine {
     }
 
     // Reph ('Z' = Shift+z -> र्)
-    // Supports post-base reph (e.g. o+Z = र्व, l+o+Z = सर्व, d+e+Z = कर्म, d+k+;+Z = कार्य)
-    // and word-start pre-base reph (e.g. Z+o = र्व).
     if (key === 'Z') {
-      if (before.endsWith('\u0907')) {
-        this.pendingShortI = false;
-        return { handled: true, before: before.slice(0, -1) + '\u0908', after };
-      }
-      if (this.pendingShortI && before.endsWith('\u093F')) {
-        return {
-          handled: true,
-          before: before.slice(0, -1) + '\u0930\u094D\u093F',
-          after
-        };
-      }
-      const syllableRe =
-        /((?:[\u0915-\u0939\u0958-\u095F]\u093C?\u094D[\u200C\u200D]?)*[\u0915-\u0939\u0958-\u095F]\u093C?[\u093E-\u094C\u094E\u094F\u0955-\u0957\u0962\u0963\u0901-\u0903]*)$/;
-      const match = before.match(syllableRe);
-      if (match) {
-        const idx = before.length - match[1].length;
-        return {
-          handled: true,
-          before: before.slice(0, idx) + '\u0930\u094D' + match[1],
-          after
-        };
-      }
-      return { handled: true, before: before + '\u0930\u094D', after };
+      const res = applyReph(before, after, this.pendingShortI);
+      this.pendingShortI = res.keepPending;
+      return { handled: true, before: res.before, after: res.after };
     }
 
     // Composite vowels & matras

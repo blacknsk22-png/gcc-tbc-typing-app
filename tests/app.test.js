@@ -59,7 +59,10 @@ test('RemingtonGailEngine maps Marathi & Hindi words accurately', () => {
   assert.equal(typeRemingtonString('fDr'), 'क्ति');
   assert.equal(typeRemingtonString("fu'fpr"), 'निश्चित');
   assert.equal(typeRemingtonString('m~ksx'), 'उद्योग');
-  assert.equal(typeRemingtonString('dZe'), 'कर्म');
+  assert.equal(typeRemingtonString('deZ'), 'कर्म');
+  assert.equal(typeRemingtonString('oZ'), 'र्व');
+  assert.equal(typeRemingtonString('loZ'), 'सर्व');
+  assert.equal(typeRemingtonString('ikz'), 'प्रा');
 });
 
 test('CdacIsmMarathiEngine matches C-DAC GIST Floating Keyboard Marathi layout', () => {
@@ -85,6 +88,8 @@ test('CdacIsmMarathiEngine matches C-DAC GIST Floating Keyboard Marathi layout',
   assert.equal(typeCdacIsmString('dk;Z'), 'कार्य');
   assert.equal(typeCdacIsmString('iwohZ'), 'पूर्वी');
   assert.equal(typeCdacIsmString('foZ'), 'र्वि');
+  assert.equal(typeCdacIsmString('ikz'), 'प्रा');
+  assert.equal(typeCdacIsmString('izkFkZuk'), 'प्रार्थना');
 });
 
 test('HTML routes render SURAJ PRAJAPATI branding', async () => {
