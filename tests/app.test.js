@@ -779,13 +779,14 @@ test('Bulk create students from Excel (.xlsx and .csv) with fees, subjects, and 
     assert.equal(sumitStu.fees.feeStatus, 'PAID');
     assert.match(sumitStu.fees.receiptNumber, /^SUMIT-\d{4}$/);
 
-    // Verify 50-passage packs are seeded across English 30/40/50 and Marathi 30/40
+    // Verify 50-passage packs are seeded across English 30/40/50, Marathi 30/40, and Hindi 30
     for (const check of [
       { language: 'eng', speed: 30, words: 210 },
       { language: 'eng', speed: 40, words: 280 },
       { language: 'eng', speed: 50, words: 350 },
       { language: 'mar', speed: 30, words: 210 },
-      { language: 'mar', speed: 40, words: 280 }
+      { language: 'mar', speed: 40, words: 280 },
+      { language: 'hin', speed: 30, words: 210 }
     ]) {
       const pRes = await fetch(`${app.baseUrl}/api/admin/passages?language=${check.language}&speed=${check.speed}`, {
         headers: { Cookie: adminCookie }
