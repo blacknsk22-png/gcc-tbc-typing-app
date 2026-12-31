@@ -286,10 +286,11 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     assert.equal(bulkLogin.json.student.fees.feeStatus, 'PAID');
     assert.match(bulkLogin.json.student.fees.receiptNumber, /^SAMARTH-\d{4}$/);
 
-    // Verify 50-passage packs are seeded in Worker D1 across English 30, English 40, Marathi 30, and Marathi 40
+    // Verify 50-passage packs are seeded in Worker D1 across English 30/40/50 and Marathi 30/40
     for (const check of [
       { language: 'eng', speed: 30, words: 210 },
       { language: 'eng', speed: 40, words: 280 },
+      { language: 'eng', speed: 50, words: 350 },
       { language: 'mar', speed: 30, words: 210 },
       { language: 'mar', speed: 40, words: 280 }
     ]) {
