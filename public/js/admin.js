@@ -1,4 +1,4 @@
-import { LANGUAGE_LABELS, SUBJECT_OPTIONS, formatSubjectLabel, escapeHtml, apiJson } from './common.js?v=10';
+import { LANGUAGE_LABELS, SUBJECT_OPTIONS, formatSubjectLabel, escapeHtml, apiJson } from './common.js?v=11';
 
 const loginView = document.getElementById('loginView');
 const dashboardView = document.getElementById('dashboardView');
@@ -10,6 +10,7 @@ const adminAlert = document.getElementById('adminAlert');
 let cachedPassages = [];
 let cachedStudents = [];
 let portalOnlineState = true;
+let portalCountdownTimer = null;
 
 function showAlert(msg, type = 'success') {
   adminAlert.textContent = msg;
@@ -35,42 +36,111 @@ document.querySelectorAll('.tab-btn').forEach((btn) => {
   btn.addEventListener('click', () => switchTab(btn.dataset.tab));
 });
 
-// --- Portal ON/OFF ---
+// --- Portal ON/OFF & Auto-Timer ---
+function formatPortalCountdown(totalSec) {
+  const s = Math.max(0, Math.floor(totalSec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+}
+
+function durationLabel(mins) {
+  const n = Number(mins) || 0;
+  if (n <= 0) return 'Always ON (Unlimited)';
+  if (n === 60) return '1 Hour';
+  if (n === 90) return '1 Hr 30 Min';
+  if (n === 1440) return 'Full Day (24 Hours)';
+  if (n % 60 === 0) return `${n / 60} Hours`;
+  return `${n} Minutes`;
+}
+
 async function loadPortalStatus() {
+  if (portalCountdownTimer) {
+    clearInterval(portalCountdownTimer);
+    portalCountdownTimer = null;
+  }
   try {
     const status = await apiJson('/api/portal-status');
     portalOnlineState = Boolean(status.online);
     const badge = document.getElementById('portalStatusBadge');
     const btn = document.getElementById('togglePortalBtn');
+    const applyBtn = document.getElementById('applyPortalTimerBtn');
+    const durSelect = document.getElementById('portalDuration');
+    const timerHint = document.getElementById('portalTimerHint');
     const msgInput = document.getElementById('portalOfflineMsg');
+
     if (status.message && !msgInput.value) msgInput.value = status.message;
+    if (status.durationMinutes !== undefined) {
+      const valStr = String(Number(status.durationMinutes) || 0);
+      if (Array.from(durSelect.options).some((o) => o.value === valStr)) {
+        durSelect.value = valStr;
+      }
+    }
+
     if (portalOnlineState) {
-      badge.textContent = 'ONLINE';
       badge.className = 'badge badge-pass';
       btn.textContent = 'Turn Portal OFF (Band)';
       btn.className = 'btn btn-sm btn-danger';
+      applyBtn.style.display = 'inline-flex';
+
+      const untilMs = status.onlineUntil ? Date.parse(status.onlineUntil) : NaN;
+      if (status.onlineUntil && Number.isFinite(untilMs)) {
+        const updateClock = () => {
+          const remSec = Math.max(0, Math.ceil((untilMs - Date.now()) / 1000));
+          if (remSec <= 0) {
+            loadPortalStatus();
+            return;
+          }
+          badge.textContent = `ONLINE • ${formatPortalCountdown(remSec)}`;
+          timerHint.textContent = `Portal ${durationLabel(status.durationMinutes)} ke liye ON hai (Auto-OFF at ${new Date(untilMs).toLocaleTimeString()}).`;
+        };
+        updateClock();
+        portalCountdownTimer = setInterval(updateClock, 1000);
+      } else {
+        badge.textContent = 'ONLINE (ALWAYS ON)';
+        timerHint.textContent = 'Portal Always ON hai (Manual OFF ya time limit yahan se set karein).';
+      }
     } else {
       badge.textContent = 'BAND (OFFLINE)';
       badge.className = 'badge badge-fail';
       btn.textContent = 'Turn Portal ON (Online)';
       btn.className = 'btn btn-sm btn-success';
+      applyBtn.style.display = 'none';
+      timerHint.textContent = 'Portal abhi BAND hai. Upar time chunein (1 Hr, 1:30 Hr, 2 Hr, 3 Hr, Full Day) aur "Turn Portal ON" dabayein.';
     }
   } catch {
     // ignore
   }
 }
 
+async function savePortalSetting(online) {
+  const durationMinutes = Number(document.getElementById('portalDuration').value || 0);
+  const message = document.getElementById('portalOfflineMsg').value.trim();
+  const res = await apiJson('/api/admin/portal-status', {
+    method: 'POST',
+    body: JSON.stringify({ online, durationMinutes, message })
+  });
+  await Promise.all([loadPortalStatus(), loadCloudStatus()]);
+  const note = res.cloudPublished ? ' (Online Synced!)' : '';
+  if (online) {
+    showAlert(`Student Portal ab ${durationLabel(durationMinutes)} ke liye ONLINE hai!${note}`);
+  } else {
+    showAlert(`Student Portal ab BAND (Offline) kar diya gaya hai.${note}`);
+  }
+}
+
 document.getElementById('togglePortalBtn').addEventListener('click', async () => {
   try {
-    const nextState = !portalOnlineState;
-    const message = document.getElementById('portalOfflineMsg').value.trim();
-    const res = await apiJson('/api/admin/portal-status', {
-      method: 'POST',
-      body: JSON.stringify({ online: nextState, message })
-    });
-    await Promise.all([loadPortalStatus(), loadCloudStatus()]);
-    const note = res.cloudPublished ? ' (Online Synced!)' : '';
-    showAlert((nextState ? 'Student Portal ab ONLINE hai!' : 'Student Portal ab BAND (Offline) kar diya gaya hai.') + note);
+    await savePortalSetting(!portalOnlineState);
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+document.getElementById('applyPortalTimerBtn').addEventListener('click', async () => {
+  try {
+    await savePortalSetting(true);
   } catch (err) {
     showAlert(err.message, 'error');
   }
@@ -263,7 +333,7 @@ async function loadStudents() {
 
   const tbody = document.getElementById('studentsTableBody');
   if (cachedStudents.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);">No students found.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">No students found.</td></tr>';
     return;
   }
 
@@ -281,7 +351,6 @@ async function loadStudents() {
               .join('')}
           </div>
         </td>
-        <td><strong>${Number(s.practiceMinutes) || 7} min</strong></td>
         <td>
           <span class="badge ${s.isActive ? 'badge-pass' : 'badge-fail'}">
             ${s.isActive ? 'Active' : 'Blocked'}
@@ -307,7 +376,6 @@ function resetStudentForm() {
   document.getElementById('editStudentDbId').value = '';
   document.getElementById('studentForm').reset();
   document.getElementById('stuId').disabled = false;
-  document.getElementById('stuMinutes').value = '7';
   document.getElementById('stuActive').checked = true;
   renderSubjectCheckboxes(['eng-30']);
   document.getElementById('studentFormHeading').textContent = 'Add New Student ID & Password';
@@ -331,7 +399,6 @@ document.getElementById('studentForm').addEventListener('submit', async (e) => {
     studentId: document.getElementById('stuId').value.trim(),
     fullName: document.getElementById('stuName').value.trim(),
     password: document.getElementById('stuPwd').value,
-    practiceMinutes: Number(document.getElementById('stuMinutes').value || 7),
     subjects,
     isActive: document.getElementById('stuActive').checked
   };
@@ -386,7 +453,6 @@ document.getElementById('studentsTableBody').addEventListener('click', async (e)
     document.getElementById('stuName').value = s.fullName;
     document.getElementById('stuPwd').value = '';
     document.getElementById('stuPwdHint').textContent = '(leave blank to keep old password)';
-    document.getElementById('stuMinutes').value = String(Number(s.practiceMinutes) || 7);
     document.getElementById('stuActive').checked = Boolean(s.isActive);
     renderSubjectCheckboxes(s.subjects || []);
     document.getElementById('studentFormHeading').textContent = `Edit Student: ${s.studentId}`;

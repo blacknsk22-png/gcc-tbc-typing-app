@@ -53,13 +53,24 @@
                 <span id="portalStatusBadge" class="badge badge-pass" style="margin-left:6px;">ONLINE</span>
                 <span id="cloudStatusBadge" class="badge badge-info" style="margin-left:6px;">Checking Sync...</span>
                 <div style="font-size:12px;color:var(--muted);margin-top:4px;">
-                  PC ya mobile se 1 click me students ke liye practice portal Online ya Band (Offline) kar sakte hain.
+                  <span id="portalTimerHint">Portal kitni der ON rahe (1 Hr, 1:30 Hr, 2 Hr, 3 Hr, Full Day) yahan se set karein; time khatam hote hi Portal apne aap Band ho jayega.</span>
                   <span id="cloudStatusHint"></span>
                 </div>
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <select id="portalDuration" class="form-control" style="width:auto;padding:6px 10px;font-size:13px;" title="Portal Online Time">
+                  <option value="60">1 Hour</option>
+                  <option value="90">1 Hr 30 Min</option>
+                  <option value="120">2 Hours</option>
+                  <option value="180">3 Hours</option>
+                  <option value="360">6 Hours</option>
+                  <option value="720">12 Hours</option>
+                  <option value="1440">Full Day (24 Hours)</option>
+                  <option value="0" selected>Always ON (Unlimited)</option>
+                </select>
+                <button type="button" id="applyPortalTimerBtn" class="btn btn-sm btn-primary">Set Online Time</button>
                 <button type="button" id="publishOnlineBtn" class="btn btn-sm btn-primary" style="display:none;">☁ Publish Online</button>
-                <input id="portalOfflineMsg" class="form-control" type="text" style="width:240px;padding:6px 10px;font-size:13px;" placeholder="Offline message (optional)" />
+                <input id="portalOfflineMsg" class="form-control" type="text" style="width:210px;padding:6px 10px;font-size:13px;" placeholder="Offline message (optional)" />
                 <button type="button" id="togglePortalBtn" class="btn btn-sm btn-danger">Turn Portal OFF (Band)</button>
               </div>
             </div>
@@ -104,16 +115,12 @@
                     <input id="stuPwd" class="form-control" type="text" placeholder="Min 4 chars" />
                   </div>
                 </div>
-                <div class="form-row-2" style="align-items:end;">
-                  <div class="form-group">
-                    <label for="stuMinutes">Practice Time (Minutes)</label>
-                    <input id="stuMinutes" class="form-control" type="number" min="1" max="180" value="7" required />
-                  </div>
-                  <div class="form-group" style="display:flex;align-items:center;gap:8px;">
-                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-                      <input id="stuActive" type="checkbox" checked />
-                      <span>Active (Unblocked)</span>
-                    </label>
+                <div class="form-group" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+                  <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">
+                    <input id="stuActive" type="checkbox" checked />
+                    <span>Active (Unblocked)</span>
+                  </label>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
                     <button type="submit" id="saveStudentBtn" class="btn btn-success">Save Student</button>
                     <button type="button" id="cancelStudentEditBtn" class="btn btn-ghost" style="display:none;">Cancel</button>
                   </div>
@@ -148,7 +155,6 @@
                     <th>Full Name</th>
                     <th>Institute</th>
                     <th>Assigned Subjects</th>
-                    <th>Time</th>
                     <th>Status</th>
                     <th>Actions</th>
                   </tr>
@@ -450,6 +456,6 @@
     <span>Developer by <strong>SURAJ PRAJAPATI</strong></span>
   </footer>
 
-  <script type="module" src="/js/admin.js?v=10"></script>
+  <script type="module" src="/js/admin.js?v=11"></script>
 </body>
 </html>

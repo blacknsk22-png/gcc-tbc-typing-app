@@ -176,14 +176,12 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
         studentId: 'SUMIT202',
         fullName: 'Rahul Patil',
         password: 'pass123',
-        practiceMinutes: 15,
         subjects: ['eng-50', 'mar-30']
       })
     });
     assert.equal(newStuRes.status, 201);
     const createdStudent = (await newStuRes.json()).student;
     assert.deepEqual(createdStudent.subjects, ['eng-50', 'mar-30']);
-    assert.equal(createdStudent.practiceMinutes, 15);
 
     const sumitLogin = await fetch(`${app.baseUrl}/api/student/login`, {
       method: 'POST',
@@ -193,7 +191,6 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
     assert.equal(sumitLogin.status, 200);
     const sumitLoginData = await sumitLogin.json();
     assert.deepEqual(sumitLoginData.student.subjects, ['eng-50', 'mar-30']);
-    assert.equal(sumitLoginData.student.practiceMinutes, 15);
     const sumitCookie = sumitLogin.headers.get('set-cookie').split(';')[0];
 
     // Assigned subject succeeds, unassigned subject is blocked (403)
@@ -228,16 +225,15 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
     });
     assert.equal(blockedLogin.status, 403);
 
-    // Admin unblocks student and updates subjects & practiceMinutes
+    // Admin unblocks student and updates subjects
     const updStu = await fetch(`${app.baseUrl}/api/admin/students/${createdStudent.id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
-      body: JSON.stringify({ isActive: true, practiceMinutes: 10, subjects: ['eng-50', 'mar-30', 'mar-40'] })
+      body: JSON.stringify({ isActive: true, subjects: ['eng-50', 'mar-30', 'mar-40'] })
     });
     assert.equal(updStu.status, 200);
     const updStuJson = (await updStu.json()).student;
     assert.equal(updStuJson.isActive, 1);
-    assert.equal(updStuJson.practiceMinutes, 10);
     assert.deepEqual(updStuJson.subjects, ['eng-50', 'mar-30', 'mar-40']);
 
     // Re-login after unblock
@@ -345,11 +341,39 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
     assert.equal(offlineHome.status, 200);
     assert.match(await offlineHome.text(), /Portal Offline/);
 
-    // Admin remains accessible to turn portal back ON
+    // Admin remains accessible to turn portal back ON with 90-min timer (1.5 hr)
+    const timedOnRes = await fetch(`${app.baseUrl}/api/admin/portal-status`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ online: true, durationMinutes: 90 })
+    });
+    assert.equal(timedOnRes.status, 200);
+    const timedData = await timedOnRes.json();
+    assert.equal(timedData.online, true);
+    assert.equal(timedData.durationMinutes, 90);
+    assert.ok(timedData.remainingSeconds > 5000);
+
+    // Expired Portal Auto-Timer automatically turns portal OFF and blocks students
+    const expiredRes = await fetch(`${app.baseUrl}/api/admin/portal-status`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        online: true,
+        durationMinutes: 60,
+        onlineUntil: new Date(Date.now() - 5000).toISOString()
+      })
+    });
+    assert.equal(expiredRes.status, 200);
+    assert.equal((await expiredRes.json()).online, false);
+
+    const expiredBlocked = await fetch(`${app.baseUrl}/api/passages`);
+    assert.equal(expiredBlocked.status, 503);
+
+    // Restore Portal to Unlimited ON
     const onRes = await fetch(`${app.baseUrl}/api/admin/portal-status`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
-      body: JSON.stringify({ online: true })
+      body: JSON.stringify({ online: true, durationMinutes: 0 })
     });
     assert.equal(onRes.status, 200);
     assert.equal((await onRes.json()).online, true);

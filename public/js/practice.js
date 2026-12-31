@@ -1,8 +1,7 @@
-import { LANGUAGE_LABELS, formatTime, escapeHtml, apiJson } from './common.js?v=10';
-import { RemingtonGailEngine, CdacIsmMarathiEngine, CDAC_KEYBOARD_ROWS } from './remington.js?v=10';
+import { LANGUAGE_LABELS, formatTime, escapeHtml, apiJson } from './common.js?v=11';
+import { RemingtonGailEngine, CdacIsmMarathiEngine, CDAC_KEYBOARD_ROWS } from './remington.js?v=11';
 
-let examMinutes = 7;
-let EXAM_SECONDS = examMinutes * 60;
+const EXAM_SECONDS = 7 * 60;
 
 function parseRouteParams() {
   const qs = new URLSearchParams(window.location.search);
@@ -206,7 +205,7 @@ closeRemingtonHelpBtn.addEventListener('click', () => {
 function updateModeBadgeAndTimer() {
   document.getElementById('modeBadge').textContent =
     `${LANGUAGE_LABELS[config.language] || 'English'} • ${config.speed} WPM • ${
-      config.timed === 'yes' ? `${examMinutes} Min Timed` : 'Stopwatch'
+      config.timed === 'yes' ? '7 Min Timed' : 'Stopwatch'
     }`;
   if (!examStarted) {
     if (config.timed === 'no') {
@@ -445,13 +444,6 @@ async function ensurePracticeAuth() {
     const me = await apiJson('/api/student/me');
     if (me.authenticated && me.student) {
       const s = me.student;
-      examMinutes = Math.max(1, Number(s.practiceMinutes) || 7);
-      EXAM_SECONDS = examMinutes * 60;
-      updateModeBadgeAndTimer();
-      const timeUpMsg = document.getElementById('timeUpMsg');
-      if (timeUpMsg) {
-        timeUpMsg.textContent = `Your ${examMinutes}-minute typing exam timer has finished. Click below to view your marks and diff report.`;
-      }
       const photo = document.getElementById('practiceInstPhoto');
       if (s.institutePhoto) {
         photo.src = s.institutePhoto;

@@ -115,9 +115,29 @@ export function createApp({ dbPath } = {}) {
 
   function getPortalStatus() {
     const onlineRow = db.prepare(`SELECT value FROM settings WHERE key = 'portal_online'`).get();
+    const durRow = db.prepare(`SELECT value FROM settings WHERE key = 'portal_duration_minutes'`).get();
+    const untilRow = db.prepare(`SELECT value FROM settings WHERE key = 'portal_online_until'`).get();
     const msgRow = db.prepare(`SELECT value FROM settings WHERE key = 'offline_message'`).get();
+    const manualOnline = (onlineRow ? onlineRow.value : '1') === '1';
+    const durationMinutes = Math.max(0, Number(durRow ? durRow.value : 0) || 0);
+    const rawUntil = untilRow ? String(untilRow.value || '').trim() : '';
+    const untilMs = rawUntil ? Date.parse(rawUntil) : NaN;
+    let effectiveOnline = manualOnline;
+    let remainingSeconds = 0;
+    if (manualOnline && rawUntil && Number.isFinite(untilMs)) {
+      const diffMs = untilMs - Date.now();
+      if (diffMs <= 0) {
+        effectiveOnline = false;
+      } else {
+        remainingSeconds = Math.ceil(diffMs / 1000);
+      }
+    }
     return {
-      online: (onlineRow ? onlineRow.value : '1') === '1',
+      online: effectiveOnline,
+      manualOnline,
+      durationMinutes,
+      onlineUntil: rawUntil || null,
+      remainingSeconds,
       message:
         msgRow?.value ||
         'Practice Portal is currently turned OFF by SURAJ PRAJAPATI. Please check back later.'
@@ -182,6 +202,10 @@ export function createApp({ dbPath } = {}) {
 
       // --- Student Auth APIs ---
       if (method === 'POST' && pathname === '/api/student/login') {
+        const portalStatus = getPortalStatus();
+        if (!portalStatus.online) {
+          return sendJson(res, 503, { error: portalStatus.message, portalOffline: true });
+        }
         const body = await readJsonBody(req);
         const instituteId = String(body.instituteId || '').trim().toUpperCase();
         const studentId = String(body.studentId || '').trim().toUpperCase();
@@ -498,8 +522,20 @@ export function createApp({ dbPath } = {}) {
 
         if (method === 'POST' && pathname === '/api/admin/portal-status') {
           const body = await readJsonBody(req);
-          const online = body.online ? '1' : '0';
-          db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('portal_online', ?)`).run(online);
+          const isOnline = Boolean(body.online);
+          const rawDur = body.durationMinutes === undefined ? 0 : Math.round(Number(body.durationMinutes));
+          const durationMinutes = Number.isFinite(rawDur) && rawDur > 0 ? Math.min(10080, rawDur) : 0;
+          let onlineUntil = '';
+          if (isOnline) {
+            if (body.onlineUntil) {
+              onlineUntil = String(body.onlineUntil);
+            } else if (durationMinutes > 0) {
+              onlineUntil = new Date(Date.now() + durationMinutes * 60 * 1000).toISOString();
+            }
+          }
+          db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('portal_online', ?)`).run(isOnline ? '1' : '0');
+          db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('portal_duration_minutes', ?)`).run(String(durationMinutes));
+          db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('portal_online_until', ?)`).run(onlineUntil);
           if (body.message !== undefined) {
             const msg = String(body.message || '').trim() || 'Practice Portal is currently turned OFF by SURAJ PRAJAPATI.';
             db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('offline_message', ?)`).run(msg);
@@ -1024,8 +1060,15 @@ export function createApp({ dbPath } = {}) {
             }
 
             if (rawPortal) {
+              const pOnline = rawPortal.manualOnline !== undefined ? rawPortal.manualOnline : rawPortal.online;
               db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('portal_online', ?)`).run(
-                rawPortal.online ? '1' : '0'
+                pOnline ? '1' : '0'
+              );
+              db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('portal_duration_minutes', ?)`).run(
+                String(Math.max(0, Number(rawPortal.durationMinutes || 0) || 0))
+              );
+              db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('portal_online_until', ?)`).run(
+                rawPortal.onlineUntil ? String(rawPortal.onlineUntil) : ''
               );
               if (rawPortal.message) {
                 db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('offline_message', ?)`).run(

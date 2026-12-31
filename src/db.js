@@ -237,6 +237,8 @@ export function initDb(dbPath) {
   }
 
   db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('portal_online', '1')`).run();
+  db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('portal_duration_minutes', '0')`).run();
+  db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('portal_online_until', '')`).run();
   db.prepare(
     `INSERT OR IGNORE INTO settings (key, value) VALUES ('offline_message', 'Practice Portal is currently turned OFF by SURAJ PRAJAPATI. Please check back later.')`
   ).run();
