@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { evaluatePassage } from '../src/diff.js';
 import { typeRemingtonString, typeCdacIsmString } from '../public/js/remington.js';
 
-async function startTestServer() {
-  const { server, db } = createApp({ dbPath: ':memory:' });
+async function startTestServer(dbPath = ':memory:') {
+  const { server, db } = createApp({ dbPath });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const addr = server.address();
   const baseUrl = `http://127.0.0.1:${addr.port}`;
@@ -455,5 +458,66 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
     assert.ok(!afterPassages.some((p) => p.title === 'Temp Passage Before Restore'));
   } finally {
     await app.close();
+  }
+});
+
+test('Uploaded speed passages persist across server/PC restarts and auto-backup recovery', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'gcctbc-persist-'));
+  const dbFile = path.join(tmpRoot, 'typing.db');
+  try {
+    // Run 1: upload passage and shut down server (simulating PC / server restart)
+    const run1 = await startTestServer(dbFile);
+    const login1 = await fetch(`${run1.baseUrl}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'Surajnsk' })
+    });
+    const cookie1 = login1.headers.get('set-cookie').split(';')[0];
+
+    const addRes = await fetch(`${run1.baseUrl}/api/admin/passages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie1 },
+      body: JSON.stringify({
+        title: 'Permanent Exam Passage 2026',
+        language: 'eng',
+        speed: 40,
+        content: 'Uploaded passages remain safely saved after PC and server restarts.',
+        isActive: true
+      })
+    });
+    assert.equal(addRes.status, 201);
+    await run1.close();
+
+    // Run 2: restart server with same DB path and confirm passage is preserved
+    const run2 = await startTestServer(dbFile);
+    const login2 = await fetch(`${run2.baseUrl}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'Surajnsk' })
+    });
+    const cookie2 = login2.headers.get('set-cookie').split(';')[0];
+    const list2 = await (await fetch(`${run2.baseUrl}/api/admin/passages`, { headers: { Cookie: cookie2 } })).json();
+    assert.ok(list2.passages.some((p) => p.title === 'Permanent Exam Passage 2026'));
+    await run2.close();
+
+    // Run 3: remove typing.db files leaving auto-backup.json, verify auto-recovery on startup
+    const autoBak = path.join(tmpRoot, 'auto-backup.json');
+    assert.ok(fs.existsSync(autoBak));
+    for (const f of [dbFile, `${dbFile}-wal`, `${dbFile}-shm`]) {
+      if (fs.existsSync(f)) fs.unlinkSync(f);
+    }
+
+    const run3 = await startTestServer(dbFile);
+    const login3 = await fetch(`${run3.baseUrl}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'Surajnsk' })
+    });
+    const cookie3 = login3.headers.get('set-cookie').split(';')[0];
+    const list3 = await (await fetch(`${run3.baseUrl}/api/admin/passages`, { headers: { Cookie: cookie3 } })).json();
+    assert.ok(list3.passages.some((p) => p.title === 'Permanent Exam Passage 2026'));
+    await run3.close();
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });

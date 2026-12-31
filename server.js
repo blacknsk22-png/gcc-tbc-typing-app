@@ -4,7 +4,7 @@ import { createApp } from './src/app.js';
 const PORT = Number(process.env.PORT || 3005);
 const HOST = process.env.HOST || '0.0.0.0';
 
-const { server } = createApp();
+const { server, db } = createApp();
 
 server.listen(PORT, HOST, () => {
   console.log(`\nGCC-TBC Typing Practice Portal (By SURAJ PRAJAPATI) running at http://localhost:${PORT}`);
@@ -17,5 +17,20 @@ server.listen(PORT, HOST, () => {
     }
   }
   console.log(`Admin Portal: http://localhost:${PORT}/admin`);
-  console.log('Default Admin Login: admin / admin123\n');
+  console.log('Default Admin Login: admin / Surajnsk\n');
 });
+
+function shutdown(signal) {
+  console.log(`\nReceived ${signal}, flushing SQLite database to disk...`);
+  try {
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+    db.close();
+  } catch {
+    // ignore close errors
+  }
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 1500).unref();
+}
+
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));

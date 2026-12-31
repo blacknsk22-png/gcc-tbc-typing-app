@@ -113,6 +113,57 @@ function validatePassageInput(body) {
 export function createApp({ dbPath } = {}) {
   const db = initDb(dbPath);
 
+  function buildFullBackupSnapshot() {
+    const institutes = db
+      .prepare(
+        `SELECT id, name, address, photo_data AS photoData, updated_at AS updatedAt
+         FROM institutes ORDER BY CASE id WHEN 'SAMARTH' THEN 1 WHEN 'SUMIT' THEN 2 ELSE 3 END`
+      )
+      .all();
+    const students = db
+      .prepare(
+        `SELECT id, student_id AS studentId, full_name AS fullName, institute_id AS instituteId,
+                password_hash AS passwordHash, subjects, practice_minutes AS practiceMinutes,
+                is_active AS isActive, created_at AS createdAt
+         FROM students ORDER BY id ASC`
+      )
+      .all()
+      .map((s) => ({
+        ...s,
+        practiceMinutes: Number(s.practiceMinutes) || 7,
+        subjects: parseSubjects(s.subjects)
+      }));
+    const passages = db
+      .prepare(
+        `SELECT id, title, language, speed, content, word_count AS wordCount,
+                is_active AS isActive, created_at AS createdAt, updated_at AS updatedAt
+         FROM passages ORDER BY id ASC`
+      )
+      .all();
+    return {
+      format: 'gcctbc-typing-backup-v1',
+      exportedAt: new Date().toISOString(),
+      developer: 'SURAJ PRAJAPATI',
+      portal: getPortalStatus(),
+      institutes,
+      students,
+      passages
+    };
+  }
+
+  function writeServerAutoBackup() {
+    if (!db._autoBackupPath) return;
+    try {
+      const snap = buildFullBackupSnapshot();
+      const tmpPath = `${db._autoBackupPath}.tmp`;
+      fs.writeFileSync(tmpPath, JSON.stringify(snap, null, 2));
+      fs.renameSync(tmpPath, db._autoBackupPath);
+      db.exec('PRAGMA wal_checkpoint(PASSIVE);');
+    } catch {
+      // ignore non-fatal auto-backup errors
+    }
+  }
+
   function getPortalStatus() {
     const onlineRow = db.prepare(`SELECT value FROM settings WHERE key = 'portal_online'`).get();
     const durRow = db.prepare(`SELECT value FROM settings WHERE key = 'portal_duration_minutes'`).get();
@@ -540,6 +591,7 @@ export function createApp({ dbPath } = {}) {
             const msg = String(body.message || '').trim() || 'Practice Portal is currently turned OFF by SURAJ PRAJAPATI.';
             db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('offline_message', ?)`).run(msg);
           }
+          writeServerAutoBackup();
           return sendJson(res, 200, getPortalStatus());
         }
 
@@ -618,6 +670,7 @@ export function createApp({ dbPath } = {}) {
           const institute = db
             .prepare('SELECT id, name, address, photo_data AS photoData, updated_at AS updatedAt FROM institutes WHERE id = ?')
             .get(instId);
+          writeServerAutoBackup();
           return sendJson(res, 200, { institute });
         }
 
@@ -699,6 +752,7 @@ export function createApp({ dbPath } = {}) {
                FROM students s JOIN institutes i ON i.id = s.institute_id WHERE s.id = ?`
             )
             .get(Number(info.lastInsertRowid));
+          writeServerAutoBackup();
           return sendJson(res, 201, {
             student: { ...student, practiceMinutes: Number(student.practiceMinutes) || 7, subjects: parseSubjects(student.subjects) }
           });
@@ -751,6 +805,7 @@ export function createApp({ dbPath } = {}) {
                  FROM students s JOIN institutes i ON i.id = s.institute_id WHERE s.id = ?`
               )
               .get(id);
+            writeServerAutoBackup();
             return sendJson(res, 200, {
               student: { ...student, practiceMinutes: Number(student.practiceMinutes) || 7, subjects: parseSubjects(student.subjects) }
             });
@@ -758,6 +813,7 @@ export function createApp({ dbPath } = {}) {
           if (method === 'DELETE') {
             db.prepare('DELETE FROM student_sessions WHERE student_id = ?').run(existing.student_id);
             db.prepare('DELETE FROM students WHERE id = ?').run(id);
+            writeServerAutoBackup();
             return sendJson(res, 200, { ok: true });
           }
         }
@@ -816,6 +872,7 @@ export function createApp({ dbPath } = {}) {
                FROM passages WHERE id = ?`
             )
             .get(Number(info.lastInsertRowid));
+          writeServerAutoBackup();
           return sendJson(res, 201, { passage });
         }
 
@@ -845,6 +902,7 @@ export function createApp({ dbPath } = {}) {
             inserted++;
           }
 
+          writeServerAutoBackup();
           return sendJson(res, 201, { inserted, errors });
         }
 
@@ -877,11 +935,13 @@ export function createApp({ dbPath } = {}) {
                  FROM passages WHERE id = ?`
               )
               .get(id);
+            writeServerAutoBackup();
             return sendJson(res, 200, { passage });
           }
 
           if (method === 'DELETE') {
             db.prepare('DELETE FROM passages WHERE id = ?').run(id);
+            writeServerAutoBackup();
             return sendJson(res, 200, { ok: true });
           }
         }
@@ -891,47 +951,12 @@ export function createApp({ dbPath } = {}) {
             mode: 'server',
             configured: true,
             dirty: false,
-            message: 'Connected to live Node.js server database (all changes save automatically).'
+            message: 'Permanent Disk SQLite + Auto-Backup connected (PC/Server restart ke baad bhi sab passages safe rahenge).'
           });
         }
 
         if (method === 'GET' && pathname === '/api/admin/backup') {
-          const institutes = db
-            .prepare(
-              `SELECT id, name, address, photo_data AS photoData, updated_at AS updatedAt
-               FROM institutes ORDER BY CASE id WHEN 'SAMARTH' THEN 1 WHEN 'SUMIT' THEN 2 ELSE 3 END`
-            )
-            .all();
-          const students = db
-            .prepare(
-              `SELECT id, student_id AS studentId, full_name AS fullName, institute_id AS instituteId,
-                      password_hash AS passwordHash, subjects, practice_minutes AS practiceMinutes,
-                      is_active AS isActive, created_at AS createdAt
-               FROM students ORDER BY id ASC`
-            )
-            .all()
-            .map((s) => ({
-              ...s,
-              practiceMinutes: Number(s.practiceMinutes) || 7,
-              subjects: parseSubjects(s.subjects)
-            }));
-          const passages = db
-            .prepare(
-              `SELECT id, title, language, speed, content, word_count AS wordCount,
-                      is_active AS isActive, created_at AS createdAt, updated_at AS updatedAt
-               FROM passages ORDER BY id ASC`
-            )
-            .all();
-
-          return sendJson(res, 200, {
-            format: 'gcctbc-typing-backup-v1',
-            exportedAt: new Date().toISOString(),
-            developer: 'SURAJ PRAJAPATI',
-            portal: getPortalStatus(),
-            institutes,
-            students,
-            passages
-          });
+          return sendJson(res, 200, buildFullBackupSnapshot());
         }
 
         if (method === 'POST' && pathname === '/api/admin/restore') {
@@ -1083,6 +1108,7 @@ export function createApp({ dbPath } = {}) {
             throw err;
           }
 
+          writeServerAutoBackup();
           return sendJson(res, 200, {
             ok: true,
             mode,

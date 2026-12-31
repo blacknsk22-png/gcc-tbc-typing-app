@@ -1,7 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { hashPassword } from './auth.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const APP_ROOT = path.resolve(__dirname, '..');
 
 const STARTER_PASSAGES = [
   {
@@ -123,14 +127,18 @@ const DEFAULT_SUMIT_PHOTO =
   );
 
 export function initDb(dbPath) {
-  const resolved = dbPath || process.env.DB_PATH || path.join(process.cwd(), 'data', 'typing.db');
+  const resolved = dbPath || process.env.DB_PATH || path.join(APP_ROOT, 'data', 'typing.db');
+  const autoBackupPath = resolved === ':memory:' ? '' : path.join(path.dirname(resolved), 'auto-backup.json');
   if (resolved !== ':memory:') {
     fs.mkdirSync(path.dirname(resolved), { recursive: true });
   }
 
   const db = new DatabaseSync(resolved);
+  db._dbPath = resolved;
+  db._autoBackupPath = autoBackupPath;
   db.exec(`
     PRAGMA journal_mode = WAL;
+    PRAGMA synchronous = FULL;
     PRAGMA foreign_keys = ON;
 
     CREATE TABLE IF NOT EXISTS users (
@@ -292,9 +300,38 @@ export function initDb(dbPath) {
     stuStmt.run('SUMIT101', 'Demo Student (Sumit)', 'SUMIT', hashPassword('123456'), allSubJson, now);
   }
 
-  // Seed starter passages only when passages table is empty
+  // Seed starter passages only when passages table is empty (auto-recover from auto-backup.json if DB file was recreated)
   const passageCount = db.prepare('SELECT COUNT(*) AS cnt FROM passages').get().cnt;
-  if (passageCount === 0) {
+  let restoredFromAutoBackup = false;
+  if (passageCount === 0 && autoBackupPath && fs.existsSync(autoBackupPath)) {
+    try {
+      const snap = JSON.parse(fs.readFileSync(autoBackupPath, 'utf8'));
+      const snapPassages = Array.isArray(snap?.passages) ? snap.passages : [];
+      if (snapPassages.length > 0) {
+        const stmt = db.prepare(`
+          INSERT INTO passages (title, language, speed, content, word_count, is_active, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+        for (const p of snapPassages) {
+          if (!p?.title || !p?.content) continue;
+          stmt.run(
+            String(p.title),
+            String(p.language || 'eng'),
+            Number(p.speed || 30),
+            String(p.content),
+            countWords(p.content),
+            p.isActive === undefined ? 1 : p.isActive ? 1 : 0,
+            String(p.createdAt || now),
+            String(p.updatedAt || now)
+          );
+        }
+        restoredFromAutoBackup = true;
+      }
+    } catch {
+      // Ignore corrupt auto-backup and fall back to starter passages
+    }
+  }
+  if (!restoredFromAutoBackup && passageCount === 0) {
     const stmt = db.prepare(`
       INSERT INTO passages (title, language, speed, content, word_count, is_active, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, 1, ?, ?)
