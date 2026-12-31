@@ -6,6 +6,7 @@ import { hashPassword } from './auth.js';
 import {
   STARTER_PASSAGES,
   ENGLISH_STORY_PASSAGES_50,
+  ENGLISH_PASSAGES_40_280,
   ALL_SUBJECTS,
   normalizeSubjects,
   parseSubjects,
@@ -283,23 +284,28 @@ export function initDb(dbPath) {
     }
   }
 
-  const seeded50 = db.prepare(`SELECT value FROM settings WHERE key = 'seed_eng30_stories_50_v1'`).get();
-  if (!seeded50 || seeded50.value !== '1') {
-    const existingEng30 = new Set(
-      db
-        .prepare(`SELECT title FROM passages WHERE language = 'eng' AND speed = 30`)
-        .all()
-        .map((r) => String(r.title || '').trim().toLowerCase())
+  const passagePacks = [
+    { key: 'seed_eng30_stories_50_v1', language: 'eng', speed: 30, passages: ENGLISH_STORY_PASSAGES_50 },
+    { key: 'seed_eng40_passages_50_v1', language: 'eng', speed: 40, passages: ENGLISH_PASSAGES_40_280 }
+  ];
+  const checkPackStmt = db.prepare(`SELECT value FROM settings WHERE key = ?`);
+  const existingTitlesStmt = db.prepare(`SELECT title FROM passages WHERE language = ? AND speed = ?`);
+  const insertPackPassageStmt = db.prepare(`
+    INSERT INTO passages (title, language, speed, content, word_count, is_active, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+  `);
+  const markPackSeededStmt = db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')`);
+  for (const pack of passagePacks) {
+    const seededRow = checkPackStmt.get(pack.key);
+    if (seededRow && seededRow.value === '1') continue;
+    const existing = new Set(
+      existingTitlesStmt.all(pack.language, pack.speed).map((r) => String(r.title || '').trim().toLowerCase())
     );
-    const insStmt = db.prepare(`
-      INSERT INTO passages (title, language, speed, content, word_count, is_active, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, 1, ?, ?)
-    `);
-    for (const p of ENGLISH_STORY_PASSAGES_50) {
-      if (existingEng30.has(p.title.trim().toLowerCase())) continue;
-      insStmt.run(p.title, p.language, p.speed, p.content, countWords(p.content), now, now);
+    for (const p of pack.passages) {
+      if (existing.has(p.title.trim().toLowerCase())) continue;
+      insertPackPassageStmt.run(p.title, p.language, p.speed, p.content, countWords(p.content), now, now);
     }
-    db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('seed_eng30_stories_50_v1', '1')`).run();
+    markPackSeededStmt.run(pack.key);
   }
 
   return db;
