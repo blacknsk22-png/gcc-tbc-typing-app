@@ -4,6 +4,7 @@ import {
   ENGLISH_STORY_PASSAGES_50,
   ENGLISH_PASSAGES_40_280,
   MARATHI_STORY_PASSAGES_50,
+  MARATHI_PASSAGES_40_280,
   ALL_SUBJECTS,
   normalizeSubjects,
   parseSubjects,
@@ -249,7 +250,8 @@ async function ensureDbReady(db, env) {
   const passagePacks = [
     { key: 'seed_eng30_stories_50_v1', language: 'eng', speed: 30, passages: ENGLISH_STORY_PASSAGES_50 },
     { key: 'seed_eng40_passages_50_v1', language: 'eng', speed: 40, passages: ENGLISH_PASSAGES_40_280 },
-    { key: 'seed_mar30_stories_50_v1', language: 'mar', speed: 30, passages: MARATHI_STORY_PASSAGES_50 }
+    { key: 'seed_mar30_stories_50_v1', language: 'mar', speed: 30, passages: MARATHI_STORY_PASSAGES_50 },
+    { key: 'seed_mar40_passages_50_v1', language: 'mar', speed: 40, passages: MARATHI_PASSAGES_40_280 }
   ];
   for (const pack of passagePacks) {
     const seededRow = await db.prepare('SELECT value FROM settings WHERE key = ?').bind(pack.key).first();
