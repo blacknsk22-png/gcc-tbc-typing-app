@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { evaluatePassage } from '../src/diff.js';
-import { typeRemingtonString } from '../public/js/remington.js';
+import { typeRemingtonString, typeCdacIsmString } from '../public/js/remington.js';
 
 async function startTestServer() {
   const { server, db } = createApp({ dbPath: ':memory:' });
@@ -60,6 +60,22 @@ test('RemingtonGailEngine maps Marathi & Hindi words accurately', () => {
   assert.equal(typeRemingtonString("fu'fpr"), 'निश्चित');
   assert.equal(typeRemingtonString('m~ksx'), 'उद्योग');
   assert.equal(typeRemingtonString('dZe'), 'कर्म');
+});
+
+test('CdacIsmMarathiEngine matches C-DAC GIST Floating Keyboard Marathi layout', () => {
+  assert.equal(typeCdacIsmString('1234567890'), '१२३४५६७८९०');
+  assert.equal(typeCdacIsmString('!@#'), '।/:');
+  assert.equal(typeCdacIsmString('fd'), 'कि');
+  assert.equal(typeCdacIsmString('fopkj'), 'विचार');
+  assert.equal(typeCdacIsmString('[jk'), 'खरा');
+  assert.equal(typeCdacIsmString('eGk'), 'मळा');
+  assert.equal(typeCdacIsmString('vA'), 'ऑ');
+  assert.equal(typeCdacIsmString('vW'), 'ॲ');
+  assert.equal(typeCdacIsmString('~'), 'द्य');
+  assert.equal(typeCdacIsmString('-'), 'ञ');
+  assert.equal(typeCdacIsmString('f.'), 'णि');
+  assert.equal(typeCdacIsmString('f/'), 'धि');
+  assert.equal(typeCdacIsmString('f?'), 'घि');
 });
 
 test('HTML routes render SURAJ PRAJAPATI branding', async () => {

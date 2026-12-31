@@ -79,10 +79,11 @@
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <div id="imeControls" style="display:none;align-items:center;gap:6px;">
               <select id="keyboardLayoutSelect" class="form-control" style="padding:4px 8px;font-size:12px;width:auto;">
+                <option value="cdac-ism">C-DAC GIST Marathi (ISM)</option>
                 <option value="remington">Remington GAIL (Built-in)</option>
                 <option value="system">System / External IME (ISM)</option>
               </select>
-              <button type="button" id="remingtonHelpBtn" class="btn btn-sm btn-ghost" title="Remington GAIL Key Chart">⌨ Keys</button>
+              <button type="button" id="remingtonHelpBtn" class="btn btn-sm btn-ghost" title="Toggle Marathi Floating Keyboard">⌨ Keyboard</button>
             </div>
             <span id="timerDisplay" class="timer-pill">07:00</span>
           </div>
@@ -106,6 +107,22 @@
         </div>
       </section>
     </div>
+
+    <!-- Visual C-DAC GIST Marathi Floating Keyboard -->
+    <section id="floatingKeyboardPanel" class="vkbd-panel hidden">
+      <div class="vkbd-header">
+        <div>
+          <strong>Marathi Typing Layout (C-DAC GIST ISM)</strong>
+          <span style="margin-left:10px;color:#1565c0;font-weight:700;">Blue = Normal</span>
+          <span style="margin-left:8px;color:#d32f2f;font-weight:700;">Red = Shift</span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button type="button" id="vkbdShiftToggle" class="btn btn-sm btn-ghost">⇧ Shift: OFF</button>
+          <button type="button" id="vkbdCloseBtn" class="btn btn-sm btn-ghost">Hide</button>
+        </div>
+      </div>
+      <div id="vkbdRows" class="vkbd-rows"></div>
+    </section>
   </main>
 
   <div id="timeUpModal" class="modal-backdrop hidden">

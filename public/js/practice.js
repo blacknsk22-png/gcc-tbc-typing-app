@@ -1,5 +1,5 @@
-import { LANGUAGE_LABELS, formatTime, apiJson } from './common.js';
-import { RemingtonGailEngine } from './remington.js';
+import { LANGUAGE_LABELS, formatTime, escapeHtml, apiJson } from './common.js';
+import { RemingtonGailEngine, CdacIsmMarathiEngine, CDAC_KEYBOARD_ROWS } from './remington.js';
 
 const EXAM_SECONDS = 7 * 60; // 7 minutes
 
@@ -47,30 +47,156 @@ const keyboardLayoutSelect = document.getElementById('keyboardLayoutSelect');
 const remingtonHelpBtn = document.getElementById('remingtonHelpBtn');
 const remingtonHelpModal = document.getElementById('remingtonHelpModal');
 const closeRemingtonHelpBtn = document.getElementById('closeRemingtonHelpBtn');
+const floatingKeyboardPanel = document.getElementById('floatingKeyboardPanel');
+const vkbdRows = document.getElementById('vkbdRows');
+const vkbdShiftToggle = document.getElementById('vkbdShiftToggle');
+const vkbdCloseBtn = document.getElementById('vkbdCloseBtn');
 
 const remingtonEngine = new RemingtonGailEngine();
+const cdacIsmEngine = new CdacIsmMarathiEngine();
 const isDevanagari = config.language === 'mar' || config.language === 'hin';
+let vkbdShift = false;
+
+function activeEngine() {
+  return keyboardLayoutSelect.value === 'cdac-ism' ? cdacIsmEngine : remingtonEngine;
+}
+
+function resetEngines() {
+  remingtonEngine.reset();
+  cdacIsmEngine.reset();
+}
+
+function renderFloatingKeyboard() {
+  vkbdRows.innerHTML = CDAC_KEYBOARD_ROWS.map((row, idx) => {
+    const keysHtml = row
+      .map(
+        (k) => `
+        <button type="button" class="vkey" data-key="${escapeHtml(k.key)}" data-shift-key="${escapeHtml(k.shiftKey)}">
+          <span class="vkey-en">${escapeHtml(k.key.toUpperCase())}</span>
+          <span class="vkey-red">${escapeHtml(k.red)}</span>
+          <span class="vkey-blue">${escapeHtml(k.blue)}</span>
+        </button>`
+      )
+      .join('');
+    if (idx === 0) {
+      return `<div class="vkbd-row">${keysHtml}<button type="button" class="vkey vkey-special" data-action="bksp">Bksp</button></div>`;
+    }
+    if (idx === 3) {
+      return `<div class="vkbd-row"><button type="button" class="vkey vkey-special ${vkbdShift ? 'shift-on' : ''}" data-action="shift">⇧ Shift</button>${keysHtml}</div>`;
+    }
+    return `<div class="vkbd-row">${keysHtml}</div>`;
+  }).join('') +
+    `<div class="vkbd-row">
+      <button type="button" class="vkey vkey-special" data-action="tab">Tab</button>
+      <button type="button" class="vkey vkey-special vkey-space" data-action="space">Space Bar</button>
+      <button type="button" class="vkey vkey-special" data-action="enter">Enter</button>
+    </div>`;
+}
+
 if (isDevanagari) {
   imeControls.style.display = 'flex';
-  const savedLayout = localStorage.getItem('gcctbc_kb_layout');
-  if (savedLayout === 'system' || savedLayout === 'remington') {
+  const savedLayout = localStorage.getItem(`gcctbc_kb_layout_${config.language}`);
+  if (savedLayout && ['cdac-ism', 'remington', 'system'].includes(savedLayout)) {
     keyboardLayoutSelect.value = savedLayout;
+  } else {
+    keyboardLayoutSelect.value = config.language === 'mar' ? 'cdac-ism' : 'remington';
+  }
+  renderFloatingKeyboard();
+  if (config.language === 'mar') {
+    floatingKeyboardPanel.classList.remove('hidden');
   }
 }
 
-function isRemingtonActive() {
-  return isDevanagari && keyboardLayoutSelect.value === 'remington';
+function isBuiltInImeActive() {
+  return isDevanagari && (keyboardLayoutSelect.value === 'cdac-ism' || keyboardLayoutSelect.value === 'remington');
 }
 
 keyboardLayoutSelect.addEventListener('change', () => {
-  localStorage.setItem('gcctbc_kb_layout', keyboardLayoutSelect.value);
-  remingtonEngine.reset();
+  localStorage.setItem(`gcctbc_kb_layout_${config.language}`, keyboardLayoutSelect.value);
+  resetEngines();
   typingTest.focus();
 });
 
 remingtonHelpBtn.addEventListener('click', () => {
-  remingtonHelpModal.classList.remove('hidden');
+  if (keyboardLayoutSelect.value === 'remington') {
+    remingtonHelpModal.classList.remove('hidden');
+  } else {
+    floatingKeyboardPanel.classList.toggle('hidden');
+  }
+  typingTest.focus();
 });
+
+vkbdCloseBtn.addEventListener('click', () => {
+  floatingKeyboardPanel.classList.add('hidden');
+  typingTest.focus();
+});
+
+vkbdShiftToggle.addEventListener('click', () => {
+  vkbdShift = !vkbdShift;
+  vkbdShiftToggle.textContent = vkbdShift ? '⇧ Shift: ON' : '⇧ Shift: OFF';
+  renderFloatingKeyboard();
+  typingTest.focus();
+});
+
+vkbdRows.addEventListener('mousedown', (e) => {
+  const btn = e.target.closest('.vkey');
+  if (!btn) return;
+  e.preventDefault(); // keep focus and cursor inside typingTest
+});
+
+vkbdRows.addEventListener('click', (e) => {
+  const btn = e.target.closest('.vkey');
+  if (!btn || typingTest.hasAttribute('readonly')) return;
+  const action = btn.dataset.action;
+  if (action === 'shift') {
+    vkbdShift = !vkbdShift;
+    vkbdShiftToggle.textContent = vkbdShift ? '⇧ Shift: ON' : '⇧ Shift: OFF';
+    renderFloatingKeyboard();
+    return;
+  }
+  if (action === 'space') {
+    resetEngines();
+    insertPlainAtCaret(' ');
+    return;
+  }
+  if (action === 'tab') {
+    resetEngines();
+    insertPlainAtCaret('\t');
+    return;
+  }
+  if (action === 'enter') {
+    resetEngines();
+    insertPlainAtCaret('\n');
+    return;
+  }
+  if (action === 'bksp') {
+    resetEngines();
+    const start = typingTest.selectionStart;
+    const end = typingTest.selectionEnd;
+    if (start !== end) {
+      typingTest.value = typingTest.value.slice(0, start) + typingTest.value.slice(end);
+      typingTest.selectionStart = typingTest.selectionEnd = start;
+    } else if (start > 0) {
+      typingTest.value = typingTest.value.slice(0, start - 1) + typingTest.value.slice(start);
+      typingTest.selectionStart = typingTest.selectionEnd = start - 1;
+    }
+    updateLiveStats();
+    return;
+  }
+
+  const ch = vkbdShift ? btn.dataset.shiftKey : btn.dataset.key;
+  if (ch) {
+    if (!applyBuiltInImeChar(ch, false)) {
+      insertPlainAtCaret(ch);
+    }
+    if (vkbdShift) {
+      vkbdShift = false;
+      vkbdShiftToggle.textContent = '⇧ Shift: OFF';
+      renderFloatingKeyboard();
+    }
+  }
+});
+
 closeRemingtonHelpBtn.addEventListener('click', () => {
   remingtonHelpModal.classList.add('hidden');
   typingTest.focus();
@@ -191,13 +317,34 @@ async function submitPractice() {
   }
 }
 
-function applyRemingtonChar(ch, altGr = false) {
+function insertPlainAtCaret(str) {
+  const start = typingTest.selectionStart;
+  const end = typingTest.selectionEnd;
+  typingTest.value = `${typingTest.value.slice(0, start)}${str}${typingTest.value.slice(end)}`;
+  typingTest.selectionStart = typingTest.selectionEnd = start + str.length;
+  updateLiveStats();
+}
+
+function flashVirtualKey(rawKey) {
+  const lower = rawKey.toLowerCase();
+  const btn =
+    vkbdRows.querySelector(`.vkey[data-key="${CSS.escape(lower)}"]`) ||
+    vkbdRows.querySelector(`.vkey[data-shift-key="${CSS.escape(rawKey)}"]`);
+  if (!btn) return;
+  btn.classList.add('active-key');
+  setTimeout(() => btn.classList.remove('active-key'), 140);
+}
+
+function applyBuiltInImeChar(ch, altGr = false) {
   if (typingTest.hasAttribute('readonly')) return false;
+  if (isBuiltInImeActive()) {
+    flashVirtualKey(ch);
+  }
   const start = typingTest.selectionStart;
   const end = typingTest.selectionEnd;
   const before = typingTest.value.slice(0, start);
   const after = typingTest.value.slice(end);
-  const res = remingtonEngine.processKey(ch, before, after, { altGr });
+  const res = activeEngine().processKey(ch, before, after, { altGr });
   if (!res.handled) return false;
   typingTest.value = res.before + res.after;
   const caret = res.before.length;
@@ -206,25 +353,21 @@ function applyRemingtonChar(ch, altGr = false) {
   return true;
 }
 
-// Tab key inserts \t inside typing textarea (like GCC-TBC .tabkey), plus Remington GAIL mapping
+// Tab key inserts \t inside typing textarea (like GCC-TBC .tabkey), plus built-in Marathi/Hindi IME
 typingTest.addEventListener('keydown', (e) => {
   if (e.key === 'Tab') {
     e.preventDefault();
-    remingtonEngine.reset();
-    const start = typingTest.selectionStart;
-    const end = typingTest.selectionEnd;
-    typingTest.value = `${typingTest.value.slice(0, start)}\t${typingTest.value.slice(end)}`;
-    typingTest.selectionStart = typingTest.selectionEnd = start + 1;
-    updateLiveStats();
+    resetEngines();
+    insertPlainAtCaret('\t');
     return;
   }
 
-  if (!isRemingtonActive()) return;
+  if (!isBuiltInImeActive()) return;
 
   if (
     ['Backspace', 'Delete', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)
   ) {
-    remingtonEngine.reset();
+    resetEngines();
     return;
   }
 
@@ -233,7 +376,7 @@ typingTest.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.altKey) && !altGr) return;
 
   if (e.key.length === 1 && /^[\x20-\x7e]$/.test(e.key)) {
-    if (applyRemingtonChar(e.key, altGr)) {
+    if (applyBuiltInImeChar(e.key, altGr)) {
       e.preventDefault();
     }
   }
@@ -241,18 +384,18 @@ typingTest.addEventListener('keydown', (e) => {
 
 // Fallback for Android virtual keyboards that report 'Unidentified' on keydown
 typingTest.addEventListener('beforeinput', (e) => {
-  if (!isRemingtonActive() || typingTest.hasAttribute('readonly')) return;
+  if (!isBuiltInImeActive() || typingTest.hasAttribute('readonly')) return;
   if (e.inputType === 'insertText' && e.data && e.data.length === 1 && /^[\x20-\x7e]$/.test(e.data)) {
-    if (applyRemingtonChar(e.data, false)) {
+    if (applyBuiltInImeChar(e.data, false)) {
       e.preventDefault();
     }
   } else if (e.inputType && e.inputType.startsWith('delete')) {
-    remingtonEngine.reset();
+    resetEngines();
   }
 });
 
-typingTest.addEventListener('mousedown', () => remingtonEngine.reset());
-typingTest.addEventListener('blur', () => remingtonEngine.reset());
+typingTest.addEventListener('mousedown', resetEngines);
+typingTest.addEventListener('blur', resetEngines);
 
 // Block copy/paste/cut/right-click inside typing boxes for genuine exam practice
 [questionBox, typingTest].forEach((el) => {

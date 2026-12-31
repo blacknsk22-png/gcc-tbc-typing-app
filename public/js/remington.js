@@ -452,3 +452,256 @@ export function typeRemingtonString(input) {
   }
   return buf;
 }
+
+// --- C-DAC GIST Marathi (ISM Floating Keyboard Layout from user screenshot) ---
+const CDAC_ISM_UNSHIFTED = {
+  '`': '\u093C',
+  '1': '\u0967', '2': '\u0968', '3': '\u0969', '4': '\u096A', '5': '\u096B',
+  '6': '\u096C', '7': '\u096D', '8': '\u096E', '9': '\u096F', '0': '\u0966',
+  '-': '\u091E', '=': '\u0943',
+  q: '\u0941', w: '\u0942', e: '\u092E', r: '\u0924', t: '\u091C',
+  y: '\u0932', u: '\u0928', i: '\u092A', o: '\u0935', p: '\u091A',
+  '[': '\u0916', ']': ',', '\\': '.',
+  a: '\u0902', s: '\u0947', d: '\u0915', f: '\u093F', g: '\u0939',
+  h: '\u0940', j: '\u0930', k: '\u093E', l: '\u0938', ';': '\u092F', "'": '\u0936\u094D',
+  z: '\u094D\u0930', x: '\u0917', c: '\u092C', v: '\u0905', b: '\u0907',
+  n: '\u0926', m: '\u0909', ',': '\u090F', '.': '\u0923', '/': '\u0927'
+};
+
+const CDAC_ISM_SHIFTED = {
+  '~': '\u0926\u094D\u092F',
+  '!': '\u0964', '@': '/', '#': ':', '$': '=', '%': '-',
+  '^': '"', '&': "'", '*': '\u0926\u094D\u0927', '(': '\u0924\u094D\u0930', ')': '\u090B',
+  '_': '.', '+': '\u094D',
+  Q: '\u092B', W: '\u0945', E: '\u092E\u094D', R: '\u0924\u094D', T: '\u091C\u094D',
+  Y: '\u0932\u094D', U: '\u0928\u094D', I: '\u092A\u094D', O: '\u0935\u094D', P: '\u091A\u094D',
+  '{': '\u0915\u094D\u0937\u094D', '}': '\u0926\u094D\u0935', '|': '',
+  A: '\u0949', S: '\u0948', D: '\u0915\u094D', F: '\u0925\u094D', G: '\u0933',
+  H: '\u092D\u094D', J: '\u0936\u094D\u0930', K: '\u091C\u094D\u091E', L: '\u0938\u094D',
+  ':': '\u0930\u0942', '"': '\u0937\u094D',
+  Z: '\u0930\u094D', X: '\u0917\u094D', C: '\u092C\u094D', V: '\u091F', B: '\u0920',
+  N: '\u091B', M: '\u0921', '<': '\u0922', '>': '\u091D', '?': '\u0918'
+};
+
+export const CDAC_KEYBOARD_ROWS = [
+  [
+    { key: '`', shiftKey: '~', blue: '़', red: 'द्य' },
+    { key: '1', shiftKey: '!', blue: '१', red: '।' },
+    { key: '2', shiftKey: '@', blue: '२', red: '/' },
+    { key: '3', shiftKey: '#', blue: '३', red: ':' },
+    { key: '4', shiftKey: '$', blue: '४', red: '=' },
+    { key: '5', shiftKey: '%', blue: '५', red: '-' },
+    { key: '6', shiftKey: '^', blue: '६', red: '"' },
+    { key: '7', shiftKey: '&', blue: '७', red: "'" },
+    { key: '8', shiftKey: '*', blue: '८', red: 'द्ध' },
+    { key: '9', shiftKey: '(', blue: '९', red: 'त्र' },
+    { key: '0', shiftKey: ')', blue: '०', red: 'ऋ' },
+    { key: '-', shiftKey: '_', blue: 'ञ', red: '.' },
+    { key: '=', shiftKey: '+', blue: 'ृ', red: '्' }
+  ],
+  [
+    { key: 'q', shiftKey: 'Q', blue: 'ु', red: 'फ' },
+    { key: 'w', shiftKey: 'W', blue: 'ू', red: 'ॅ' },
+    { key: 'e', shiftKey: 'E', blue: 'म', red: 'म्' },
+    { key: 'r', shiftKey: 'R', blue: 'त', red: 'त्' },
+    { key: 't', shiftKey: 'T', blue: 'ज', red: 'ज्' },
+    { key: 'y', shiftKey: 'Y', blue: 'ल', red: 'ल्' },
+    { key: 'u', shiftKey: 'U', blue: 'न', red: 'न्' },
+    { key: 'i', shiftKey: 'I', blue: 'प', red: 'प्' },
+    { key: 'o', shiftKey: 'O', blue: 'व', red: 'व्' },
+    { key: 'p', shiftKey: 'P', blue: 'च', red: 'च्' },
+    { key: '[', shiftKey: '{', blue: 'ख', red: 'क्ष्' },
+    { key: ']', shiftKey: '}', blue: ',', red: 'द्व' },
+    { key: '\\', shiftKey: '|', blue: '.', red: '' }
+  ],
+  [
+    { key: 'a', shiftKey: 'A', blue: 'ं', red: 'ॉ' },
+    { key: 's', shiftKey: 'S', blue: 'े', red: 'ै' },
+    { key: 'd', shiftKey: 'D', blue: 'क', red: 'क्' },
+    { key: 'f', shiftKey: 'F', blue: 'ि', red: 'थ्' },
+    { key: 'g', shiftKey: 'G', blue: 'ह', red: 'ळ' },
+    { key: 'h', shiftKey: 'H', blue: 'ी', red: 'भ्' },
+    { key: 'j', shiftKey: 'J', blue: 'र', red: 'श्र' },
+    { key: 'k', shiftKey: 'K', blue: 'ा', red: 'ज्ञ' },
+    { key: 'l', shiftKey: 'L', blue: 'स', red: 'स्' },
+    { key: ';', shiftKey: ':', blue: 'य', red: 'रू' },
+    { key: "'", shiftKey: '"', blue: 'श्', red: 'ष्' }
+  ],
+  [
+    { key: 'z', shiftKey: 'Z', blue: '्र', red: 'र्' },
+    { key: 'x', shiftKey: 'X', blue: 'ग', red: 'ग्' },
+    { key: 'c', shiftKey: 'C', blue: 'ब', red: 'ब्' },
+    { key: 'v', shiftKey: 'V', blue: 'अ', red: 'ट' },
+    { key: 'b', shiftKey: 'B', blue: 'इ', red: 'ठ' },
+    { key: 'n', shiftKey: 'N', blue: 'द', red: 'छ' },
+    { key: 'm', shiftKey: 'M', blue: 'उ', red: 'ड' },
+    { key: ',', shiftKey: '<', blue: 'ए', red: 'ढ' },
+    { key: '.', shiftKey: '>', blue: 'ण', red: 'झ' },
+    { key: '/', shiftKey: '?', blue: 'ध', red: 'घ' }
+  ]
+];
+
+export class CdacIsmMarathiEngine {
+  constructor() {
+    this.pendingShortI = false;
+  }
+
+  reset() {
+    this.pendingShortI = false;
+  }
+
+  processKey(key, before, after, { altGr = false } = {}) {
+    if (altGr) {
+      const mapped = RALT_MAP[key];
+      if (mapped !== undefined) {
+        this.pendingShortI = false;
+        return { handled: true, before: before + mapped, after };
+      }
+      if (/^[0-9]$/.test(key)) {
+        this.pendingShortI = false;
+        return { handled: true, before: before + key, after };
+      }
+      return { handled: false, before, after };
+    }
+
+    if (key === ' ') {
+      this.pendingShortI = false;
+      return { handled: false, before, after };
+    }
+
+    // Pre-base short-i ('f')
+    if (key === 'f') {
+      this.pendingShortI = true;
+      return { handled: true, before: before + '\u093F', after };
+    }
+
+    // 'k' (ा): removes halant on half-consonant, turns अ->आ, or appends ा
+    if (key === 'k') {
+      if (this.pendingShortI && before.endsWith('\u094D\u093F')) {
+        this.pendingShortI = false;
+        return { handled: true, before: before.slice(0, -2) + '\u093F', after };
+      }
+      if (before.endsWith('\u094D') && isDevanagariBase(before.slice(-2, -1))) {
+        return { handled: true, before: before.slice(0, -1), after };
+      }
+      if (before.endsWith('\u0905')) {
+        return { handled: true, before: before.slice(0, -1) + '\u0906', after };
+      }
+      this.pendingShortI = false;
+      return { handled: true, before: before + '\u093E', after };
+    }
+
+    // 'A' (Shift+a -> ॉ): अ+ॉ -> ऑ, आ+ॉ -> ऑ, else appends ॉ
+    if (key === 'A') {
+      this.pendingShortI = false;
+      if (before.endsWith('\u0905') || before.endsWith('\u0906')) {
+        return { handled: true, before: before.slice(0, -1) + '\u0911', after };
+      }
+      return { handled: true, before: before + '\u0949', after };
+    }
+
+    // Nukta ('`')
+    if (key === '`') {
+      const prevChar = before.slice(-1);
+      if (NUKTA_MAP[prevChar]) {
+        return { handled: true, before: before.slice(0, -1) + NUKTA_MAP[prevChar], after };
+      }
+      this.pendingShortI = false;
+      return { handled: true, before: before + '\u093C', after };
+    }
+
+    // Rakar ('z' -> \u094D\u0930)
+    if (key === 'z') {
+      if (before.endsWith('\u093F')) {
+        this.pendingShortI = false;
+        return { handled: true, before: before.slice(0, -1) + '\u094D\u0930\u093F', after };
+      }
+      this.pendingShortI = false;
+      return { handled: true, before: before + '\u094D\u0930', after };
+    }
+
+    // Halant ('+' = Shift+=)
+    if (key === '+') {
+      if (before.endsWith('\u093F')) {
+        this.pendingShortI = true;
+        return { handled: true, before: before.slice(0, -1) + '\u094D\u093F', after };
+      }
+      return { handled: true, before: before + '\u094D', after };
+    }
+
+    // Reph ('Z' = Shift+z -> र्)
+    if (key === 'Z') {
+      if (before.endsWith('\u0907')) {
+        this.pendingShortI = false;
+        return { handled: true, before: before.slice(0, -1) + '\u0908', after };
+      }
+      if (this.pendingShortI && before.endsWith('\u093F')) {
+        return { handled: true, before: before.slice(0, -1) + '\u0930\u094D\u093F', after };
+      }
+      return { handled: true, before: before + '\u0930\u094D', after };
+    }
+
+    // Composite vowels & matras
+    if (key === 'W') {
+      if (before.endsWith('\u0905')) return { handled: true, before: before.slice(0, -1) + '\u0972', after }; // ॲ
+      if (before.endsWith('\u0906')) return { handled: true, before: before.slice(0, -1) + '\u0911', after }; // ऑ
+      if (before.endsWith('\u090F')) return { handled: true, before: before.slice(0, -1) + '\u090D', after }; // ऍ
+      if (before.endsWith('\u093E')) return { handled: true, before: before.slice(0, -1) + '\u0949', after }; // ॉ
+      if (before.endsWith('\u0902')) return { handled: true, before: before.slice(0, -1) + '\u0901', after }; // ँ
+    }
+    if (key === 's') {
+      if (before.endsWith('\u0906')) return { handled: true, before: before.slice(0, -1) + '\u0913', after }; // ओ
+      if (before.endsWith('\u090F')) return { handled: true, before: before.slice(0, -1) + '\u0910', after }; // ऐ
+      if (before.endsWith('\u093E')) return { handled: true, before: before.slice(0, -1) + '\u094B', after }; // ो
+    }
+    if (key === 'S') {
+      if (before.endsWith('\u0906')) return { handled: true, before: before.slice(0, -1) + '\u0914', after }; // औ
+      if (before.endsWith('\u093E')) return { handled: true, before: before.slice(0, -1) + '\u094C', after }; // ौ
+    }
+    if (key === 'q' && before.endsWith('\u0909')) {
+      return { handled: true, before: before.slice(0, -1) + '\u090A', after }; // ऊ
+    }
+    if (key === 'a') {
+      if (before.endsWith('\u0945')) return { handled: true, before: before.slice(0, -1) + '\u0901', after };
+      if (before.endsWith('\u0949')) return { handled: true, before: before.slice(0, -1) + '\u093E\u0901', after };
+    }
+
+    const mapped = CDAC_ISM_UNSHIFTED[key] ?? CDAC_ISM_SHIFTED[key];
+    if (mapped === undefined) {
+      return { handled: false, before, after };
+    }
+    if (mapped === '') {
+      return { handled: true, before, after };
+    }
+
+    // Half-consonants keep pendingShortI active
+    if (mapped.endsWith('\u094D')) {
+      if (this.pendingShortI && before.endsWith('\u093F')) {
+        return { handled: true, before: before.slice(0, -1) + mapped + '\u093F', after };
+      }
+      return { handled: true, before: before + mapped, after };
+    }
+
+    // Full consonants / conjuncts complete pendingShortI
+    const isConsOrConjunct =
+      (mapped.length === 1 && isDevanagariBase(mapped)) ||
+      (mapped.length >= 2 && isDevanagariBase(mapped[0]) && !mapped.endsWith('\u094D'));
+    if (isConsOrConjunct && this.pendingShortI && before.endsWith('\u093F')) {
+      this.pendingShortI = false;
+      return { handled: true, before: before.slice(0, -1) + mapped + '\u093F', after };
+    }
+
+    this.pendingShortI = false;
+    return { handled: true, before: before + mapped, after };
+  }
+}
+
+export function typeCdacIsmString(input) {
+  const engine = new CdacIsmMarathiEngine();
+  let buf = '';
+  for (const ch of input) {
+    const res = engine.processKey(ch, buf, '');
+    buf = res.handled ? res.before : buf + ch;
+  }
+  return buf;
+}
