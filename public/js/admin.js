@@ -1,4 +1,4 @@
-import { LANGUAGE_LABELS, escapeHtml, apiJson } from './common.js?v=5';
+import { LANGUAGE_LABELS, escapeHtml, apiJson } from './common.js?v=6';
 
 const loginView = document.getElementById('loginView');
 const dashboardView = document.getElementById('dashboardView');
