@@ -1,5 +1,5 @@
-import { LANGUAGE_LABELS, formatTime, escapeHtml, apiJson } from './common.js?v=5';
-import { RemingtonGailEngine, CdacIsmMarathiEngine, CDAC_KEYBOARD_ROWS } from './remington.js?v=5';
+import { LANGUAGE_LABELS, formatTime, escapeHtml, apiJson } from './common.js?v=8';
+import { RemingtonGailEngine, CdacIsmMarathiEngine, CDAC_KEYBOARD_ROWS } from './remington.js?v=8';
 
 const EXAM_SECONDS = 7 * 60; // 7 minutes
 
@@ -448,6 +448,14 @@ async function ensurePracticeAuth() {
         `${s.instituteName} (${s.studentId}) — Developer by SURAJ PRAJAPATI`;
       document.getElementById('countdownInstLabel').innerHTML =
         `${escapeHtml(s.instituteName)} (${escapeHtml(s.instituteAddress)}) • <strong>Developer by SURAJ PRAJAPATI</strong>`;
+      const requestedSubject = `${config.language}-${config.speed}`;
+      if (Array.isArray(s.subjects) && !s.subjects.includes(requestedSubject)) {
+        overlay.classList.add('hidden');
+        submitBtn.disabled = true;
+        errorBox.innerHTML = `Subject <strong>${escapeHtml(LANGUAGE_LABELS[config.language] || config.language)} ${config.speed} WPM</strong> is not assigned to your Student ID (<strong>${escapeHtml(s.studentId)}</strong>). <a href="/">Go back to Home</a>`;
+        errorBox.style.display = 'block';
+        return false;
+      }
       return true;
     }
   } catch {

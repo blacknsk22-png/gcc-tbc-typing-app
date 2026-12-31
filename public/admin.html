@@ -109,6 +109,16 @@
                     <button type="button" id="cancelStudentEditBtn" class="btn btn-ghost" style="display:none;">Cancel</button>
                   </div>
                 </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
+                    <label style="margin:0;">Assign Subjects (1 or Multiple)</label>
+                    <div style="display:flex;gap:6px;">
+                      <button type="button" id="selectAllSubjectsBtn" class="btn btn-sm btn-ghost">Select All</button>
+                      <button type="button" id="clearSubjectsBtn" class="btn btn-sm btn-ghost">Clear</button>
+                    </div>
+                  </div>
+                  <div id="stuSubjectsGrid" class="subject-checks"></div>
+                </div>
               </form>
             </div>
 
@@ -128,6 +138,7 @@
                     <th>Student ID</th>
                     <th>Full Name</th>
                     <th>Institute</th>
+                    <th>Assigned Subjects</th>
                     <th>Status</th>
                     <th>Actions</th>
                   </tr>
@@ -350,6 +361,6 @@
     <span>Developer by <strong>SURAJ PRAJAPATI</strong></span>
   </footer>
 
-  <script type="module" src="/js/admin.js?v=7"></script>
+  <script type="module" src="/js/admin.js?v=8"></script>
 </body>
 </html>

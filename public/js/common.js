@@ -10,6 +10,22 @@ export const SPEEDS_BY_LANGUAGE = {
   hin: [30, 40]
 };
 
+export const SUBJECT_OPTIONS = [
+  { code: 'eng-30', language: 'eng', speed: 30, label: 'English 30 WPM' },
+  { code: 'eng-40', language: 'eng', speed: 40, label: 'English 40 WPM' },
+  { code: 'eng-50', language: 'eng', speed: 50, label: 'English 50 WPM' },
+  { code: 'eng-60', language: 'eng', speed: 60, label: 'English 60 WPM' },
+  { code: 'mar-30', language: 'mar', speed: 30, label: 'Marathi 30 WPM' },
+  { code: 'mar-40', language: 'mar', speed: 40, label: 'Marathi 40 WPM' },
+  { code: 'hin-30', language: 'hin', speed: 30, label: 'Hindi 30 WPM' },
+  { code: 'hin-40', language: 'hin', speed: 40, label: 'Hindi 40 WPM' }
+];
+
+export function formatSubjectLabel(code) {
+  const found = SUBJECT_OPTIONS.find((s) => s.code === code);
+  return found ? found.label : code;
+}
+
 export function formatTime(totalSeconds) {
   const s = Math.max(0, Math.floor(totalSeconds));
   const mins = String(Math.floor(s / 60)).padStart(2, '0');

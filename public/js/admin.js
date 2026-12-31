@@ -1,4 +1,4 @@
-import { LANGUAGE_LABELS, escapeHtml, apiJson } from './common.js?v=7';
+import { LANGUAGE_LABELS, SUBJECT_OPTIONS, formatSubjectLabel, escapeHtml, apiJson } from './common.js?v=8';
 
 const loginView = document.getElementById('loginView');
 const dashboardView = document.getElementById('dashboardView');
@@ -116,6 +116,38 @@ logoutBtn.addEventListener('click', async () => {
 });
 
 // --- Students CRUD ---
+function renderSubjectCheckboxes(selected = []) {
+  const grid = document.getElementById('stuSubjectsGrid');
+  if (!grid) return;
+  const set = new Set(selected);
+  grid.innerHTML = SUBJECT_OPTIONS.map(
+    (s) => `
+      <label class="subject-chip">
+        <input type="checkbox" name="stuSubject" value="${escapeHtml(s.code)}" ${set.has(s.code) ? 'checked' : ''} />
+        <span>${escapeHtml(s.label)}</span>
+      </label>
+    `
+  ).join('');
+}
+
+function getCheckedSubjects() {
+  return Array.from(document.querySelectorAll('input[name="stuSubject"]:checked')).map((el) => el.value);
+}
+
+renderSubjectCheckboxes(['eng-30']);
+
+document.getElementById('selectAllSubjectsBtn').addEventListener('click', () => {
+  document.querySelectorAll('input[name="stuSubject"]').forEach((el) => {
+    el.checked = true;
+  });
+});
+
+document.getElementById('clearSubjectsBtn').addEventListener('click', () => {
+  document.querySelectorAll('input[name="stuSubject"]').forEach((el) => {
+    el.checked = false;
+  });
+});
+
 async function loadStudents() {
   const q = document.getElementById('filterStuQuery').value.trim();
   const instituteId = document.getElementById('filterStuInst').value;
@@ -129,7 +161,7 @@ async function loadStudents() {
 
   const tbody = document.getElementById('studentsTableBody');
   if (cachedStudents.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">No students found.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">No students found.</td></tr>';
     return;
   }
 
@@ -140,6 +172,13 @@ async function loadStudents() {
         <td><strong>${escapeHtml(s.studentId)}</strong></td>
         <td>${escapeHtml(s.fullName)}</td>
         <td><span class="badge badge-info">${escapeHtml(s.instituteId)}</span></td>
+        <td>
+          <div class="subject-badges-row" style="margin-top:0;">
+            ${(s.subjects || [])
+              .map((code) => `<span class="badge badge-info" style="font-size:11px;">${escapeHtml(formatSubjectLabel(code))}</span>`)
+              .join('')}
+          </div>
+        </td>
         <td>
           <span class="badge ${s.isActive ? 'badge-pass' : 'badge-fail'}">
             ${s.isActive ? 'Active' : 'Blocked'}
@@ -163,6 +202,7 @@ function resetStudentForm() {
   document.getElementById('studentForm').reset();
   document.getElementById('stuId').disabled = false;
   document.getElementById('stuActive').checked = true;
+  renderSubjectCheckboxes(['eng-30']);
   document.getElementById('studentFormHeading').textContent = 'Add New Student ID & Password';
   document.getElementById('stuPwdHint').textContent = '';
   document.getElementById('saveStudentBtn').textContent = 'Save Student';
@@ -174,11 +214,17 @@ document.getElementById('cancelStudentEditBtn').addEventListener('click', resetS
 document.getElementById('studentForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const editId = document.getElementById('editStudentDbId').value;
+  const subjects = getCheckedSubjects();
+  if (subjects.length === 0) {
+    showAlert('Kam se kam 1 subject select karein.', 'error');
+    return;
+  }
   const payload = {
     instituteId: document.getElementById('stuInstitute').value,
     studentId: document.getElementById('stuId').value.trim(),
     fullName: document.getElementById('stuName').value.trim(),
     password: document.getElementById('stuPwd').value,
+    subjects,
     isActive: document.getElementById('stuActive').checked
   };
 
@@ -216,6 +262,7 @@ document.getElementById('studentsTableBody').addEventListener('click', async (e)
     document.getElementById('stuPwd').value = '';
     document.getElementById('stuPwdHint').textContent = '(leave blank to keep old password)';
     document.getElementById('stuActive').checked = Boolean(s.isActive);
+    renderSubjectCheckboxes(s.subjects || []);
     document.getElementById('studentFormHeading').textContent = `Edit Student: ${s.studentId}`;
     document.getElementById('saveStudentBtn').textContent = 'Update Student';
     document.getElementById('cancelStudentEditBtn').style.display = 'inline-flex';

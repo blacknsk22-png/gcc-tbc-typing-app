@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { parseSubjects } from './db.js';
 
 const SESSION_COOKIE = 'gcctbc_typing_sid';
 const STUDENT_COOKIE = 'gcctbc_student_sid';
@@ -102,7 +103,8 @@ export function getStudentSession(db, req) {
 
   const student = db
     .prepare(
-      `SELECT s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId, s.is_active AS isActive,
+      `SELECT s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
+              s.subjects, s.is_active AS isActive,
               i.name AS instituteName, i.address AS instituteAddress, i.photo_data AS institutePhoto
        FROM students s
        JOIN institutes i ON i.id = s.institute_id
@@ -115,7 +117,10 @@ export function getStudentSession(db, req) {
     return null;
   }
 
-  return student;
+  return {
+    ...student,
+    subjects: parseSubjects(student.subjects)
+  };
 }
 
 export function deleteStudentSession(db, req) {

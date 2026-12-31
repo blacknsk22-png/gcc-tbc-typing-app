@@ -66,6 +66,45 @@ const STARTER_PASSAGES = [
   }
 ];
 
+export const ALL_SUBJECTS = [
+  'eng-30',
+  'eng-40',
+  'eng-50',
+  'eng-60',
+  'mar-30',
+  'mar-40',
+  'hin-30',
+  'hin-40'
+];
+
+const VALID_SUBJECT_SET = new Set(ALL_SUBJECTS);
+
+export function normalizeSubjects(input) {
+  if (!Array.isArray(input)) return [];
+  const out = [];
+  for (const item of input) {
+    const code = String(item || '').trim().toLowerCase();
+    if (VALID_SUBJECT_SET.has(code) && !out.includes(code)) {
+      out.push(code);
+    }
+  }
+  return out;
+}
+
+export function parseSubjects(raw) {
+  if (Array.isArray(raw)) {
+    const clean = normalizeSubjects(raw);
+    return clean.length > 0 ? clean : [...ALL_SUBJECTS];
+  }
+  try {
+    const parsed = JSON.parse(String(raw || '[]'));
+    const clean = normalizeSubjects(parsed);
+    return clean.length > 0 ? clean : [...ALL_SUBJECTS];
+  } catch {
+    return [...ALL_SUBJECTS];
+  }
+}
+
 export function countWords(text) {
   const clean = String(text ?? '').trim();
   return clean ? clean.split(/\s+/).length : 0;
@@ -125,6 +164,7 @@ export function initDb(dbPath) {
       full_name TEXT NOT NULL,
       institute_id TEXT NOT NULL REFERENCES institutes(id),
       password_hash TEXT NOT NULL,
+      subjects TEXT NOT NULL DEFAULT '["eng-30","eng-40","eng-50","eng-60","mar-30","mar-40","hin-30","hin-40"]',
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
     );
@@ -185,6 +225,13 @@ export function initDb(dbPath) {
   const attemptCols = db.prepare(`PRAGMA table_info(attempts)`).all().map((c) => c.name);
   if (!attemptCols.includes('student_id')) db.exec(`ALTER TABLE attempts ADD COLUMN student_id TEXT NOT NULL DEFAULT ''`);
 
+  const studentCols = db.prepare(`PRAGMA table_info(students)`).all().map((c) => c.name);
+  if (!studentCols.includes('subjects')) {
+    db.exec(
+      `ALTER TABLE students ADD COLUMN subjects TEXT NOT NULL DEFAULT '["eng-30","eng-40","eng-50","eng-60","mar-30","mar-40","hin-30","hin-40"]'`
+    );
+  }
+
   db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('portal_online', '1')`).run();
   db.prepare(
     `INSERT OR IGNORE INTO settings (key, value) VALUES ('offline_message', 'Practice Portal is currently turned OFF by SURAJ PRAJAPATI. Please check back later.')`
@@ -231,11 +278,12 @@ export function initDb(dbPath) {
   const studentCount = db.prepare('SELECT COUNT(*) AS cnt FROM students').get().cnt;
   if (studentCount === 0) {
     const stuStmt = db.prepare(`
-      INSERT INTO students (student_id, full_name, institute_id, password_hash, is_active, created_at)
-      VALUES (?, ?, ?, ?, 1, ?)
+      INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, is_active, created_at)
+      VALUES (?, ?, ?, ?, ?, 1, ?)
     `);
-    stuStmt.run('SAMARTH101', 'Demo Student (Samarth)', 'SAMARTH', hashPassword('123456'), now);
-    stuStmt.run('SUMIT101', 'Demo Student (Sumit)', 'SUMIT', hashPassword('123456'), now);
+    const allSubJson = JSON.stringify(ALL_SUBJECTS);
+    stuStmt.run('SAMARTH101', 'Demo Student (Samarth)', 'SAMARTH', hashPassword('123456'), allSubJson, now);
+    stuStmt.run('SUMIT101', 'Demo Student (Sumit)', 'SUMIT', hashPassword('123456'), allSubJson, now);
   }
 
   // Seed starter passages only when passages table is empty

@@ -1,4 +1,4 @@
-import { LANGUAGE_LABELS, SPEEDS_BY_LANGUAGE, escapeHtml, apiJson } from './common.js?v=5';
+import { LANGUAGE_LABELS, SPEEDS_BY_LANGUAGE, SUBJECT_OPTIONS, formatSubjectLabel, escapeHtml, apiJson } from './common.js?v=8';
 
 let currentStep = 1;
 const maxSteps = 4;
@@ -17,6 +17,19 @@ const nextBtn = document.getElementById('nextBtn');
 const speedSelect = document.getElementById('speedSelect');
 const timedSelect = document.getElementById('timedSelect');
 const passageSelect = document.getElementById('passageSelect');
+
+function getAllowedSubjects() {
+  if (currentStudent && Array.isArray(currentStudent.subjects) && currentStudent.subjects.length > 0) {
+    return currentStudent.subjects;
+  }
+  return SUBJECT_OPTIONS.map((s) => s.code);
+}
+
+function getAllowedSpeedsForLanguage(lang) {
+  const allowed = getAllowedSubjects();
+  const baseSpeeds = SPEEDS_BY_LANGUAGE[lang] || [30, 40];
+  return baseSpeeds.filter((spd) => allowed.includes(`${lang}-${spd}`));
+}
 
 function renderInstitutes(institutes) {
   if (!institutes.length) return;
@@ -47,6 +60,48 @@ instituteGrid.addEventListener('click', (e) => {
   });
 });
 
+function applyAssignedSubjectConstraints() {
+  const allowed = getAllowedSubjects();
+  document.getElementById('bannerSubjects').innerHTML = allowed
+    .map((code) => `<span class="badge badge-info">${escapeHtml(formatSubjectLabel(code))}</span>`)
+    .join('');
+
+  let firstAvailableLang = null;
+  for (const lang of ['eng', 'mar', 'hin']) {
+    const speeds = getAllowedSpeedsForLanguage(lang);
+    const card = document.querySelector(`[data-lang-card="${lang}"]`);
+    const radio = card ? card.querySelector('input[name="language"]') : null;
+    if (!card || !radio) continue;
+
+    if (speeds.length > 0) {
+      card.style.display = 'flex';
+      radio.disabled = false;
+      if (!firstAvailableLang) firstAvailableLang = lang;
+      const hintEl = document.getElementById(
+        lang === 'eng' ? 'langHintEng' : lang === 'mar' ? 'langHintMar' : 'langHintHin'
+      );
+      if (hintEl) {
+        hintEl.textContent = speeds.map((s) => `${s}`).join(' / ') + ' WPM';
+      }
+    } else {
+      card.style.display = 'none';
+      radio.disabled = true;
+      radio.checked = false;
+      card.classList.remove('selected');
+    }
+  }
+
+  const currentChecked = document.querySelector('input[name="language"]:checked');
+  const targetLang =
+    currentChecked && !currentChecked.disabled ? currentChecked.value : firstAvailableLang || 'eng';
+  const targetRadio = document.querySelector(`input[name="language"][value="${targetLang}"]`);
+  if (targetRadio) {
+    targetRadio.checked = true;
+    document.querySelectorAll('.radio-card').forEach((c) => c.classList.remove('selected'));
+    targetRadio.closest('.radio-card').classList.add('selected');
+  }
+}
+
 function showAuthenticatedUI(student) {
   currentStudent = student;
   studentLoginView.style.display = 'none';
@@ -64,6 +119,7 @@ function showAuthenticatedUI(student) {
   document.getElementById('headerTitle').textContent = student.instituteName;
   document.getElementById('headerSubtitle').textContent = `${student.instituteAddress} • GCC-TBC Typing Practice`;
 
+  applyAssignedSubjectConstraints();
   populateSpeeds();
   setStep(1);
   apiJson('/api/stats')
@@ -124,7 +180,7 @@ function selectedLanguage() {
 function populateSpeeds() {
   const lang = selectedLanguage();
   const prev = speedSelect.value;
-  const speeds = SPEEDS_BY_LANGUAGE[lang] || [30, 40];
+  const speeds = getAllowedSpeedsForLanguage(lang);
   speedSelect.innerHTML = speeds.map((s) => `<option value="${s}">${s} WPM</option>`).join('');
   if (speeds.map(String).includes(prev)) speedSelect.value = prev;
 }

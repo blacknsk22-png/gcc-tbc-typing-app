@@ -175,10 +175,13 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
         instituteId: 'SUMIT',
         studentId: 'SUMIT202',
         fullName: 'Rahul Patil',
-        password: 'pass123'
+        password: 'pass123',
+        subjects: ['eng-50', 'mar-30']
       })
     });
     assert.equal(newStuRes.status, 201);
+    const createdStudent = (await newStuRes.json()).student;
+    assert.deepEqual(createdStudent.subjects, ['eng-50', 'mar-30']);
 
     const sumitLogin = await fetch(`${app.baseUrl}/api/student/login`, {
       method: 'POST',
@@ -186,7 +189,34 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
       body: JSON.stringify({ instituteId: 'SUMIT', studentId: 'SUMIT202', password: 'pass123' })
     });
     assert.equal(sumitLogin.status, 200);
+    const sumitLoginData = await sumitLogin.json();
+    assert.deepEqual(sumitLoginData.student.subjects, ['eng-50', 'mar-30']);
     const sumitCookie = sumitLogin.headers.get('set-cookie').split(';')[0];
+
+    // Assigned subject succeeds, unassigned subject is blocked (403)
+    const allowedRand = await fetch(`${app.baseUrl}/api/passages/random?language=eng&speed=50`, {
+      headers: { Cookie: sumitCookie }
+    });
+    assert.equal(allowedRand.status, 200);
+
+    const blockedSubject = await fetch(`${app.baseUrl}/api/passages/random?language=hin&speed=30`, {
+      headers: { Cookie: sumitCookie }
+    });
+    assert.equal(blockedSubject.status, 403);
+
+    const blockedSpeed = await fetch(`${app.baseUrl}/api/passages/random?language=eng&speed=30`, {
+      headers: { Cookie: sumitCookie }
+    });
+    assert.equal(blockedSpeed.status, 403);
+
+    // Admin can update student subjects (add mar-40)
+    const updStu = await fetch(`${app.baseUrl}/api/admin/students/${createdStudent.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ subjects: ['eng-50', 'mar-30', 'mar-40'] })
+    });
+    assert.equal(updStu.status, 200);
+    assert.deepEqual((await updStu.json()).student.subjects, ['eng-50', 'mar-30', 'mar-40']);
 
     // 5. Add a new custom passage
     const createRes = await fetch(`${app.baseUrl}/api/admin/passages`, {

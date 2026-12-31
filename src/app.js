@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { initDb, countWords } from './db.js';
+import { initDb, countWords, normalizeSubjects, parseSubjects } from './db.js';
 import { evaluatePassage } from './diff.js';
 import {
   verifyPassword,
@@ -194,7 +194,7 @@ export function createApp({ dbPath } = {}) {
         const student = db
           .prepare(
             `SELECT s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
-                    s.password_hash AS passwordHash, s.is_active AS isActive,
+                    s.password_hash AS passwordHash, s.subjects, s.is_active AS isActive,
                     i.name AS instituteName, i.address AS instituteAddress, i.photo_data AS institutePhoto
              FROM students s
              JOIN institutes i ON i.id = s.institute_id
@@ -209,6 +209,7 @@ export function createApp({ dbPath } = {}) {
           return sendJson(res, 403, { error: 'This student ID is deactivated. Contact SURAJ PRAJAPATI.' });
         }
 
+        const subjects = parseSubjects(student.subjects);
         const session = createStudentSession(db, student.studentId, student.instituteId);
         return sendJson(
           res,
@@ -221,7 +222,8 @@ export function createApp({ dbPath } = {}) {
               instituteId: student.instituteId,
               instituteName: student.instituteName,
               instituteAddress: student.instituteAddress,
-              institutePhoto: student.institutePhoto
+              institutePhoto: student.institutePhoto,
+              subjects
             }
           },
           { 'Set-Cookie': buildStudentCookie(session.token) }
@@ -242,17 +244,21 @@ export function createApp({ dbPath } = {}) {
       }
 
       // Require authenticated Student (or Admin testing) for practice & attempt endpoints
-      if (isStudentApi) {
-        const studentSession = getStudentSession(db, req);
-        const adminSession = getSession(db, req);
-        if (!studentSession && !adminSession) {
-          return sendJson(res, 401, { error: 'Student login required.', loginRequired: true });
-        }
+      const studentSession = isStudentApi ? getStudentSession(db, req) : null;
+      const adminSessionForStudentApi = isStudentApi ? getSession(db, req) : null;
+      if (isStudentApi && !studentSession && !adminSessionForStudentApi) {
+        return sendJson(res, 401, { error: 'Student login required.', loginRequired: true });
       }
+      const isStrictStudent = Boolean(studentSession && !adminSessionForStudentApi);
+      const hasSubject = (lang, spd) =>
+        !isStrictStudent || studentSession.subjects.includes(`${lang}-${spd}`);
 
       if (method === 'GET' && pathname === '/api/passages') {
         const language = urlObj.searchParams.get('language');
         const speed = urlObj.searchParams.get('speed');
+        if (language && speed && !hasSubject(language, Number(speed))) {
+          return sendJson(res, 403, { error: 'This subject is not assigned to your Student ID.' });
+        }
         const clauses = ['is_active = 1'];
         const params = [];
 
@@ -265,7 +271,7 @@ export function createApp({ dbPath } = {}) {
           params.push(Number(speed));
         }
 
-        const rows = db
+        let rows = db
           .prepare(
             `SELECT id, title, language, speed, word_count AS wordCount, created_at AS createdAt
              FROM passages
@@ -273,6 +279,9 @@ export function createApp({ dbPath } = {}) {
              ORDER BY id DESC`
           )
           .all(...params);
+        if (isStrictStudent) {
+          rows = rows.filter((p) => hasSubject(p.language, p.speed));
+        }
         return sendJson(res, 200, { passages: rows });
       }
 
@@ -282,14 +291,22 @@ export function createApp({ dbPath } = {}) {
         const passageId = urlObj.searchParams.get('passageId');
         const excludeId = Number(urlObj.searchParams.get('excludeId') || 0);
 
+        if (!hasSubject(language, speed)) {
+          return sendJson(res, 403, { error: 'This subject is not assigned to your Student ID.' });
+        }
+
         let passage = null;
         if (passageId) {
-          passage = db
+          const candidate = db
             .prepare(
               `SELECT id, title, language, speed, content, word_count AS wordCount
                FROM passages WHERE id = ? AND is_active = 1`
             )
             .get(Number(passageId));
+          if (candidate && !hasSubject(candidate.language, candidate.speed)) {
+            return sendJson(res, 403, { error: 'This passage subject is not assigned to your Student ID.' });
+          }
+          passage = candidate;
         }
 
         if (!passage) {
@@ -312,7 +329,8 @@ export function createApp({ dbPath } = {}) {
                 `SELECT id, title, language, speed, content, word_count AS wordCount
                  FROM passages WHERE language = ? AND is_active = 1`
               )
-              .all(language);
+              .all(language)
+              .filter((p) => hasSubject(p.language, p.speed));
           }
 
           if (pool.length > 0) {
@@ -328,7 +346,6 @@ export function createApp({ dbPath } = {}) {
 
       if (method === 'POST' && pathname === '/api/attempts') {
         const body = await readJsonBody(req);
-        const studentSession = getStudentSession(db, req);
         const passageId = Number(body.passageId);
         const typedText = String(body.typedText ?? '');
         const timed = body.timed === 'yes' ? 'yes' : 'no';
@@ -345,6 +362,9 @@ export function createApp({ dbPath } = {}) {
 
         if (!passage) {
           return sendJson(res, 404, { error: 'Passage not found.' });
+        }
+        if (!hasSubject(passage.language, passage.speed)) {
+          return sendJson(res, 403, { error: 'This subject is not assigned to your Student ID.' });
         }
 
         const evaluation = evaluatePassage(passage.content, typedText, 40, 1, elapsedSeconds);
@@ -580,13 +600,14 @@ export function createApp({ dbPath } = {}) {
           const students = db
             .prepare(
               `SELECT s.id, s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
-                      s.is_active AS isActive, s.created_at AS createdAt, i.name AS instituteName
+                      s.subjects, s.is_active AS isActive, s.created_at AS createdAt, i.name AS instituteName
                FROM students s
                JOIN institutes i ON i.id = s.institute_id
                WHERE ${clauses.join(' AND ')}
                ORDER BY s.id DESC`
             )
-            .all(...params);
+            .all(...params)
+            .map((s) => ({ ...s, subjects: parseSubjects(s.subjects) }));
           return sendJson(res, 200, { students });
         }
 
@@ -596,6 +617,7 @@ export function createApp({ dbPath } = {}) {
           const fullName = String(body.fullName || '').trim();
           const instituteId = String(body.instituteId || '').trim().toUpperCase();
           const password = String(body.password || '');
+          const subjects = normalizeSubjects(body.subjects);
 
           if (!studentId || studentId.length < 3) {
             return sendJson(res, 400, { error: 'Student ID (min 3 chars) is required.' });
@@ -610,6 +632,9 @@ export function createApp({ dbPath } = {}) {
           if (password.length < 4) {
             return sendJson(res, 400, { error: 'Password must be at least 4 characters.' });
           }
+          if (subjects.length === 0) {
+            return sendJson(res, 400, { error: 'Select at least one subject for this student.' });
+          }
           const duplicate = db.prepare('SELECT id FROM students WHERE UPPER(student_id) = ?').get(studentId);
           if (duplicate) {
             return sendJson(res, 409, { error: `Student ID "${studentId}" already exists.` });
@@ -618,19 +643,19 @@ export function createApp({ dbPath } = {}) {
           const now = new Date().toISOString();
           const info = db
             .prepare(
-              `INSERT INTO students (student_id, full_name, institute_id, password_hash, is_active, created_at)
-               VALUES (?, ?, ?, ?, 1, ?)`
+              `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, is_active, created_at)
+               VALUES (?, ?, ?, ?, ?, 1, ?)`
             )
-            .run(studentId, fullName, instituteId, hashPassword(password), now);
+            .run(studentId, fullName, instituteId, hashPassword(password), JSON.stringify(subjects), now);
 
           const student = db
             .prepare(
               `SELECT s.id, s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
-                      s.is_active AS isActive, s.created_at AS createdAt, i.name AS instituteName
+                      s.subjects, s.is_active AS isActive, s.created_at AS createdAt, i.name AS instituteName
                FROM students s JOIN institutes i ON i.id = s.institute_id WHERE s.id = ?`
             )
             .get(Number(info.lastInsertRowid));
-          return sendJson(res, 201, { student });
+          return sendJson(res, 201, { student: { ...student, subjects: parseSubjects(student.subjects) } });
         }
 
         const adminStudentMatch = pathname.match(/^\/api\/admin\/students\/(\d+)$/);
@@ -646,15 +671,20 @@ export function createApp({ dbPath } = {}) {
             const instituteId = String(body.instituteId ?? existing.institute_id).trim().toUpperCase();
             const isActive = body.isActive === undefined ? existing.is_active : body.isActive ? 1 : 0;
             const password = body.password ? String(body.password) : '';
+            const subjects =
+              body.subjects !== undefined ? normalizeSubjects(body.subjects) : parseSubjects(existing.subjects);
 
             if (!fullName) return sendJson(res, 400, { error: 'Full name is required.' });
+            if (subjects.length === 0) {
+              return sendJson(res, 400, { error: 'Select at least one subject for this student.' });
+            }
             if (password && password.length < 4) {
               return sendJson(res, 400, { error: 'Password must be at least 4 characters.' });
             }
             const nextHash = password ? hashPassword(password) : existing.password_hash;
             db.prepare(
-              `UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, is_active = ? WHERE id = ?`
-            ).run(fullName, instituteId, nextHash, isActive, id);
+              `UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, is_active = ? WHERE id = ?`
+            ).run(fullName, instituteId, nextHash, JSON.stringify(subjects), isActive, id);
 
             if (!isActive) {
               db.prepare('DELETE FROM student_sessions WHERE student_id = ?').run(existing.student_id);
@@ -663,11 +693,11 @@ export function createApp({ dbPath } = {}) {
             const student = db
               .prepare(
                 `SELECT s.id, s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
-                        s.is_active AS isActive, s.created_at AS createdAt, i.name AS instituteName
+                        s.subjects, s.is_active AS isActive, s.created_at AS createdAt, i.name AS instituteName
                  FROM students s JOIN institutes i ON i.id = s.institute_id WHERE s.id = ?`
               )
               .get(id);
-            return sendJson(res, 200, { student });
+            return sendJson(res, 200, { student: { ...student, subjects: parseSubjects(student.subjects) } });
           }
           if (method === 'DELETE') {
             db.prepare('DELETE FROM student_sessions WHERE student_id = ?').run(existing.student_id);
