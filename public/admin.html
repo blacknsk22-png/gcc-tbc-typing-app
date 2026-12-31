@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Passage Manager &amp; Admin — SURAJ PRAJAPATI</title>
+  <meta name="author" content="SURAJ PRAJAPATI" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="page-wrap">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2>Passage Manager &amp; Admin Portal</h2>
+          <div class="subtitle">Sumit &amp; Samarth Computer Typing Institute • Developer: SURAJ PRAJAPATI</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <a href="/" class="btn btn-sm btn-white-outline">← Practice Home</a>
+          <button type="button" id="logoutBtn" class="btn btn-sm btn-white-outline" style="display:none;">Logout</button>
+        </div>
+      </div>
+
+      <div class="card-body">
+        <!-- Login View -->
+        <section id="loginView" style="max-width:420px;margin:16px auto;">
+          <h3 style="margin-top:0;">Admin Login</h3>
+          <p style="color:var(--muted);font-size:14px;">Sign in to add, edit, or delete typing passages.</p>
+          <div id="loginError" class="alert alert-error" style="display:none;"></div>
+          <form id="loginForm">
+            <div class="form-group">
+              <label for="loginUsername">Username</label>
+              <input id="loginUsername" class="form-control" type="text" value="admin" required />
+            </div>
+            <div class="form-group">
+              <label for="loginPassword">Password</label>
+              <input id="loginPassword" class="form-control" type="password" placeholder="Enter admin password" required />
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%;">Sign In</button>
+          </form>
+        </section>
+
+        <!-- Dashboard View -->
+        <section id="dashboardView" style="display:none;">
+          <div id="adminAlert" class="alert" style="display:none;"></div>
+
+          <div class="portlet" style="padding:14px 16px;margin-bottom:16px;background:#f8fbff;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+              <div>
+                <strong>Student Portal Status:</strong>
+                <span id="portalStatusBadge" class="badge badge-pass" style="margin-left:6px;">ONLINE</span>
+                <div style="font-size:12px;color:var(--muted);margin-top:4px;">
+                  PC ya mobile se 1 click me students ke liye practice portal Online ya Band (Offline) kar sakte hain.
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <input id="portalOfflineMsg" class="form-control" type="text" style="width:260px;padding:6px 10px;font-size:13px;" placeholder="Offline message (optional)" />
+                <button type="button" id="togglePortalBtn" class="btn btn-sm btn-danger">Turn Portal OFF (Band)</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="tabs">
+            <button type="button" class="tab-btn active" data-tab="passagesTab">Passages (<span id="passageCountBadge">0</span>)</button>
+            <button type="button" class="tab-btn" data-tab="addTab">+ Add / Edit Passage</button>
+            <button type="button" class="tab-btn" data-tab="bulkTab">Bulk Import / Export</button>
+            <button type="button" class="tab-btn" data-tab="resultsTab">Student Results</button>
+            <button type="button" class="tab-btn" data-tab="settingsTab">Account</button>
+          </div>
+
+          <!-- Tab 1: Passages List -->
+          <div id="passagesTab" class="tab-pane">
+            <div class="form-row-3" style="margin-bottom:14px;">
+              <div class="form-group" style="margin:0;">
+                <input id="filterQuery" class="form-control" type="text" placeholder="Search title or text..." />
+              </div>
+              <div class="form-group" style="margin:0;">
+                <select id="filterLang" class="form-control">
+                  <option value="">All Languages</option>
+                  <option value="eng">English</option>
+                  <option value="mar">Marathi</option>
+                  <option value="hin">Hindi</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin:0;">
+                <select id="filterSpeed" class="form-control">
+                  <option value="">All Speeds</option>
+                  <option value="30">30 WPM</option>
+                  <option value="40">40 WPM</option>
+                  <option value="50">50 WPM</option>
+                  <option value="60">60 WPM</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="result-table-wrap">
+              <table class="table table-left">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Title</th>
+                    <th>Language</th>
+                    <th>Speed</th>
+                    <th>Words</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="passagesTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Tab 2: Add / Edit Passage -->
+          <div id="addTab" class="tab-pane" style="display:none;">
+            <h3 id="formModeHeading" style="margin-top:0;">Add New Passage</h3>
+            <form id="passageForm">
+              <input type="hidden" id="editPassageId" value="" />
+              <div class="form-row-3">
+                <div class="form-group">
+                  <label for="pTitle">Passage Title</label>
+                  <input id="pTitle" class="form-control" type="text" placeholder="e.g. Digital India" required />
+                </div>
+                <div class="form-group">
+                  <label for="pLang">Language</label>
+                  <select id="pLang" class="form-control">
+                    <option value="eng">English</option>
+                    <option value="mar">Marathi</option>
+                    <option value="hin">Hindi</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="pSpeed">Speed</label>
+                  <select id="pSpeed" class="form-control">
+                    <option value="30">30 WPM</option>
+                    <option value="40">40 WPM</option>
+                    <option value="50">50 WPM</option>
+                    <option value="60">60 WPM</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="pContent">
+                  Passage Text
+                  <span style="font-weight:400;color:var(--muted);margin-left:8px;" id="pWordCountPreview">(0 words)</span>
+                </label>
+                <textarea id="pContent" class="form-control" rows="11" placeholder="Paste or type the full passage here..." required></textarea>
+              </div>
+
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                  <input id="pActive" type="checkbox" checked />
+                  <span>Active (Visible to students)</span>
+                </label>
+                <div style="display:flex;gap:8px;">
+                  <button type="button" id="cancelEditBtn" class="btn btn-ghost" style="display:none;">Cancel Edit</button>
+                  <button type="submit" class="btn btn-success" id="savePassageBtn">Save Passage</button>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          <!-- Tab 3: Bulk Import / Export -->
+          <div id="bulkTab" class="tab-pane" style="display:none;">
+            <div class="form-row-2">
+              <div class="portlet" style="padding:16px;">
+                <h4 style="margin-top:0;">Import Passages from JSON or TXT</h4>
+                <p style="font-size:13px;color:var(--muted);">
+                  Upload a <code>.txt</code> file as a single passage or a <code>.json</code> array of
+                  <code>{ title, language, speed, content }</code> objects.
+                </p>
+                <div class="form-group">
+                  <label for="bulkFile">Choose .json or .txt file</label>
+                  <input id="bulkFile" type="file" accept=".json,.txt" class="form-control" />
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="txtDefaultLang">Default Language (for .txt)</label>
+                    <select id="txtDefaultLang" class="form-control">
+                      <option value="eng">English</option>
+                      <option value="mar">Marathi</option>
+                      <option value="hin">Hindi</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="txtDefaultSpeed">Default Speed (for .txt)</label>
+                    <select id="txtDefaultSpeed" class="form-control">
+                      <option value="30">30 WPM</option>
+                      <option value="40">40 WPM</option>
+                      <option value="50">50 WPM</option>
+                      <option value="60">60 WPM</option>
+                    </select>
+                  </div>
+                </div>
+                <button type="button" id="importFileBtn" class="btn btn-primary">Import File</button>
+              </div>
+
+              <div class="portlet" style="padding:16px;">
+                <h4 style="margin-top:0;">Backup / Export Passages</h4>
+                <p style="font-size:13px;color:var(--muted);">
+                  Download all your passages as a JSON file so you always have a safe backup.
+                </p>
+                <button type="button" id="exportJsonBtn" class="btn btn-ghost">⬇ Download Passages JSON</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 4: Student Results -->
+          <div id="resultsTab" class="tab-pane" style="display:none;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+              <h4 style="margin:0;">Recent Practice Submissions</h4>
+              <button type="button" id="refreshResultsBtn" class="btn btn-sm btn-ghost">↻ Refresh</button>
+            </div>
+            <div class="result-table-wrap">
+              <table class="table table-left">
+                <thead>
+                  <tr>
+                    <th>Student</th>
+                    <th>Passage</th>
+                    <th>Lang / Speed</th>
+                    <th>Marks</th>
+                    <th>WPM</th>
+                    <th>Result</th>
+                    <th>Date</th>
+                    <th>View</th>
+                  </tr>
+                </thead>
+                <tbody id="resultsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Tab 5: Account Settings -->
+          <div id="settingsTab" class="tab-pane" style="display:none;max-width:440px;">
+            <h4 style="margin-top:0;">Change Admin Password</h4>
+            <form id="passwordForm">
+              <div class="form-group">
+                <label for="curPwd">Current Password</label>
+                <input id="curPwd" type="password" class="form-control" required />
+              </div>
+              <div class="form-group">
+                <label for="newPwd">New Password</label>
+                <input id="newPwd" type="password" class="form-control" minlength="4" required />
+              </div>
+              <button type="submit" class="btn btn-primary">Update Password</button>
+            </form>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    <span><strong>Sumit &amp; Samarth Computer Typing Institute</strong> — Admin Portal</span>
+    <span>Developed by <strong>SURAJ PRAJAPATI</strong></span>
+  </footer>
+
+  <script type="module" src="/js/admin.js"></script>
+</body>
+</html>

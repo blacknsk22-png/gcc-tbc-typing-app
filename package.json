@@ -1,0 +1,24 @@
+{
+  "name": "gcc-tbc-typing-app",
+  "version": "1.0.0",
+  "description": "GCC-TBC Typing Speed Practice & Passage Management Portal by SURAJ PRAJAPATI (Sumit & Samarth Computer Typing Institute)",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test tests/app.test.js"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "keywords": [
+    "gcc-tbc",
+    "typing",
+    "speed-practice",
+    "marathi",
+    "hindi",
+    "english",
+    "suraj-prajapati"
+  ]
+}

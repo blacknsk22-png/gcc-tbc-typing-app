@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portal Offline — SURAJ PRAJAPATI</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="page-wrap narrow-wrap" style="display:flex;align-items:center;justify-content:center;min-height:80vh;">
+    <div class="card" style="width:100%;text-align:center;">
+      <div class="card-header" style="justify-content:center;">
+        <div>
+          <h2>GCC-TBC Typing Practice — SURAJ PRAJAPATI</h2>
+          <div class="subtitle">Sumit &amp; Samarth Computer Typing Institute</div>
+        </div>
+      </div>
+      <div class="card-body" style="padding:36px 24px;">
+        <div style="font-size:46px;margin-bottom:10px;">⏸️</div>
+        <h3 style="margin:0 0 10px;color:#b71c1c;">Server / Portal Currently Band (Offline)</h3>
+        <p id="offlineMsg" style="color:var(--muted);line-height:1.6;max-width:480px;margin:0 auto 22px;">
+          Practice Portal is currently turned OFF by SURAJ PRAJAPATI. Please check back later.
+        </p>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+          <button type="button" onclick="location.reload()" class="btn btn-primary">↻ Refresh</button>
+          <a href="/admin" class="btn btn-ghost">Admin Login (Turn Online)</a>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module">
+    fetch('/api/portal-status')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.online) location.replace('/');
+        else if (d.message) document.getElementById('offlineMsg').textContent = d.message;
+      })
+      .catch(() => {});
+  </script>
+</body>
+</html>

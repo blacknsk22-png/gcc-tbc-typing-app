@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Result — SURAJ PRAJAPATI</title>
+  <meta name="author" content="SURAJ PRAJAPATI" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="practice-topbar">
+    <div>
+      <div class="brand-title">GCC-TBC Typing Result — By SURAJ PRAJAPATI</div>
+      <div class="brand-sub" id="attemptSub">Loading result...</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <a href="/" class="btn btn-sm btn-ghost">← Home</a>
+      <a id="restartBtn" href="/" class="btn btn-sm btn-primary">↻ Restart Passage</a>
+      <a href="/admin" class="btn btn-sm btn-ghost">Manage Passages</a>
+    </div>
+  </header>
+
+  <main class="page-wrap">
+    <div id="errorBox" class="alert alert-error" style="display:none;"></div>
+
+    <div class="result-table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>प्रश्न / Section</th>
+            <th>एकूण गुण (Total)</th>
+            <th>प्राप्त गुण (Marks)</th>
+            <th>Mistakes</th>
+            <th>Net WPM</th>
+            <th>Accuracy</th>
+            <th>Time</th>
+            <th>Result</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>गती उतारा / Speed Passage</strong></td>
+            <td id="totalMarks">40</td>
+            <td><strong id="obtainedMarks">—</strong></td>
+            <td id="mistakesCount">—</td>
+            <td id="netWpm">—</td>
+            <td id="accuracyPct">—</td>
+            <td id="timeTaken">—</td>
+            <td><span id="resultBadge" class="badge">—</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="practice-grid" style="margin-top:18px;">
+      <section class="portlet">
+        <div class="portlet-title">
+          <span class="portlet-caption">Speed Practice Question</span>
+          <span class="badge badge-info" id="questionInfo">—</span>
+        </div>
+        <div class="portlet-body">
+          <div id="questionText" class="diff-scroll"></div>
+        </div>
+      </section>
+
+      <section class="portlet">
+        <div class="portlet-title">
+          <span class="portlet-caption">Speed Practice Answer (Comparison)</span>
+          <span class="badge badge-info" id="studentInfo">Guest</span>
+        </div>
+        <div class="portlet-body">
+          <div class="legend-row">
+            <span><del style="color:#1b5e20;background:#e8f5e9;padding:1px 5px;border-radius:3px;">Green Strikethrough</del> = Missed / Expected Word</span>
+            <span><ins style="color:#c62828;background:#ffebee;padding:1px 5px;border-radius:3px;text-decoration:none;">Red Highlight</ins> = Extra / Wrong Word</span>
+          </div>
+          <div id="answerDiff" class="diff-scroll"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <span><strong>Sumit &amp; Samarth Computer Typing Institute</strong> — GCC-TBC Result Sheet</span>
+    <span>Made by <strong>SURAJ PRAJAPATI</strong></span>
+  </footer>
+
+  <script type="module" src="/js/result.js"></script>
+</body>
+</html>

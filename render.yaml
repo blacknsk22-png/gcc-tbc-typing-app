@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: gcc-tbc-typing-suraj
+    runtime: node
+    plan: free
+    buildCommand: node -v
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 22.15.0
+      - key: DB_PATH
+        value: ./data/typing.db

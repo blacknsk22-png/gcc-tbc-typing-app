@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Speed Practice — SURAJ PRAJAPATI</title>
+  <meta name="author" content="SURAJ PRAJAPATI" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <!-- 5-second countdown overlay (like gcctbc.pages.dev) -->
+  <div id="countdownOverlay" class="countdown-overlay">
+    <svg class="keyboard-art" viewBox="0 0 360 150" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <rect x="8" y="10" width="344" height="130" rx="14" fill="#1E293B" stroke="#93C5FD" stroke-width="3"/>
+      <g fill="#E2E8F0">
+        <rect x="22" y="26" width="22" height="18" rx="4"/><rect x="49" y="26" width="22" height="18" rx="4"/>
+        <rect x="76" y="26" width="22" height="18" rx="4"/><rect x="103" y="26" width="22" height="18" rx="4"/>
+        <rect x="130" y="26" width="22" height="18" rx="4"/><rect x="157" y="26" width="22" height="18" rx="4"/>
+        <rect x="184" y="26" width="22" height="18" rx="4"/><rect x="211" y="26" width="22" height="18" rx="4"/>
+        <rect x="238" y="26" width="22" height="18" rx="4"/><rect x="265" y="26" width="22" height="18" rx="4"/>
+        <rect x="292" y="26" width="46" height="18" rx="4"/>
+        <rect x="22" y="51" width="32" height="18" rx="4"/><rect x="59" y="51" width="22" height="18" rx="4"/>
+        <rect x="86" y="51" width="22" height="18" rx="4"/><rect x="113" y="51" width="22" height="18" rx="4"/>
+        <rect x="140" y="51" width="22" height="18" rx="4"/><rect x="167" y="51" width="22" height="18" rx="4"/>
+        <rect x="194" y="51" width="22" height="18" rx="4"/><rect x="221" y="51" width="22" height="18" rx="4"/>
+        <rect x="248" y="51" width="22" height="18" rx="4"/><rect x="275" y="51" width="22" height="18" rx="4"/>
+        <rect x="302" y="51" width="36" height="18" rx="4"/>
+        <rect x="22" y="76" width="40" height="18" rx="4"/><rect x="67" y="76" width="22" height="18" rx="4"/>
+        <rect x="94" y="76" width="22" height="18" rx="4"/><rect x="121" y="76" width="22" height="18" rx="4"/>
+        <rect x="148" y="76" width="22" height="18" rx="4"/><rect x="175" y="76" width="22" height="18" rx="4"/>
+        <rect x="202" y="76" width="22" height="18" rx="4"/><rect x="229" y="76" width="22" height="18" rx="4"/>
+        <rect x="256" y="76" width="22" height="18" rx="4"/><rect x="283" y="76" width="55" height="18" rx="4"/>
+        <rect x="22" y="102" width="46" height="18" rx="4"/><rect x="73" y="102" width="30" height="18" rx="4"/>
+        <rect x="108" y="102" width="140" height="18" rx="4" fill="#60A5FA"/>
+        <rect x="253" y="102" width="35" height="18" rx="4"/><rect x="293" y="102" width="45" height="18" rx="4"/>
+      </g>
+    </svg>
+    <div style="font-size:15px;opacity:.92;margin-bottom:8px;">
+      GCC-TBC Typing Practice • <strong>SURAJ PRAJAPATI</strong> (Sumit &amp; Samarth Typing Institute)
+    </div>
+    <div style="font-size:26px;font-weight:700;">Speed Passage will start in 5 seconds.</div>
+    <div id="countdownNumber" class="countdown-number">5</div>
+    <button type="button" id="skipWaitBtn" class="btn btn-white-outline" style="margin-top:8px;">Start Now</button>
+  </div>
+
+  <header class="practice-topbar">
+    <div>
+      <div class="brand-title">GCC-TBC Speed Practice — By SURAJ PRAJAPATI</div>
+      <div class="brand-sub" id="modeBadge">Loading passage...</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <a href="/" class="btn btn-sm btn-ghost">← Change Mode</a>
+      <button type="button" id="changePassageBtn" class="btn btn-sm btn-ghost">↻ Another Passage</button>
+      <a href="/admin" class="btn btn-sm btn-primary">+ Add Passage</a>
+    </div>
+  </header>
+
+  <main class="page-wrap">
+    <div id="errorBox" class="alert alert-error" style="display:none;"></div>
+
+    <div class="practice-grid">
+      <section class="portlet">
+        <div class="portlet-title">
+          <span class="portlet-caption">Speed Practice Question</span>
+          <span class="badge badge-info" id="passageMeta">—</span>
+        </div>
+        <div class="portlet-body">
+          <textarea id="questionBox" class="typing-box que-box" spellcheck="false" readonly></textarea>
+          <div class="stats-strip">
+            <span id="passageTitleText">Passage: —</span>
+            <span id="expectedWordsText">Words: 0</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="portlet">
+        <div class="portlet-title">
+          <span class="portlet-caption">Speed Practice Answer</span>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <div id="imeControls" style="display:none;align-items:center;gap:6px;">
+              <select id="keyboardLayoutSelect" class="form-control" style="padding:4px 8px;font-size:12px;width:auto;">
+                <option value="remington">Remington GAIL (Built-in)</option>
+                <option value="system">System / External IME (ISM)</option>
+              </select>
+              <button type="button" id="remingtonHelpBtn" class="btn btn-sm btn-ghost" title="Remington GAIL Key Chart">⌨ Keys</button>
+            </div>
+            <span id="timerDisplay" class="timer-pill">07:00</span>
+          </div>
+        </div>
+        <div class="portlet-body">
+          <textarea
+            id="typingTest"
+            class="typing-box ans-box"
+            spellcheck="false"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            placeholder="Start typing here once the countdown finishes..."
+            readonly
+          ></textarea>
+          <div class="stats-strip">
+            <span>Typed Words: <strong id="typedWordsCount">0</strong></span>
+            <span>Live Speed: <strong id="liveWpm">0 WPM</strong></span>
+            <button type="button" id="submitBtn" class="btn btn-success">Submit Test</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div id="timeUpModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3>Time Up!</h3>
+      <p style="color:var(--muted);line-height:1.5;">Your 7-minute typing exam timer has finished. Click below to view your marks and diff report.</p>
+      <div style="text-align:right;margin-top:16px;">
+        <button type="button" id="confirmTimeUpBtn" class="btn btn-primary">View Result</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="remingtonHelpModal" class="modal-backdrop hidden">
+    <div class="modal-box" style="max-width:680px;max-height:85vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;">Marathi / Hindi Remington GAIL Key Chart</h3>
+        <button type="button" id="closeRemingtonHelpBtn" class="btn btn-sm btn-ghost">✕ Close</button>
+      </div>
+      <p style="font-size:13px;color:var(--muted);margin-top:0;">
+        <strong>Note:</strong> Short <code>ि</code> (<strong>f</strong>) is typed <em>before</em> the consonant (<code>f</code> + <code>d</code> = <strong>कि</strong>). Press <code>k</code> after half letters like <code>[</code> (ख्), <code>/</code> (ध्), <code>F</code> (थ्), <code>.</code> (ण्), <code>'</code> (श्) to make full letters (<code>[k</code> = ख).
+      </p>
+      <div class="result-table-wrap">
+        <table class="table table-left" style="font-size:13px;">
+          <thead>
+            <tr><th>Keys</th><th>Normal</th><th>Shift</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>a s d f g h j k l ; '</code></td><td>ं े क ि ह ी र ा स य श्</td><td>ा ै क् थ् ळ भ् श्र ज्ञ स् रू ष्</td></tr>
+            <tr><td><code>q w e r t y u i o p [ ] \</code></td><td>ु ू म त ज ल न प व च ख् , (</td><td>ॅ/ॉ ू म् त् ज् ल् न् प् व् च् क्ष् द्व )</td></tr>
+            <tr><td><code>z x c v b n m , . /</code></td><td>्र ग ब अ इ द उ ए ण् ध्</td><td>र् ग् ब् ट ठ ड ढ झ घ् ?</td></tr>
+            <tr><td><code>v+k, v+k+s, v+k+W, ,+W</code></td><td colspan="2">आ (<code>vk</code>), ओ (<code>vks</code>), ऑ (<code>vkW</code>), ॲ (<code>,W</code>), द्य (<code>~</code>), त्र (<code>(</code>), द्ध (<code>*</code>), । (<code>!</code>), ृ (<code>=</code>), ् (<code>+</code>)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    <span><strong>Sumit &amp; Samarth Computer Typing Institute</strong></span>
+    <span>Made by <strong>SURAJ PRAJAPATI</strong></span>
+  </footer>
+
+  <script type="module" src="/js/practice.js"></script>
+</body>
+</html>
