@@ -88,12 +88,21 @@ export async function deployCloudflareWorker({ accountId, apiToken, adminDefault
     isForm: true
   });
 
-  // 4. Enable workers.dev subdomain route & fetch public URL
+  // 4. Ensure workers.dev account subdomain exists, enable route, & fetch public URL
+  let sub = null;
+  try {
+    sub = await cfApi(apiToken, `/accounts/${accountId}/workers/subdomain`);
+  } catch {
+    const candidate = `gcctbc-suraj-${accountId.slice(0, 6).toLowerCase()}`;
+    sub = await cfApi(apiToken, `/accounts/${accountId}/workers/subdomain`, {
+      method: 'PUT',
+      body: { subdomain: candidate }
+    });
+  }
   await cfApi(apiToken, `/accounts/${accountId}/workers/scripts/gcc-tbc-typing-api/subdomain`, {
     method: 'POST',
     body: { enabled: true }
   });
-  const sub = await cfApi(apiToken, `/accounts/${accountId}/workers/subdomain`);
   const apiUrl = `https://gcc-tbc-typing-api.${sub.subdomain}.workers.dev`;
   return { dbId, apiUrl };
 }

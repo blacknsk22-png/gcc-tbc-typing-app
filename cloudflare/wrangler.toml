@@ -8,4 +8,4 @@ ADMIN_DEFAULT_PASSWORD = "Surajnsk"
 [[d1_databases]]
 binding = "DB"
 database_name = "gcc-tbc-typing-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "5fa77f43-04b9-4a65-a7f4-8c9593046b5f"
