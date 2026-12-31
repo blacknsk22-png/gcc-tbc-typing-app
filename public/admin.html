@@ -78,6 +78,7 @@
 
           <div class="tabs">
             <button type="button" class="tab-btn active" data-tab="studentsTab">Students (<span id="studentCountBadge">0</span>)</button>
+            <button type="button" class="tab-btn" data-tab="excelStudentsTab">📊 Excel Bulk Students</button>
             <button type="button" class="tab-btn" data-tab="feesTab">Fees &amp; Receipts</button>
             <button type="button" class="tab-btn" data-tab="noticesTab">Notifications</button>
             <button type="button" class="tab-btn" data-tab="institutesTab">Institutes &amp; Photos</button>
@@ -91,7 +92,10 @@
           <!-- Tab: Students -->
           <div id="studentsTab" class="tab-pane">
             <div class="portlet" style="padding:16px;margin-bottom:16px;background:#fcfdff;">
-              <h4 id="studentFormHeading" style="margin-top:0;">Add New Student ID &amp; Password</h4>
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+                <h4 id="studentFormHeading" style="margin:0;">Add New Student ID &amp; Password</h4>
+                <button type="button" id="openExcelBulkTabBtn" class="btn btn-sm btn-primary">📊 Bulk Create via Excel (.xlsx / .csv)</button>
+              </div>
               <form id="studentForm">
                 <input type="hidden" id="editStudentDbId" value="" />
                 <div class="form-row-2">
@@ -180,7 +184,36 @@
               </form>
             </div>
 
-            <!-- Bulk Excel Upload Students -->
+            <div class="form-row-2" style="margin-bottom:12px;">
+              <input id="filterStuQuery" class="form-control" type="text" placeholder="Search student ID or name..." />
+              <select id="filterStuInst" class="form-control">
+                <option value="">All Institutes</option>
+                <option value="SAMARTH">Samarth Computer Typing Institute</option>
+                <option value="SUMIT">Sumit Computer Typing Institute</option>
+              </select>
+            </div>
+
+            <div class="result-table-wrap">
+              <table class="table table-left">
+                <thead>
+                  <tr>
+                    <th>Student ID</th>
+                    <th>Full Name</th>
+                    <th>Institute</th>
+                    <th>Assigned Subjects</th>
+                    <th>Daily Time</th>
+                    <th>Fees</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="studentsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Tab: Bulk Excel Upload Students -->
+          <div id="excelStudentsTab" class="tab-pane" style="display:none;">
             <div class="portlet" style="padding:16px;margin-bottom:16px;background:#f8fbff;">
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
                 <div>
@@ -262,33 +295,6 @@
                   </table>
                 </div>
               </div>
-            </div>
-
-            <div class="form-row-2" style="margin-bottom:12px;">
-              <input id="filterStuQuery" class="form-control" type="text" placeholder="Search student ID or name..." />
-              <select id="filterStuInst" class="form-control">
-                <option value="">All Institutes</option>
-                <option value="SAMARTH">Samarth Computer Typing Institute</option>
-                <option value="SUMIT">Sumit Computer Typing Institute</option>
-              </select>
-            </div>
-
-            <div class="result-table-wrap">
-              <table class="table table-left">
-                <thead>
-                  <tr>
-                    <th>Student ID</th>
-                    <th>Full Name</th>
-                    <th>Institute</th>
-                    <th>Assigned Subjects</th>
-                    <th>Daily Time</th>
-                    <th>Fees</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="studentsTableBody"></tbody>
-              </table>
             </div>
           </div>
 
@@ -768,6 +774,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin.js?v=15"></script>
+  <script type="module" src="/js/admin.js?v=16"></script>
 </body>
 </html>

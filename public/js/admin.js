@@ -59,6 +59,10 @@ document.querySelectorAll('.tab-btn').forEach((btn) => {
   btn.addEventListener('click', () => switchTab(btn.dataset.tab));
 });
 
+document.getElementById('openExcelBulkTabBtn')?.addEventListener('click', () => {
+  switchTab('excelStudentsTab');
+});
+
 // --- Portal ON/OFF & Auto-Timer ---
 function formatPortalCountdown(totalSec) {
   const s = Math.max(0, Math.floor(totalSec));
