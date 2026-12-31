@@ -6,6 +6,12 @@ import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { evaluatePassage } from '../src/diff.js';
 import { typeRemingtonString, typeCdacIsmString } from '../public/js/remington.js';
+import {
+  buildSampleXlsxUint8Array,
+  buildSampleCsvText,
+  parseExcelBufferToRows,
+  mapExcelRowsToStudents
+} from '../public/js/excel.js';
 
 async function startTestServer(dbPath = ':memory:') {
   const { server, db } = createApp({ dbPath });
@@ -700,6 +706,78 @@ test('Student optional photo, 5-installment fees, auto receipt generation & clas
     assert.equal(reverted.fees.feeStatus, 'PENDING');
     assert.equal(reverted.fees.remainingFees, 1000);
     assert.equal(reverted.fees.receiptNumber, '');
+  } finally {
+    await app.close();
+  }
+});
+
+test('Bulk create students from Excel (.xlsx and .csv) with fees, subjects, and duplicate handling', async () => {
+  // 1. Round-trip .xlsx workbook generation & parsing
+  const xlsxBytes = buildSampleXlsxUint8Array();
+  const parsedXlsxRows = await parseExcelBufferToRows(xlsxBytes.buffer, 'students.xlsx');
+  const mappedXlsx = mapExcelRowsToStudents(parsedXlsxRows);
+  assert.equal(mappedXlsx.length, 2);
+  assert.equal(mappedXlsx[0].studentId, 'SAMARTH201');
+  assert.deepEqual(mappedXlsx[0].subjects, ['eng-30', 'mar-30']);
+  assert.equal(mappedXlsx[0].dailyAccessMinutes, 120);
+  assert.equal(mappedXlsx[0].totalFees, 4000);
+  assert.equal(mappedXlsx[0].initialPaidAmount, 1500);
+  assert.equal(mappedXlsx[1].studentId, 'SUMIT201');
+  assert.equal(mappedXlsx[1].dailyAccessMinutes, 0);
+
+  // 2. Parse CSV with flexible headings
+  const csvBytes = new TextEncoder().encode(buildSampleCsvText());
+  const parsedCsvRows = await parseExcelBufferToRows(csvBytes.buffer, 'students.csv');
+  const mappedCsv = mapExcelRowsToStudents(parsedCsvRows);
+  assert.equal(mappedCsv.length, 2);
+
+  // 3. Import via POST /api/admin/students/bulk
+  const app = await startTestServer();
+  try {
+    const loginRes = await fetch(`${app.baseUrl}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'Surajnsk' })
+    });
+    const adminCookie = loginRes.headers.get('set-cookie').split(';')[0];
+
+    const bulkRes = await fetch(`${app.baseUrl}/api/admin/students/bulk`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ students: mappedXlsx, mode: 'skip' })
+    });
+    assert.equal(bulkRes.status, 201);
+    const bulkJson = await bulkRes.json();
+    assert.equal(bulkJson.inserted, 2);
+    assert.equal(bulkJson.skipped, 0);
+
+    // Re-import in skip mode skips existing
+    const skipRes = await fetch(`${app.baseUrl}/api/admin/students/bulk`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ students: mappedXlsx, mode: 'skip' })
+    });
+    assert.equal((await skipRes.json()).skipped, 2);
+
+    // Update mode updates existing student details
+    const modified = mappedXlsx.map((s) => (s.studentId === 'SAMARTH201' ? { ...s, fullName: 'Aarav Updated' } : s));
+    const updRes = await fetch(`${app.baseUrl}/api/admin/students/bulk`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ students: modified, mode: 'update' })
+    });
+    assert.equal((await updRes.json()).updated, 2);
+
+    // Both students can log in immediately; SUMIT201 paid in full gets automatic receipt!
+    const loginSumit = await fetch(`${app.baseUrl}/api/student/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instituteId: 'SUMIT', studentId: 'SUMIT201', password: 'pass5678' })
+    });
+    assert.equal(loginSumit.status, 200);
+    const sumitStu = (await loginSumit.json()).student;
+    assert.equal(sumitStu.fees.feeStatus, 'PAID');
+    assert.match(sumitStu.fees.receiptNumber, /^SUMIT-\d{4}$/);
   } finally {
     await app.close();
   }

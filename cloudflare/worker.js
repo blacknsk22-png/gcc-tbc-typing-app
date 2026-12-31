@@ -998,6 +998,103 @@ export default {
           return jsonRes(201, { student });
         }
 
+        if (method === 'POST' && pathname === '/api/admin/students/bulk') {
+          const body = await readJsonBody(request);
+          const items = Array.isArray(body.students) ? body.students : [];
+          if (items.length === 0) return jsonRes(400, { error: 'Provide a non-empty students array.' });
+          const mode = body.mode === 'update' ? 'update' : 'skip';
+          const now = new Date().toISOString();
+          let inserted = 0;
+          let updated = 0;
+          let skipped = 0;
+          const errors = [];
+
+          for (let idx = 0; idx < items.length; idx++) {
+            const raw = items[idx] || {};
+            const studentId = String(raw.studentId || '').trim().toUpperCase();
+            const fullName = String(raw.fullName || '').trim();
+            const instituteId = String(raw.instituteId || 'SAMARTH').trim().toUpperCase();
+            const password = String(raw.password || '');
+            const subjects = normalizeSubjects(raw.subjects);
+            const rawDaily = Math.round(Number(raw.dailyAccessMinutes ?? 0));
+            const dailyAccessMinutes = Number.isFinite(rawDaily) && rawDaily > 0 ? Math.min(1440, rawDaily) : 0;
+            const totalFees = Math.max(0, Math.round(Number(raw.totalFees ?? 0) || 0));
+            const initialPaidAmount = Math.max(0, Math.round(Number(raw.initialPaidAmount ?? 0) || 0));
+            const initialPaymentMode = String(raw.initialPaymentMode || 'Cash').trim() || 'Cash';
+            const isActive = raw.isActive === undefined ? 1 : raw.isActive ? 1 : 0;
+
+            if (studentId.length < 3 || !fullName) {
+              errors.push(`Row ${idx + 1}: Valid Student ID (min 3 chars) & Full Name required.`);
+              continue;
+            }
+            const instExists = await db.prepare('SELECT id FROM institutes WHERE id = ?').bind(instituteId).first();
+            if (!instExists) {
+              errors.push(`Row ${idx + 1} (${studentId}): Invalid institute "${instituteId}".`);
+              continue;
+            }
+            if (subjects.length === 0) {
+              errors.push(`Row ${idx + 1} (${studentId}): At least one valid subject required.`);
+              continue;
+            }
+
+            const existing = await db.prepare('SELECT * FROM students WHERE UPPER(student_id) = ?').bind(studentId).first();
+            if (existing) {
+              if (mode !== 'update') {
+                skipped++;
+                continue;
+              }
+              if (password && password.length < 4) {
+                errors.push(`Row ${idx + 1} (${studentId}): Password must be at least 4 characters.`);
+                continue;
+              }
+              const nextHash = password ? await hashPassword(password) : existing.password_hash;
+              await db
+                .prepare(`UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, daily_access_minutes = ?, total_fees = ?, is_active = ? WHERE id = ?`)
+                .bind(fullName, instituteId, nextHash, JSON.stringify(subjects), dailyAccessMinutes, totalFees, isActive, existing.id)
+                .run();
+              if (!isActive) await db.prepare('DELETE FROM student_sessions WHERE student_id = ?').bind(existing.student_id).run();
+              await syncAndFetchStudentRow(db, existing.id);
+              updated++;
+              continue;
+            }
+
+            if (password.length < 4) {
+              errors.push(`Row ${idx + 1} (${studentId}): Password must be at least 4 characters.`);
+              continue;
+            }
+            if (initialPaidAmount > 0 && totalFees <= 0) {
+              errors.push(`Row ${idx + 1} (${studentId}): Enter Total Fees before Paid Fees.`);
+              continue;
+            }
+            if (initialPaidAmount > totalFees) {
+              errors.push(`Row ${idx + 1} (${studentId}): Paid Fees cannot exceed Total Fees.`);
+              continue;
+            }
+
+            const info = await db
+              .prepare(
+                `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, receipt_number, receipt_date, is_active, created_at)
+                 VALUES (?, ?, ?, ?, ?, 7, ?, 0, ?, '', ?, '', '', ?, ?)`
+              )
+              .bind(studentId, fullName, instituteId, await hashPassword(password), JSON.stringify(subjects), dailyAccessMinutes, getIstDateStr(), totalFees, isActive, now)
+              .run();
+            const rowId = Number(info.meta?.last_row_id ?? info.lastInsertRowid);
+            if (initialPaidAmount > 0) {
+              await db
+                .prepare(
+                  `INSERT INTO fee_installments (student_id, installment_no, amount, payment_mode, note, paid_at, created_at)
+                   VALUES (?, 1, ?, ?, 'Excel Bulk Admission', ?, ?)`
+                )
+                .bind(studentId, initialPaidAmount, initialPaymentMode, now, now)
+                .run();
+            }
+            await syncAndFetchStudentRow(db, rowId);
+            inserted++;
+          }
+
+          return jsonRes(201, { ok: true, inserted, updated, skipped, errors });
+        }
+
         const adminStuMatch = pathname.match(/^\/api\/admin\/students\/(\d+)$/);
         if (adminStuMatch) {
           const id = Number(adminStuMatch[1]);

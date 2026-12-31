@@ -180,6 +180,90 @@
               </form>
             </div>
 
+            <!-- Bulk Excel Upload Students -->
+            <div class="portlet" style="padding:16px;margin-bottom:16px;background:#f8fbff;">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
+                <div>
+                  <h4 style="margin:0;">📊 Bulk Upload Student ID &amp; Password from Excel (.xlsx / .csv)</h4>
+                  <div style="font-size:12px;color:var(--muted);margin-top:2px;">
+                    Excel sheet mein Student ID, Full Name, Institute, Password, Subjects, Daily Hours, aur Fees bhar kar ek click mein saare students banayein.
+                  </div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" id="downloadStuSampleXlsxBtn" class="btn btn-sm btn-primary">⬇ Sample Excel (.xlsx)</button>
+                  <button type="button" id="downloadStuSampleCsvBtn" class="btn btn-sm btn-ghost">⬇ Sample CSV</button>
+                </div>
+              </div>
+
+              <div class="form-row-3" style="align-items:end;margin-bottom:10px;">
+                <div class="form-group" style="margin:0;">
+                  <label for="stuExcelFile">Choose Excel (.xlsx / .csv) File</label>
+                  <input id="stuExcelFile" type="file" accept=".xlsx,.csv,.xls" class="form-control" />
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label for="excelDefaultInst">Default Institute (if blank in Excel)</label>
+                  <select id="excelDefaultInst" class="form-control">
+                    <option value="SAMARTH">Samarth Computer Typing Institute</option>
+                    <option value="SUMIT">Sumit Computer Typing Institute</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label for="excelDefaultPwd">Default Password (if blank in Excel)</label>
+                  <input id="excelDefaultPwd" type="text" class="form-control" placeholder="e.g. 123456 (optional)" />
+                </div>
+              </div>
+
+              <div class="form-row-2" style="align-items:end;">
+                <div class="form-group" style="margin:0;">
+                  <label for="excelDefaultDaily">Default Daily Practice Time (if blank)</label>
+                  <select id="excelDefaultDaily" class="form-control">
+                    <option value="0" selected>Full Day (Unlimited)</option>
+                    <option value="60">1 Hour / Day</option>
+                    <option value="90">1 Hr 30 Min / Day</option>
+                    <option value="120">2 Hours / Day</option>
+                    <option value="180">3 Hours / Day</option>
+                    <option value="240">4 Hours / Day</option>
+                    <option value="300">5 Hours / Day</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label for="excelDuplicateMode">If Student ID already exists</label>
+                  <select id="excelDuplicateMode" class="form-control">
+                    <option value="skip" selected>Skip Existing Student IDs</option>
+                    <option value="update">Update Existing Students</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="excelPreviewWrap" style="display:none;margin-top:14px;border-top:1px solid var(--border);padding-top:12px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+                  <div id="excelPreviewStats" style="font-size:13px;"></div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" id="confirmExcelImportBtn" class="btn btn-sm btn-success">🚀 Create Valid Students</button>
+                    <button type="button" id="clearExcelImportBtn" class="btn btn-sm btn-ghost">Clear</button>
+                  </div>
+                </div>
+                <div class="result-table-wrap" style="max-height:260px;overflow:auto;">
+                  <table class="table table-left" style="font-size:12px;">
+                    <thead>
+                      <tr>
+                        <th>Row</th>
+                        <th>Student ID</th>
+                        <th>Full Name</th>
+                        <th>Inst</th>
+                        <th>Password</th>
+                        <th>Subjects</th>
+                        <th>Time</th>
+                        <th>Fees</th>
+                        <th>Check</th>
+                      </tr>
+                    </thead>
+                    <tbody id="excelPreviewTableBody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
             <div class="form-row-2" style="margin-bottom:12px;">
               <input id="filterStuQuery" class="form-control" type="text" placeholder="Search student ID or name..." />
               <select id="filterStuInst" class="form-control">
@@ -684,6 +768,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin.js?v=13"></script>
+  <script type="module" src="/js/admin.js?v=15"></script>
 </body>
 </html>

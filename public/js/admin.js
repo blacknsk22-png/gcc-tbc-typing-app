@@ -8,7 +8,13 @@ import {
   compressImageToDataUrl,
   buildOfficialReceiptHtml,
   downloadOfficialReceiptHtml
-} from './common.js?v=13';
+} from './common.js?v=15';
+import {
+  parseExcelBufferToRows,
+  mapExcelRowsToStudents,
+  buildSampleXlsxUint8Array,
+  buildSampleCsvText
+} from './excel.js?v=15';
 
 const loginView = document.getElementById('loginView');
 const dashboardView = document.getElementById('dashboardView');
@@ -603,6 +609,166 @@ document.getElementById('studentsTableBody').addEventListener('click', async (e)
     } catch (err) {
       showAlert(err.message, 'error');
     }
+  }
+});
+
+// --- Bulk Student Creation via Excel (.xlsx / .csv) ---
+let parsedExcelRawRows = null;
+let parsedExcelStudents = [];
+
+document.getElementById('downloadStuSampleXlsxBtn').addEventListener('click', () => {
+  const bytes = buildSampleXlsxUint8Array();
+  const blob = new Blob([bytes], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'gcctbc-students-template.xlsx';
+  a.click();
+});
+
+document.getElementById('downloadStuSampleCsvBtn').addEventListener('click', () => {
+  const csv = buildSampleCsvText();
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'gcctbc-students-template.csv';
+  a.click();
+});
+
+function refreshExcelPreview() {
+  const wrap = document.getElementById('excelPreviewWrap');
+  if (!parsedExcelRawRows) {
+    wrap.style.display = 'none';
+    return;
+  }
+  try {
+    const items = mapExcelRowsToStudents(parsedExcelRawRows, {
+      instituteId: document.getElementById('excelDefaultInst').value,
+      password: document.getElementById('excelDefaultPwd').value,
+      dailyAccessMinutes: Number(document.getElementById('excelDefaultDaily').value || 0),
+      subjects: getCheckedSubjects()
+    });
+    parsedExcelStudents = items;
+    const validCount = items.filter((i) => !i.error).length;
+    const errorCount = items.length - validCount;
+    const existingIds = new Set(cachedStudents.map((s) => String(s.studentId).toUpperCase()));
+    const dupMode = document.getElementById('excelDuplicateMode').value;
+
+    document.getElementById('excelPreviewStats').innerHTML =
+      `Total Rows: <strong>${items.length}</strong> &nbsp;|&nbsp; Ready: <span class="badge badge-pass">${validCount}</span>` +
+      (errorCount > 0 ? ` &nbsp;|&nbsp; Errors: <span class="badge badge-fail">${errorCount}</span>` : '');
+
+    document.getElementById('confirmExcelImportBtn').disabled = validCount === 0;
+    document.getElementById('excelPreviewTableBody').innerHTML = items
+      .map((item) => {
+        const exists = existingIds.has(item.studentId);
+        let statusHtml = '<span class="badge badge-pass">New Ready</span>';
+        if (item.error) {
+          statusHtml = `<span class="badge badge-fail">${escapeHtml(item.error)}</span>`;
+        } else if (exists) {
+          statusHtml =
+            dupMode === 'update'
+              ? '<span class="badge badge-info">Will Update</span>'
+              : '<span class="badge badge-fail">Exists (Skip)</span>';
+        }
+        const timeLabel = item.dailyAccessMinutes <= 0 ? 'Full Day' : `${item.dailyAccessMinutes / 60} Hr`;
+        const feeLabel = item.totalFees > 0 ? `₹${item.initialPaidAmount} / ₹${item.totalFees}` : '-';
+        return `
+          <tr>
+            <td>${item.rowNumber}</td>
+            <td><strong>${escapeHtml(item.studentId || '-')}</strong></td>
+            <td>${escapeHtml(item.fullName || '-')}</td>
+            <td>${escapeHtml(item.instituteId)}</td>
+            <td><code>${escapeHtml(item.password ? '••••' : 'Missing')}</code></td>
+            <td>${escapeHtml(item.subjects.join(', '))}</td>
+            <td>${escapeHtml(timeLabel)}</td>
+            <td>${escapeHtml(feeLabel)}</td>
+            <td>${statusHtml}</td>
+          </tr>
+        `;
+      })
+      .join('');
+    wrap.style.display = 'block';
+  } catch (err) {
+    parsedExcelRawRows = null;
+    parsedExcelStudents = [];
+    wrap.style.display = 'none';
+    showAlert(err.message, 'error');
+  }
+}
+
+document.getElementById('stuExcelFile').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const buf = await file.arrayBuffer();
+    parsedExcelRawRows = await parseExcelBufferToRows(buf, file.name);
+    refreshExcelPreview();
+  } catch (err) {
+    parsedExcelRawRows = null;
+    parsedExcelStudents = [];
+    document.getElementById('excelPreviewWrap').style.display = 'none';
+    showAlert(err.message, 'error');
+  }
+});
+
+['excelDefaultInst', 'excelDefaultPwd', 'excelDefaultDaily', 'excelDuplicateMode'].forEach((id) => {
+  document.getElementById(id).addEventListener('change', refreshExcelPreview);
+  if (id === 'excelDefaultPwd') document.getElementById(id).addEventListener('input', refreshExcelPreview);
+});
+
+document.getElementById('clearExcelImportBtn').addEventListener('click', () => {
+  document.getElementById('stuExcelFile').value = '';
+  parsedExcelRawRows = null;
+  parsedExcelStudents = [];
+  document.getElementById('excelPreviewWrap').style.display = 'none';
+});
+
+document.getElementById('confirmExcelImportBtn').addEventListener('click', async () => {
+  const validRows = parsedExcelStudents.filter((r) => !r.error);
+  if (validRows.length === 0) {
+    showAlert('No valid rows found in Excel file.', 'error');
+    return;
+  }
+  const btn = document.getElementById('confirmExcelImportBtn');
+  const mode = document.getElementById('excelDuplicateMode').value;
+  btn.disabled = true;
+  let totalInserted = 0;
+  let totalUpdated = 0;
+  let totalSkipped = 0;
+  const allErrors = [];
+  const BATCH_SIZE = 25;
+
+  try {
+    for (let i = 0; i < validRows.length; i += BATCH_SIZE) {
+      const chunk = validRows.slice(i, i + BATCH_SIZE);
+      btn.textContent = `Importing ${Math.min(i + chunk.length, validRows.length)} / ${validRows.length}...`;
+      const res = await apiJson('/api/admin/students/bulk', {
+        method: 'POST',
+        body: JSON.stringify({ students: chunk, mode })
+      });
+      totalInserted += res.inserted || 0;
+      totalUpdated += res.updated || 0;
+      totalSkipped += res.skipped || 0;
+      if (Array.isArray(res.errors)) allErrors.push(...res.errors);
+    }
+
+    document.getElementById('stuExcelFile').value = '';
+    parsedExcelRawRows = null;
+    parsedExcelStudents = [];
+    document.getElementById('excelPreviewWrap').style.display = 'none';
+    await Promise.all([loadStudents(), loadCloudStatus()]);
+    showAlert(
+      `Excel Import Complete! Created: ${totalInserted}, Updated: ${totalUpdated}, Skipped: ${totalSkipped}` +
+        (allErrors.length ? ` (${allErrors.length} errors)` : ''),
+      allErrors.length > 0 && totalInserted === 0 && totalUpdated === 0 ? 'error' : 'success'
+    );
+  } catch (err) {
+    showAlert(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🚀 Create Valid Students';
   }
 });
 

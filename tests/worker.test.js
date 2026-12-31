@@ -254,6 +254,37 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     assert.equal(feeStuLogin.status, 200);
     assert.equal(feeStuLogin.json.student.fees.receiptNumber, instComplete.json.student.fees.receiptNumber);
     assert.ok(feeStuLogin.json.student.notifications.some((n) => n.title === 'Samarth Notice'));
+
+    // 9. Worker D1 Bulk Excel Student Import
+    const bulkStuRes = await callWorker(d1, '/api/admin/students/bulk', {
+      method: 'POST',
+      headers: { 'X-Admin-Token': adminToken },
+      body: {
+        mode: 'skip',
+        students: [
+          {
+            studentId: 'BULKX01',
+            fullName: 'Excel Bulk One',
+            instituteId: 'SAMARTH',
+            password: 'excel123',
+            subjects: ['eng-30', 'mar-30'],
+            dailyAccessMinutes: 120,
+            totalFees: 2000,
+            initialPaidAmount: 2000
+          }
+        ]
+      }
+    });
+    assert.equal(bulkStuRes.status, 201);
+    assert.equal(bulkStuRes.json.inserted, 1);
+
+    const bulkLogin = await callWorker(d1, '/api/student/login', {
+      method: 'POST',
+      body: { instituteId: 'SAMARTH', studentId: 'BULKX01', password: 'excel123' }
+    });
+    assert.equal(bulkLogin.status, 200);
+    assert.equal(bulkLogin.json.student.fees.feeStatus, 'PAID');
+    assert.match(bulkLogin.json.student.fees.receiptNumber, /^SAMARTH-\d{4}$/);
   } finally {
     sqlite.close();
   }
