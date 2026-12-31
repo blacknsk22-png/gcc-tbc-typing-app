@@ -51,6 +51,11 @@ a:hover {
   max-width: 1120px;
 }
 
+.practice-page-wrap {
+  max-width: min(1480px, 98vw);
+  padding: 14px 16px;
+}
+
 /* Card & Header (gcctbc style) */
 .card {
   background: #fff;
@@ -423,9 +428,9 @@ a:hover {
 
 .practice-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 16px;
-  margin-top: 14px;
+  margin-top: 8px;
 }
 
 .portlet {
@@ -435,6 +440,7 @@ a:hover {
   border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .portlet-title {
@@ -479,14 +485,42 @@ a:hover {
 
 .typing-box {
   width: 100%;
-  height: clamp(240px, calc(100vh - 235px), 520px);
-  padding: 12px 14px;
+  min-width: 0;
+  height: clamp(320px, calc(100vh - 195px), 680px);
+  padding: 14px 16px;
   font-size: 16px;
-  line-height: 1.65;
+  line-height: 1.68;
   border: 1px solid #cfd8dc;
   border-radius: 8px;
-  resize: none;
+  resize: vertical;
+  overflow: auto;
+  overflow-x: auto;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: normal;
+  word-break: normal;
+  scrollbar-width: thin;
+  scrollbar-color: #94a3b8 #f1f5f9;
   font-family: 'Segoe UI', 'Noto Sans', 'Noto Sans Devanagari', Arial, sans-serif;
+}
+
+.typing-box::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+.typing-box::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 6px;
+}
+
+.typing-box::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border-radius: 6px;
+}
+
+.typing-box::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
 }
 
 .typing-box.que-box {
@@ -1047,6 +1081,9 @@ a:hover {
   .card-body {
     padding: 14px 16px;
   }
+  .practice-page-wrap {
+    padding: 8px 12px;
+  }
   .practice-topbar {
     padding: 6px 14px;
   }
@@ -1054,9 +1091,9 @@ a:hover {
     font-size: 14px;
   }
   .practice-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 10px;
-    margin-top: 8px;
+    margin-top: 4px;
   }
   .portlet-title {
     padding: 7px 12px;
@@ -1065,11 +1102,11 @@ a:hover {
     padding: 8px 12px;
   }
   .typing-box {
-    height: calc(100vh - 165px);
-    min-height: 150px;
+    height: clamp(185px, calc(100vh - 135px), 380px);
+    min-height: 170px;
     font-size: 14.5px;
-    line-height: 1.5;
-    padding: 8px 10px;
+    line-height: 1.55;
+    padding: 10px 12px;
   }
   .diff-scroll {
     height: calc(100vh - 205px);
