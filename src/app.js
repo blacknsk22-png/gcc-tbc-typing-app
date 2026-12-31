@@ -1,16 +1,12 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { initDb, countWords } from './db.js';
 import { evaluatePassage } from './diff.js';
-import { getEmailConfig, sendVerificationOtpEmail } from './email.js';
 import {
   verifyPassword,
   hashPassword,
-  hashOtp,
-  verifyOtpHash,
   createSession,
   getSession,
   deleteSession,
@@ -462,79 +458,13 @@ export function createApp({ dbPath } = {}) {
           return sendJson(res, 401, { authenticated: false });
         }
         const user = db
-          .prepare('SELECT username, display_name, email FROM users WHERE username = ?')
+          .prepare('SELECT username, display_name FROM users WHERE username = ?')
           .get(session.username);
         return sendJson(res, 200, {
           authenticated: true,
           username: user?.username || session.username,
-          displayName: user?.display_name || 'SURAJ PRAJAPATI',
-          email: user?.email || ''
+          displayName: user?.display_name || 'SURAJ PRAJAPATI'
         });
-      }
-
-      // Unauthenticated Forgot Admin Password via Registered Email OTP
-      if (method === 'POST' && pathname === '/api/admin/forgot-password/send-otp') {
-        const body = await readJsonBody(req);
-        const email = String(body.email || '').trim().toLowerCase();
-        if (!email) {
-          return sendJson(res, 400, { error: 'Enter registered Admin Email ID.' });
-        }
-        const user = db.prepare('SELECT id, username, email FROM users WHERE LOWER(email) = ? LIMIT 1').get(email);
-        if (!user || !user.email) {
-          return sendJson(res, 404, { error: 'No Admin account found with this registered email.' });
-        }
-        const otp = String(crypto.randomInt(100000, 1000000));
-        const expiresAt = Date.now() + 10 * 60 * 1000;
-        await sendVerificationOtpEmail(db, {
-          toEmail: user.email,
-          otp,
-          purpose: 'Admin Password / User ID Reset'
-        });
-        db.prepare('UPDATE users SET otp_hash = ?, otp_expires_at = ? WHERE id = ?').run(
-          hashOtp(otp),
-          expiresAt,
-          user.id
-        );
-        return sendJson(res, 200, { ok: true, message: `Verification OTP sent to ${user.email}.` });
-      }
-
-      if (method === 'POST' && pathname === '/api/admin/forgot-password/reset') {
-        const body = await readJsonBody(req);
-        const email = String(body.email || '').trim().toLowerCase();
-        const otp = String(body.otp || '').trim();
-        const newUsername = String(body.newUsername || '').trim();
-        const newPassword = String(body.newPassword || '');
-
-        const user = db
-          .prepare('SELECT id, username, otp_hash, otp_expires_at FROM users WHERE LOWER(email) = ? LIMIT 1')
-          .get(email);
-        if (!user || !user.otp_hash || !verifyOtpHash(otp, user.otp_hash)) {
-          return sendJson(res, 400, { error: 'Invalid verification OTP.' });
-        }
-        if (user.otp_expires_at < Date.now()) {
-          return sendJson(res, 400, { error: 'Verification OTP has expired. Request a new one.' });
-        }
-        if (newPassword && newPassword.length < 4) {
-          return sendJson(res, 400, { error: 'New password must be at least 4 characters.' });
-        }
-        const targetUsername = newUsername || user.username;
-        if (!newPassword && targetUsername === user.username) {
-          return sendJson(res, 400, { error: 'Provide a new User ID or new Password.' });
-        }
-
-        const nextHash = newPassword ? hashPassword(newPassword) : undefined;
-        if (nextHash) {
-          db.prepare(
-            `UPDATE users SET username = ?, password_hash = ?, otp_hash = '', otp_expires_at = 0 WHERE id = ?`
-          ).run(targetUsername, nextHash, user.id);
-        } else {
-          db.prepare(`UPDATE users SET username = ?, otp_hash = '', otp_expires_at = 0 WHERE id = ?`).run(
-            targetUsername,
-            user.id
-          );
-        }
-        db.prepare('DELETE FROM sessions WHERE username = ?').run(user.username);
-        return sendJson(res, 200, { ok: true, username: targetUsername });
       }
 
       // --- Protected Admin APIs ---
@@ -555,112 +485,38 @@ export function createApp({ dbPath } = {}) {
           return sendJson(res, 200, getPortalStatus());
         }
 
-        if (method === 'GET' && pathname === '/api/admin/email-settings') {
-          const user = db.prepare('SELECT username, email FROM users WHERE username = ?').get(session.username);
-          const cfg = getEmailConfig(db);
-          return sendJson(res, 200, {
-            username: user?.username || session.username,
-            email: user?.email || '',
-            provider: cfg.provider,
-            configured: cfg.configured,
-            emailjsServiceId: cfg.emailjsServiceId,
-            emailjsTemplateId: cfg.emailjsTemplateId,
-            emailjsPublicKey: cfg.emailjsPublicKey,
-            resendFrom: cfg.resendFrom,
-            resendConfigured: Boolean(cfg.resendApiKey)
-          });
-        }
-
-        if (method === 'POST' && pathname === '/api/admin/email-settings') {
+        if (method === 'POST' && pathname === '/api/admin/change-password') {
           const body = await readJsonBody(req);
           const currentPassword = String(body.currentPassword || '');
-          const user = db
-            .prepare('SELECT id, password_hash FROM users WHERE username = ?')
-            .get(session.username);
-          if (!user || !verifyPassword(currentPassword, user.password_hash)) {
-            return sendJson(res, 400, { error: 'Current Admin password is required to save Email settings.' });
-          }
-
-          const email = String(body.email || '').trim().toLowerCase();
-          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-            return sendJson(res, 400, { error: 'Enter a valid Admin Email ID.' });
-          }
-
-          db.prepare('UPDATE users SET email = ? WHERE id = ?').run(email, user.id);
-
-          const provider = body.provider === 'resend' ? 'resend' : 'emailjs';
-          const up = db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`);
-          up.run('email_provider', provider);
-          if (body.emailjsServiceId !== undefined) up.run('emailjs_service_id', String(body.emailjsServiceId).trim());
-          if (body.emailjsTemplateId !== undefined) up.run('emailjs_template_id', String(body.emailjsTemplateId).trim());
-          if (body.emailjsPublicKey !== undefined) up.run('emailjs_public_key', String(body.emailjsPublicKey).trim());
-          if (body.resendApiKey && String(body.resendApiKey).trim()) {
-            up.run('resend_api_key', String(body.resendApiKey).trim());
-          }
-          if (body.resendFrom !== undefined) up.run('resend_from', String(body.resendFrom).trim());
-
-          return sendJson(res, 200, { ok: true, email, configured: getEmailConfig(db).configured });
-        }
-
-        if (method === 'POST' && pathname === '/api/admin/send-otp') {
-          const user = db
-            .prepare('SELECT id, email FROM users WHERE username = ?')
-            .get(session.username);
-          if (!user || !user.email) {
-            return sendJson(res, 400, {
-              error: 'Save your Admin Email ID and EmailJS/Resend configuration first.'
-            });
-          }
-          const otp = String(crypto.randomInt(100000, 1000000));
-          const expiresAt = Date.now() + 10 * 60 * 1000;
-          await sendVerificationOtpEmail(db, {
-            toEmail: user.email,
-            otp,
-            purpose: 'Admin User ID / Password Change'
-          });
-          db.prepare('UPDATE users SET otp_hash = ?, otp_expires_at = ? WHERE id = ?').run(
-            hashOtp(otp),
-            expiresAt,
-            user.id
-          );
-          return sendJson(res, 200, { ok: true, message: `OTP sent to ${user.email}` });
-        }
-
-        if (method === 'POST' && pathname === '/api/admin/change-credentials') {
-          const body = await readJsonBody(req);
-          const otp = String(body.otp || '').trim();
           const newUsername = String(body.newUsername || '').trim();
           const newPassword = String(body.newPassword || '');
 
           const user = db
-            .prepare('SELECT id, username, otp_hash, otp_expires_at FROM users WHERE username = ?')
+            .prepare('SELECT id, username, password_hash FROM users WHERE username = ?')
             .get(session.username);
-          if (!user || !user.otp_hash || !verifyOtpHash(otp, user.otp_hash)) {
-            return sendJson(res, 400, { error: 'Invalid Email verification OTP.' });
-          }
-          if (user.otp_expires_at < Date.now()) {
-            return sendJson(res, 400, { error: 'Verification OTP expired. Please request a new OTP.' });
+          if (!user || !verifyPassword(currentPassword, user.password_hash)) {
+            return sendJson(res, 400, { error: 'Current password is incorrect.' });
           }
           if (newUsername && newUsername.length < 3) {
-            return sendJson(res, 400, { error: 'User ID must be at least 3 characters.' });
+            return sendJson(res, 400, { error: 'New User ID must be at least 3 characters.' });
           }
           if (newPassword && newPassword.length < 4) {
             return sendJson(res, 400, { error: 'New password must be at least 4 characters.' });
           }
+
           const targetUsername = newUsername || user.username;
           if (!newPassword && targetUsername === user.username) {
-            return sendJson(res, 400, { error: 'Enter a new User ID or new Password to update.' });
+            return sendJson(res, 400, { error: 'Enter a new password or new User ID.' });
           }
 
           if (newPassword) {
-            db.prepare(
-              `UPDATE users SET username = ?, password_hash = ?, otp_hash = '', otp_expires_at = 0 WHERE id = ?`
-            ).run(targetUsername, hashPassword(newPassword), user.id);
-          } else {
-            db.prepare(`UPDATE users SET username = ?, otp_hash = '', otp_expires_at = 0 WHERE id = ?`).run(
+            db.prepare('UPDATE users SET username = ?, password_hash = ? WHERE id = ?').run(
               targetUsername,
+              hashPassword(newPassword),
               user.id
             );
+          } else {
+            db.prepare('UPDATE users SET username = ? WHERE id = ?').run(targetUsername, user.id);
           }
           if (targetUsername !== user.username) {
             db.prepare('UPDATE sessions SET username = ? WHERE username = ?').run(targetUsername, user.username);

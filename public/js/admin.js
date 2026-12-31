@@ -29,7 +29,6 @@ function switchTab(tabId) {
   });
   if (tabId === 'resultsTab') loadResults();
   if (tabId === 'institutesTab') loadInstitutes();
-  if (tabId === 'settingsTab') loadEmailSettings();
 }
 
 document.querySelectorAll('.tab-btn').forEach((btn) => {
@@ -84,7 +83,6 @@ async function checkAuth() {
     dashboardView.style.display = 'block';
     logoutBtn.style.display = 'inline-flex';
     document.getElementById('currentAdminUserLabel').textContent = me.username || 'admin';
-    document.getElementById('currentAdminEmailLabel').textContent = me.email || 'Not Set';
     await Promise.all([loadPortalStatus(), loadStudents(), loadPassages()]);
   } catch {
     loginView.style.display = 'block';
@@ -115,53 +113,6 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
 logoutBtn.addEventListener('click', async () => {
   await apiJson('/api/admin/logout', { method: 'POST' });
   await checkAuth();
-});
-
-document.getElementById('showForgotBtn').addEventListener('click', () => {
-  document.getElementById('forgotBox').style.display = 'block';
-});
-document.getElementById('cancelForgotBtn').addEventListener('click', () => {
-  document.getElementById('forgotBox').style.display = 'none';
-});
-
-document.getElementById('forgotSendOtpBtn').addEventListener('click', async () => {
-  loginError.style.display = 'none';
-  loginSuccess.style.display = 'none';
-  try {
-    const res = await apiJson('/api/admin/forgot-password/send-otp', {
-      method: 'POST',
-      body: JSON.stringify({ email: document.getElementById('forgotEmail').value.trim() })
-    });
-    loginSuccess.textContent = res.message || 'Verification OTP sent to your email.';
-    loginSuccess.style.display = 'block';
-  } catch (err) {
-    loginError.textContent = err.message;
-    loginError.style.display = 'block';
-  }
-});
-
-document.getElementById('forgotResetForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  loginError.style.display = 'none';
-  loginSuccess.style.display = 'none';
-  try {
-    const res = await apiJson('/api/admin/forgot-password/reset', {
-      method: 'POST',
-      body: JSON.stringify({
-        email: document.getElementById('forgotEmail').value.trim(),
-        otp: document.getElementById('forgotOtp').value.trim(),
-        newUsername: document.getElementById('forgotNewUser').value.trim(),
-        newPassword: document.getElementById('forgotNewPwd').value
-      })
-    });
-    document.getElementById('forgotBox').style.display = 'none';
-    document.getElementById('loginUsername').value = res.username || 'admin';
-    loginSuccess.textContent = `Updated! Now sign in with User ID "${res.username}" and your new password.`;
-    loginSuccess.style.display = 'block';
-  } catch (err) {
-    loginError.textContent = err.message;
-    loginError.style.display = 'block';
-  }
 });
 
 // --- Students CRUD ---
@@ -624,82 +575,21 @@ async function loadResults() {
 document.getElementById('refreshResultsBtn').addEventListener('click', loadResults);
 document.getElementById('filterResultsInst').addEventListener('change', loadResults);
 
-// --- Account & Email OTP ---
-function syncProviderFields() {
-  const provider = document.getElementById('emailProviderSelect').value;
-  document.getElementById('emailjsFields').style.display = provider === 'emailjs' ? 'block' : 'none';
-  document.getElementById('resendFields').style.display = provider === 'resend' ? 'block' : 'none';
-}
-document.getElementById('emailProviderSelect').addEventListener('change', syncProviderFields);
-
-async function loadEmailSettings() {
-  try {
-    const data = await apiJson('/api/admin/email-settings');
-    document.getElementById('currentAdminUserLabel').textContent = data.username || 'admin';
-    document.getElementById('currentAdminEmailLabel').textContent = data.email || 'Not Set';
-    document.getElementById('adminEmailInput').value = data.email || '';
-    document.getElementById('emailProviderSelect').value = data.provider || 'emailjs';
-    document.getElementById('ejsServiceId').value = data.emailjsServiceId || '';
-    document.getElementById('ejsTemplateId').value = data.emailjsTemplateId || '';
-    document.getElementById('ejsPublicKey').value = data.emailjsPublicKey || '';
-    document.getElementById('resendFrom').value = data.resendFrom || '';
-    syncProviderFields();
-  } catch {
-    // ignore
-  }
-}
-
-document.getElementById('emailSettingsForm').addEventListener('submit', async (e) => {
+// --- Change Admin Password ---
+document.getElementById('passwordForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
-    const res = await apiJson('/api/admin/email-settings', {
+    const res = await apiJson('/api/admin/change-password', {
       method: 'POST',
       body: JSON.stringify({
-        email: document.getElementById('adminEmailInput').value.trim(),
-        provider: document.getElementById('emailProviderSelect').value,
-        emailjsServiceId: document.getElementById('ejsServiceId').value.trim(),
-        emailjsTemplateId: document.getElementById('ejsTemplateId').value.trim(),
-        emailjsPublicKey: document.getElementById('ejsPublicKey').value.trim(),
-        resendApiKey: document.getElementById('resendApiKey').value.trim(),
-        resendFrom: document.getElementById('resendFrom').value.trim(),
-        currentPassword: document.getElementById('emailSaveCurPwd').value
+        currentPassword: document.getElementById('curPwd').value,
+        newUsername: document.getElementById('newAdminUser').value.trim(),
+        newPassword: document.getElementById('newPwd').value
       })
     });
-    document.getElementById('emailSaveCurPwd').value = '';
-    document.getElementById('currentAdminEmailLabel').textContent = res.email;
-    showAlert(
-      res.configured
-        ? 'Admin Email & OTP service saved! Ab aap Email OTP bhej sakte hain.'
-        : 'Email saved! OTP bhejne ke liye EmailJS/Resend keys bhi enter karein.'
-    );
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
-});
-
-document.getElementById('sendChangeOtpBtn').addEventListener('click', async () => {
-  try {
-    const res = await apiJson('/api/admin/send-otp', { method: 'POST' });
-    showAlert(res.message || 'Verification OTP sent to your registered email!');
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
-});
-
-document.getElementById('credentialsForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  try {
-    const res = await apiJson('/api/admin/change-credentials', {
-      method: 'POST',
-      body: JSON.stringify({
-        otp: document.getElementById('credOtp').value.trim(),
-        newUsername: document.getElementById('credNewUser').value.trim(),
-        newPassword: document.getElementById('credNewPwd').value
-      })
-    });
-    document.getElementById('credentialsForm').reset();
-    document.getElementById('currentAdminUserLabel').textContent = res.username;
-    showAlert(`Admin credentials updated! Current User ID: "${res.username}"`);
+    document.getElementById('passwordForm').reset();
+    document.getElementById('currentAdminUserLabel').textContent = res.username || 'admin';
+    showAlert(`Admin password updated! User ID: "${res.username}"`);
   } catch (err) {
     showAlert(err.message, 'error');
   }

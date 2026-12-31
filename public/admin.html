@@ -39,42 +39,7 @@
               <input id="loginPassword" class="form-control" type="password" placeholder="Enter admin password" required />
             </div>
             <button type="submit" class="btn btn-primary" style="width:100%;">Sign In</button>
-            <div style="text-align:right;margin-top:10px;">
-              <button type="button" id="showForgotBtn" class="btn btn-sm btn-ghost">Forgot User ID / Password? (Verify via Email OTP)</button>
-            </div>
           </form>
-
-          <!-- Forgot Password via Email OTP -->
-          <div id="forgotBox" style="display:none;margin-top:18px;padding-top:16px;border-top:1px solid var(--border);">
-            <h4 style="margin-top:0;">Reset Admin User ID / Password via Email OTP</h4>
-            <div class="form-group">
-              <label for="forgotEmail">Registered Admin Email ID</label>
-              <div style="display:flex;gap:8px;">
-                <input id="forgotEmail" type="email" class="form-control" placeholder="yourname@gmail.com" />
-                <button type="button" id="forgotSendOtpBtn" class="btn btn-sm btn-primary" style="white-space:nowrap;">Send OTP</button>
-              </div>
-            </div>
-            <form id="forgotResetForm">
-              <div class="form-group">
-                <label for="forgotOtp">6-Digit Email OTP</label>
-                <input id="forgotOtp" type="text" class="form-control" placeholder="Enter OTP received in email" required />
-              </div>
-              <div class="form-row-2">
-                <div class="form-group">
-                  <label for="forgotNewUser">New User ID (Optional)</label>
-                  <input id="forgotNewUser" type="text" class="form-control" placeholder="Leave blank to keep" />
-                </div>
-                <div class="form-group">
-                  <label for="forgotNewPwd">New Password</label>
-                  <input id="forgotNewPwd" type="password" class="form-control" minlength="4" placeholder="Min 4 chars" required />
-                </div>
-              </div>
-              <div style="display:flex;gap:8px;justify-content:space-between;">
-                <button type="button" id="cancelForgotBtn" class="btn btn-ghost">Cancel</button>
-                <button type="submit" class="btn btn-success">Verify OTP &amp; Reset</button>
-              </div>
-            </form>
-          </div>
         </section>
 
         <!-- Dashboard View -->
@@ -104,7 +69,7 @@
             <button type="button" class="tab-btn" data-tab="addTab">+ Add / Edit Passage</button>
             <button type="button" class="tab-btn" data-tab="bulkTab">Bulk Import / Export</button>
             <button type="button" class="tab-btn" data-tab="resultsTab">Student Results</button>
-            <button type="button" class="tab-btn" data-tab="settingsTab">Account &amp; Email OTP</button>
+            <button type="button" class="tab-btn" data-tab="settingsTab">Change Password</button>
           </div>
 
           <!-- Tab: Students -->
@@ -351,90 +316,28 @@
             </div>
           </div>
 
-          <!-- Tab: Account & Email OTP -->
-          <div id="settingsTab" class="tab-pane" style="display:none;">
-            <div class="form-row-2">
-              <!-- Step 1: Email Setup -->
-              <div class="portlet" style="padding:16px;">
-                <h4 style="margin-top:0;">1. Admin Email &amp; OTP Service Setup</h4>
-                <p style="font-size:13px;color:var(--muted);">
-                  User ID ya Password change karne ke liye registered Email par OTP bhejna zaroori hai.
-                  Free <strong>EmailJS</strong> (browser/GitHub Pages + server dono par chalta hai) ya <strong>Resend</strong> API keys dalein.
-                </p>
-                <form id="emailSettingsForm">
-                  <div class="form-group">
-                    <label for="adminEmailInput">Registered Admin Email ID</label>
-                    <input id="adminEmailInput" type="email" class="form-control" placeholder="suraj...@gmail.com" required />
-                  </div>
-                  <div class="form-group">
-                    <label for="emailProviderSelect">Email Provider</label>
-                    <select id="emailProviderSelect" class="form-control">
-                      <option value="emailjs">EmailJS (Recommended — works everywhere)</option>
-                      <option value="resend">Resend API (Node.js / Render Server)</option>
-                    </select>
-                  </div>
-
-                  <div id="emailjsFields">
-                    <div class="form-group">
-                      <label for="ejsServiceId">EmailJS Service ID</label>
-                      <input id="ejsServiceId" type="text" class="form-control" placeholder="service_xxxxxx" />
-                    </div>
-                    <div class="form-group">
-                      <label for="ejsTemplateId">EmailJS Template ID (use {{to_email}} &amp; {{otp}})</label>
-                      <input id="ejsTemplateId" type="text" class="form-control" placeholder="template_xxxxxx" />
-                    </div>
-                    <div class="form-group">
-                      <label for="ejsPublicKey">EmailJS Public Key</label>
-                      <input id="ejsPublicKey" type="text" class="form-control" placeholder="Public Key" />
-                    </div>
-                  </div>
-
-                  <div id="resendFields" style="display:none;">
-                    <div class="form-group">
-                      <label for="resendApiKey">Resend API Key</label>
-                      <input id="resendApiKey" type="password" class="form-control" placeholder="re_xxxxxxxxx (leave blank to keep)" />
-                    </div>
-                    <div class="form-group">
-                      <label for="resendFrom">From Email</label>
-                      <input id="resendFrom" type="text" class="form-control" placeholder="GCC-TBC Typing <onboarding@resend.dev>" />
-                    </div>
-                  </div>
-
-                  <div class="form-group">
-                    <label for="emailSaveCurPwd">Confirm Current Admin Password</label>
-                    <input id="emailSaveCurPwd" type="password" class="form-control" required />
-                  </div>
-                  <button type="submit" class="btn btn-primary">Save Email Settings</button>
-                </form>
-              </div>
-
-              <!-- Step 2: Change User ID & Password via OTP -->
-              <div class="portlet" style="padding:16px;">
-                <h4 style="margin-top:0;">2. Change Admin User ID &amp; Password (Email OTP)</h4>
-                <p style="font-size:13px;color:var(--muted);">
-                  Current User ID: <strong id="currentAdminUserLabel">admin</strong> &nbsp;|&nbsp;
-                  Email: <strong id="currentAdminEmailLabel">Not Set</strong>
-                </p>
-                <div style="margin-bottom:14px;">
-                  <button type="button" id="sendChangeOtpBtn" class="btn btn-primary">📧 Send OTP to Registered Email</button>
+          <!-- Tab: Change Admin Password -->
+          <div id="settingsTab" class="tab-pane" style="display:none;max-width:460px;">
+            <div class="portlet" style="padding:18px;">
+              <h4 style="margin-top:0;">Change Admin Password / User ID</h4>
+              <p style="font-size:13px;color:var(--muted);">
+                Current Admin User ID: <strong id="currentAdminUserLabel">admin</strong>
+              </p>
+              <form id="passwordForm">
+                <div class="form-group">
+                  <label for="curPwd">Current Password</label>
+                  <input id="curPwd" type="password" class="form-control" required />
                 </div>
-
-                <form id="credentialsForm">
-                  <div class="form-group">
-                    <label for="credOtp">6-Digit Email OTP</label>
-                    <input id="credOtp" type="text" class="form-control" placeholder="Enter OTP from your email inbox" required />
-                  </div>
-                  <div class="form-group">
-                    <label for="credNewUser">New Admin User ID (Optional)</label>
-                    <input id="credNewUser" type="text" class="form-control" placeholder="Leave blank to keep current User ID" />
-                  </div>
-                  <div class="form-group">
-                    <label for="credNewPwd">New Password (Optional)</label>
-                    <input id="credNewPwd" type="password" class="form-control" minlength="4" placeholder="Leave blank to keep current password" />
-                  </div>
-                  <button type="submit" class="btn btn-success">Verify Email OTP &amp; Update</button>
-                </form>
-              </div>
+                <div class="form-group">
+                  <label for="newAdminUser">New Admin User ID (Optional)</label>
+                  <input id="newAdminUser" type="text" class="form-control" placeholder="Leave blank to keep current User ID" />
+                </div>
+                <div class="form-group">
+                  <label for="newPwd">New Password</label>
+                  <input id="newPwd" type="password" class="form-control" minlength="4" placeholder="Enter new password (min 4 chars)" required />
+                </div>
+                <button type="submit" class="btn btn-success">Update Password</button>
+              </form>
             </div>
           </div>
         </section>

@@ -292,74 +292,28 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
     });
     assert.equal(onRes.status, 200);
     assert.equal((await onRes.json()).online, true);
-    // 11. Email OTP strictly requires EmailJS/Resend configuration
-    const noEmailRes = await fetch(`${app.baseUrl}/api/admin/send-otp`, {
-      method: 'POST',
-      headers: { Cookie: cookie }
-    });
-    assert.equal(noEmailRes.status, 400);
-
-    // Configure EmailJS and intercept outgoing email fetch to test real OTP verification
-    const saveEmailRes = await fetch(`${app.baseUrl}/api/admin/email-settings`, {
+    // 11. Change Admin Password & User ID using current password
+    const badPwdRes = await fetch(`${app.baseUrl}/api/admin/change-password`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
-      body: JSON.stringify({
-        email: 'suraj.test@example.com',
-        provider: 'emailjs',
-        emailjsServiceId: 'svc_test',
-        emailjsTemplateId: 'tpl_test',
-        emailjsPublicKey: 'pub_test',
-        currentPassword: 'admin123'
-      })
+      body: JSON.stringify({ currentPassword: 'wrong', newUsername: 'suraj_admin', newPassword: 'newpass99' })
     });
-    assert.equal(saveEmailRes.status, 200);
+    assert.equal(badPwdRes.status, 400);
 
-    let capturedOtp = '';
-    const origFetch = globalThis.fetch;
-    globalThis.fetch = async (url, opts) => {
-      if (String(url).startsWith('https://api.emailjs.com/')) {
-        const sent = JSON.parse(opts.body);
-        capturedOtp = sent.template_params.otp;
-        return new Response('OK', { status: 200 });
-      }
-      return origFetch(url, opts);
-    };
+    const okPwdRes = await fetch(`${app.baseUrl}/api/admin/change-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ currentPassword: 'admin123', newUsername: 'suraj_admin', newPassword: 'newpass99' })
+    });
+    assert.equal(okPwdRes.status, 200);
+    assert.equal((await okPwdRes.json()).username, 'suraj_admin');
 
-    try {
-      const otpSendRes = await origFetch(`${app.baseUrl}/api/admin/send-otp`, {
-        method: 'POST',
-        headers: { Cookie: cookie }
-      });
-      assert.equal(otpSendRes.status, 200);
-      assert.match(capturedOtp, /^\d{6}$/);
-
-      // Wrong OTP is rejected
-      const badOtpRes = await origFetch(`${app.baseUrl}/api/admin/change-credentials`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Cookie: cookie },
-        body: JSON.stringify({ otp: '000000', newUsername: 'suraj_admin', newPassword: 'newpass99' })
-      });
-      assert.equal(badOtpRes.status, 400);
-
-      // Valid OTP updates Admin User ID & Password
-      const okCredRes = await origFetch(`${app.baseUrl}/api/admin/change-credentials`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Cookie: cookie },
-        body: JSON.stringify({ otp: capturedOtp, newUsername: 'suraj_admin', newPassword: 'newpass99' })
-      });
-      assert.equal(okCredRes.status, 200);
-      assert.equal((await okCredRes.json()).username, 'suraj_admin');
-
-      // Login works with new User ID & Password
-      const newLogin = await origFetch(`${app.baseUrl}/api/admin/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: 'suraj_admin', password: 'newpass99' })
-      });
-      assert.equal(newLogin.status, 200);
-    } finally {
-      globalThis.fetch = origFetch;
-    }
+    const newLogin = await fetch(`${app.baseUrl}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'suraj_admin', password: 'newpass99' })
+    });
+    assert.equal(newLogin.status, 200);
   } finally {
     await app.close();
   }
