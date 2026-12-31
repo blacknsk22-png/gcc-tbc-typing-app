@@ -76,6 +76,15 @@ test('CdacIsmMarathiEngine matches C-DAC GIST Floating Keyboard Marathi layout',
   assert.equal(typeCdacIsmString('f.'), 'णि');
   assert.equal(typeCdacIsmString('f/'), 'धि');
   assert.equal(typeCdacIsmString('f?'), 'घि');
+  // Reph (र् via Shift+Z): both post-consonant (oZ = र्व, loZ = सर्व) and pre-consonant (Zo = र्व)
+  assert.equal(typeCdacIsmString('oZ'), 'र्व');
+  assert.equal(typeCdacIsmString('Zo'), 'र्व');
+  assert.equal(typeCdacIsmString('loZ'), 'सर्व');
+  assert.equal(typeCdacIsmString('lokZ'), 'सर्वा');
+  assert.equal(typeCdacIsmString('deZ'), 'कर्म');
+  assert.equal(typeCdacIsmString('dk;Z'), 'कार्य');
+  assert.equal(typeCdacIsmString('iwohZ'), 'पूर्वी');
+  assert.equal(typeCdacIsmString('foZ'), 'र्वि');
 });
 
 test('HTML routes render SURAJ PRAJAPATI branding', async () => {

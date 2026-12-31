@@ -630,13 +630,30 @@ export class CdacIsmMarathiEngine {
     }
 
     // Reph ('Z' = Shift+z -> र्)
+    // Supports post-base reph (e.g. o+Z = र्व, l+o+Z = सर्व, d+e+Z = कर्म, d+k+;+Z = कार्य)
+    // and word-start pre-base reph (e.g. Z+o = र्व).
     if (key === 'Z') {
       if (before.endsWith('\u0907')) {
         this.pendingShortI = false;
         return { handled: true, before: before.slice(0, -1) + '\u0908', after };
       }
       if (this.pendingShortI && before.endsWith('\u093F')) {
-        return { handled: true, before: before.slice(0, -1) + '\u0930\u094D\u093F', after };
+        return {
+          handled: true,
+          before: before.slice(0, -1) + '\u0930\u094D\u093F',
+          after
+        };
+      }
+      const syllableRe =
+        /((?:[\u0915-\u0939\u0958-\u095F]\u093C?\u094D[\u200C\u200D]?)*[\u0915-\u0939\u0958-\u095F]\u093C?[\u093E-\u094C\u094E\u094F\u0955-\u0957\u0962\u0963\u0901-\u0903]*)$/;
+      const match = before.match(syllableRe);
+      if (match) {
+        const idx = before.length - match[1].length;
+        return {
+          handled: true,
+          before: before.slice(0, idx) + '\u0930\u094D' + match[1],
+          after
+        };
       }
       return { handled: true, before: before + '\u0930\u094D', after };
     }
