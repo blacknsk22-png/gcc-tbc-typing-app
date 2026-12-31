@@ -1,0 +1,179 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import worker from '../cloudflare/worker.js';
+
+function createD1Shim(sqlite) {
+  return {
+    prepare(sql) {
+      let params = [];
+      const stmtObj = {
+        bind(...args) {
+          params = args;
+          return stmtObj;
+        },
+        async first() {
+          const row = sqlite.prepare(sql).get(...params);
+          return row === undefined ? null : row;
+        },
+        async all() {
+          const results = sqlite.prepare(sql).all(...params);
+          return { results };
+        },
+        async run() {
+          const info = sqlite.prepare(sql).run(...params);
+          return {
+            meta: { last_row_id: Number(info.lastInsertRowid || 0), changes: Number(info.changes || 0) },
+            lastInsertRowid: Number(info.lastInsertRowid || 0)
+          };
+        }
+      };
+      return stmtObj;
+    }
+  };
+}
+
+async function callWorker(db, path, { method = 'GET', body = null, headers = {} } = {}) {
+  const req = new Request(`https://gcc-tbc-typing-api.test${path}`, {
+    method,
+    headers: {
+      ...(body !== null ? { 'Content-Type': 'application/json' } : {}),
+      ...headers
+    },
+    ...(body !== null ? { body: JSON.stringify(body) } : {})
+  });
+  const res = await worker.fetch(req, { DB: db, ADMIN_DEFAULT_PASSWORD: 'Surajnsk' });
+  const text = await res.text();
+  return { status: res.status, headers: res.headers, json: text ? JSON.parse(text) : null };
+}
+
+test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, passage persistence, portal auto-timer, and backup/restore', async () => {
+  const sqlite = new DatabaseSync(':memory:');
+  const d1 = createD1Shim(sqlite);
+  try {
+    // 1. CORS preflight
+    const preflight = await callWorker(d1, '/api/passages', { method: 'OPTIONS' });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), '*');
+
+    // 2. Health & Institutes seeded cleanly
+    const health = await callWorker(d1, '/api/health');
+    assert.equal(health.status, 200);
+    assert.equal(health.json.developer, 'SURAJ PRAJAPATI');
+
+    // 3. Admin login returns bearer adminToken
+    const loginRes = await callWorker(d1, '/api/admin/login', {
+      method: 'POST',
+      body: { username: 'admin', password: 'Surajnsk' }
+    });
+    assert.equal(loginRes.status, 200);
+    const adminToken = loginRes.json.adminToken;
+    assert.ok(adminToken && adminToken.length > 20);
+
+    const cloudSt = await callWorker(d1, '/api/admin/cloud-status', {
+      headers: { 'X-Admin-Token': adminToken }
+    });
+    assert.equal(cloudSt.status, 200);
+    assert.equal(cloudSt.json.mode, 'server');
+
+    // 4. PC #1 uploads speed passage -> PC #2 (fresh admin login token) sees it immediately
+    const addPas = await callWorker(d1, '/api/admin/passages', {
+      method: 'POST',
+      headers: { 'X-Admin-Token': adminToken },
+      body: {
+        title: 'Cloudflare D1 Speed Passage',
+        language: 'eng',
+        speed: 40,
+        content: 'This passage is stored permanently in central Cloudflare D1 database.',
+        isActive: true
+      }
+    });
+    assert.equal(addPas.status, 201);
+
+    const pc2Login = await callWorker(d1, '/api/admin/login', {
+      method: 'POST',
+      body: { username: 'admin', password: 'Surajnsk' }
+    });
+    const pc2Token = pc2Login.json.adminToken;
+    const pc2Passages = await callWorker(d1, '/api/admin/passages', {
+      headers: { 'X-Admin-Token': pc2Token }
+    });
+    assert.equal(pc2Passages.status, 200);
+    assert.ok(pc2Passages.json.passages.some((p) => p.title === 'Cloudflare D1 Speed Passage'));
+
+    // 5. Create student, login via X-Student-Token, verify subject gating & passage visibility
+    const addStu = await callWorker(d1, '/api/admin/students', {
+      method: 'POST',
+      headers: { 'X-Admin-Token': adminToken },
+      body: {
+        instituteId: 'SAMARTH',
+        studentId: 'SAMARTH900',
+        fullName: 'Cloud Student',
+        password: 'pass123',
+        subjects: ['eng-40']
+      }
+    });
+    assert.equal(addStu.status, 201);
+
+    const stuLogin = await callWorker(d1, '/api/student/login', {
+      method: 'POST',
+      body: { instituteId: 'SAMARTH', studentId: 'SAMARTH900', password: 'pass123' }
+    });
+    assert.equal(stuLogin.status, 200);
+    const stuToken = stuLogin.json.studentToken;
+    assert.ok(stuToken);
+
+    const stuPassages = await callWorker(d1, '/api/passages?language=eng&speed=40', {
+      headers: { 'X-Student-Token': stuToken }
+    });
+    assert.equal(stuPassages.status, 200);
+    assert.ok(stuPassages.json.passages.some((p) => p.title === 'Cloudflare D1 Speed Passage'));
+
+    const forbidden = await callWorker(d1, '/api/passages?language=mar&speed=30', {
+      headers: { 'X-Student-Token': stuToken }
+    });
+    assert.equal(forbidden.status, 403);
+
+    // 6. Portal Auto-Timer blocks expired students automatically
+    const expiredPortal = await callWorker(d1, '/api/admin/portal-status', {
+      method: 'POST',
+      headers: { 'X-Admin-Token': adminToken },
+      body: {
+        online: true,
+        durationMinutes: 60,
+        onlineUntil: new Date(Date.now() - 5000).toISOString()
+      }
+    });
+    assert.equal(expiredPortal.status, 200);
+    assert.equal(expiredPortal.json.online, false);
+
+    const blockedStu = await callWorker(d1, '/api/passages?language=eng&speed=40', {
+      headers: { 'X-Student-Token': stuToken }
+    });
+    assert.equal(blockedStu.status, 503);
+
+    await callWorker(d1, '/api/admin/portal-status', {
+      method: 'POST',
+      headers: { 'X-Admin-Token': adminToken },
+      body: { online: true, durationMinutes: 0 }
+    });
+
+    // 7. Backup & Restore
+    const backup = await callWorker(d1, '/api/admin/backup', {
+      headers: { 'X-Admin-Token': adminToken }
+    });
+    assert.equal(backup.status, 200);
+    assert.equal(backup.json.format, 'gcctbc-typing-backup-v1');
+    assert.ok(backup.json.passages.some((p) => p.title === 'Cloudflare D1 Speed Passage'));
+
+    const restore = await callWorker(d1, '/api/admin/restore', {
+      method: 'POST',
+      headers: { 'X-Admin-Token': adminToken },
+      body: { mode: 'replace', backup: backup.json }
+    });
+    assert.equal(restore.status, 200);
+    assert.equal(restore.json.counts.passages, backup.json.passages.length);
+  } finally {
+    sqlite.close();
+  }
+});

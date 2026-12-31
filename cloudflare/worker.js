@@ -1,0 +1,1060 @@
+import { evaluatePassage } from '../src/diff.js';
+import {
+  STARTER_PASSAGES,
+  ALL_SUBJECTS,
+  normalizeSubjects,
+  parseSubjects,
+  countWords,
+  DEFAULT_SAMARTH_PHOTO,
+  DEFAULT_SUMIT_PHOTO
+} from '../src/seed.js';
+
+const VALID_LANGUAGES = new Set(['eng', 'mar', 'hin']);
+const VALID_SPEEDS = new Set([30, 40, 50, 60]);
+const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Admin-Token, X-Student-Token',
+  'Access-Control-Max-Age': '86400'
+};
+
+function jsonRes(status, data, extraHeaders = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      ...CORS_HEADERS,
+      ...extraHeaders
+    }
+  });
+}
+
+function bytesToHex(bytes) {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToBytes(hex) {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function randomHex(len = 24) {
+  const buf = new Uint8Array(len);
+  crypto.getRandomValues(buf);
+  return bytesToHex(buf);
+}
+
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text)));
+  return bytesToHex(new Uint8Array(digest));
+}
+
+async function pbkdf2Hex(password, saltHex, iterations = 100000) {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(String(password)),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: hexToBytes(saltHex), iterations, hash: 'SHA-256' },
+    key,
+    256
+  );
+  return bytesToHex(new Uint8Array(bits));
+}
+
+async function hashPassword(password) {
+  const saltHex = randomHex(16);
+  const hashHex = await pbkdf2Hex(password, saltHex, 100000);
+  return `pbkdf2$100000$${saltHex}$${hashHex}`;
+}
+
+async function verifyPassword(password, storedHash) {
+  const s = String(storedHash || '');
+  if (s.startsWith('pbkdf2$')) {
+    const [, iterStr, saltHex, expectedHex] = s.split('$');
+    const actualHex = await pbkdf2Hex(password, saltHex, Number(iterStr) || 100000);
+    return actualHex === expectedHex;
+  }
+  if (s.startsWith('sha256$')) {
+    return (await sha256Hex(password)) === s.slice('sha256$'.length);
+  }
+  return false;
+}
+
+function validatePassageInput(body) {
+  const title = String(body.title ?? '').trim();
+  const language = String(body.language ?? '').trim().toLowerCase();
+  const speed = Number(body.speed);
+  const content = String(body.content ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const isActive = body.isActive === undefined ? 1 : body.isActive ? 1 : 0;
+
+  if (!title) return { error: 'Passage title is required.' };
+  if (!VALID_LANGUAGES.has(language)) return { error: 'Language must be eng, mar, or hin.' };
+  if (!VALID_SPEEDS.has(speed)) return { error: 'Speed must be 30, 40, 50, or 60 WPM.' };
+  if (!content.trim()) return { error: 'Passage content cannot be empty.' };
+
+  return {
+    data: {
+      title,
+      language,
+      speed,
+      content,
+      wordCount: countWords(content),
+      isActive
+    }
+  };
+}
+
+const CREATE_TABLE_STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, display_name TEXT NOT NULL, email TEXT NOT NULL DEFAULT '', otp_hash TEXT NOT NULL DEFAULT '', otp_expires_at INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, username TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS institutes (id TEXT PRIMARY KEY, name TEXT NOT NULL, address TEXT NOT NULL, photo_data TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS students (id INTEGER PRIMARY KEY AUTOINCREMENT, student_id TEXT UNIQUE NOT NULL, full_name TEXT NOT NULL, institute_id TEXT NOT NULL REFERENCES institutes(id), password_hash TEXT NOT NULL, subjects TEXT NOT NULL DEFAULT '["eng-30","eng-40","eng-50","eng-60","mar-30","mar-40","hin-30","hin-40"]', practice_minutes INTEGER NOT NULL DEFAULT 7, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS student_sessions (token TEXT PRIMARY KEY, student_id TEXT NOT NULL, institute_id TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS passages (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, language TEXT NOT NULL CHECK(language IN ('eng', 'mar', 'hin')), speed INTEGER NOT NULL CHECK(speed IN (30, 40, 50, 60)), content TEXT NOT NULL, word_count INTEGER NOT NULL DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, passage_id INTEGER, passage_title TEXT NOT NULL, student_id TEXT NOT NULL DEFAULT '', student_name TEXT NOT NULL DEFAULT 'Guest', institute TEXT NOT NULL DEFAULT 'GENERAL', language TEXT NOT NULL, speed INTEGER NOT NULL, timed TEXT NOT NULL, elapsed_seconds INTEGER NOT NULL DEFAULT 0, marks INTEGER NOT NULL, total_marks INTEGER NOT NULL DEFAULT 40, mistakes INTEGER NOT NULL DEFAULT 0, gross_wpm INTEGER NOT NULL DEFAULT 0, net_wpm INTEGER NOT NULL DEFAULT 0, accuracy INTEGER NOT NULL DEFAULT 0, result_label TEXT NOT NULL, typed_text TEXT NOT NULL, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`
+];
+
+const initializedDbs = new WeakSet();
+
+async function ensureDbReady(db, env) {
+  if (initializedDbs.has(db)) return;
+
+  for (const sql of CREATE_TABLE_STATEMENTS) {
+    await db.prepare(sql).run();
+  }
+
+  const now = new Date().toISOString();
+  await db
+    .prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('portal_online', '1')`)
+    .run();
+  await db
+    .prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('portal_duration_minutes', '0')`)
+    .run();
+  await db
+    .prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('portal_online_until', '')`)
+    .run();
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('offline_message', 'Practice Portal is currently turned OFF by SURAJ PRAJAPATI. Please check back later.')`
+    )
+    .run();
+
+  await db
+    .prepare(`INSERT OR IGNORE INTO institutes (id, name, address, photo_data, updated_at) VALUES (?, ?, ?, ?, ?)`)
+    .bind('SAMARTH', 'Samarth Computer Typing Institute', 'Ashoknagar, Satpur, Nashik', DEFAULT_SAMARTH_PHOTO, now)
+    .run();
+  await db
+    .prepare(`INSERT OR IGNORE INTO institutes (id, name, address, photo_data, updated_at) VALUES (?, ?, ?, ?, ?)`)
+    .bind('SUMIT', 'Sumit Computer Typing Institute', 'Pawan Nagar, Nashik', DEFAULT_SUMIT_PHOTO, now)
+    .run();
+
+  const adminCntRow = await db.prepare('SELECT COUNT(*) AS cnt FROM users').first();
+  if ((adminCntRow?.cnt || 0) === 0) {
+    const defaultPwd = env.ADMIN_DEFAULT_PASSWORD || 'Surajnsk';
+    await db
+      .prepare('INSERT INTO users (username, password_hash, display_name, email, created_at) VALUES (?, ?, ?, ?, ?)')
+      .bind('admin', await hashPassword(defaultPwd), 'SURAJ PRAJAPATI', '', now)
+      .run();
+  }
+
+  const stuCntRow = await db.prepare('SELECT COUNT(*) AS cnt FROM students').first();
+  if ((stuCntRow?.cnt || 0) === 0) {
+    const demoHash = await hashPassword('123456');
+    const allSubJson = JSON.stringify(ALL_SUBJECTS);
+    await db
+      .prepare(
+        'INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, is_active, created_at) VALUES (?, ?, ?, ?, ?, 7, 1, ?)'
+      )
+      .bind('SAMARTH101', 'Demo Student (Samarth)', 'SAMARTH', demoHash, allSubJson, now)
+      .run();
+    await db
+      .prepare(
+        'INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, is_active, created_at) VALUES (?, ?, ?, ?, ?, 7, 1, ?)'
+      )
+      .bind('SUMIT101', 'Demo Student (Sumit)', 'SUMIT', demoHash, allSubJson, now)
+      .run();
+  }
+
+  const pasCntRow = await db.prepare('SELECT COUNT(*) AS cnt FROM passages').first();
+  if ((pasCntRow?.cnt || 0) === 0) {
+    for (const p of STARTER_PASSAGES) {
+      await db
+        .prepare(
+          'INSERT INTO passages (title, language, speed, content, word_count, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)'
+        )
+        .bind(p.title, p.language, p.speed, p.content, countWords(p.content), now, now)
+        .run();
+    }
+  }
+
+  initializedDbs.add(db);
+}
+
+async function getPortalStatus(db) {
+  const rows = (await db.prepare(`SELECT key, value FROM settings WHERE key IN ('portal_online', 'portal_duration_minutes', 'portal_online_until', 'offline_message')`).all()).results || [];
+  const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  const manualOnline = (map.portal_online ?? '1') === '1';
+  const durationMinutes = Math.max(0, Number(map.portal_duration_minutes || 0) || 0);
+  const rawUntil = String(map.portal_online_until || '').trim();
+  const untilMs = rawUntil ? Date.parse(rawUntil) : NaN;
+  let effectiveOnline = manualOnline;
+  let remainingSeconds = 0;
+  if (manualOnline && rawUntil && Number.isFinite(untilMs)) {
+    const diffMs = untilMs - Date.now();
+    if (diffMs <= 0) effectiveOnline = false;
+    else remainingSeconds = Math.ceil(diffMs / 1000);
+  }
+  return {
+    online: effectiveOnline,
+    manualOnline,
+    durationMinutes,
+    onlineUntil: rawUntil || null,
+    remainingSeconds,
+    message:
+      map.offline_message ||
+      'Practice Portal is currently turned OFF by SURAJ PRAJAPATI. Please check back later.'
+  };
+}
+
+async function readJsonBody(request) {
+  const text = await request.text();
+  if (!text.trim()) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw Object.assign(new Error('Invalid JSON body'), { status: 400 });
+  }
+}
+
+async function getAdminSession(db, request) {
+  const token = request.headers.get('X-Admin-Token') || '';
+  if (!token) return null;
+  const row = await db.prepare('SELECT token, username, expires_at FROM sessions WHERE token = ?').bind(token).first();
+  if (!row) return null;
+  if (row.expires_at < Date.now()) {
+    await db.prepare('DELETE FROM sessions WHERE token = ?').bind(token).run();
+    return null;
+  }
+  return row;
+}
+
+async function getStudentSession(db, request) {
+  const token = request.headers.get('X-Student-Token') || '';
+  if (!token) return null;
+  const row = await db.prepare('SELECT token, student_id, institute_id, expires_at FROM student_sessions WHERE token = ?').bind(token).first();
+  if (!row) return null;
+  if (row.expires_at < Date.now()) {
+    await db.prepare('DELETE FROM student_sessions WHERE token = ?').bind(token).run();
+    return null;
+  }
+  const stu = await db
+    .prepare(
+      `SELECT s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
+              s.subjects, s.practice_minutes AS practiceMinutes, s.is_active AS isActive,
+              i.name AS instituteName, i.address AS instituteAddress, i.photo_data AS institutePhoto
+       FROM students s
+       JOIN institutes i ON i.id = s.institute_id
+       WHERE s.student_id = ?`
+    )
+    .bind(row.student_id)
+    .first();
+  if (!stu || !stu.isActive) {
+    await db.prepare('DELETE FROM student_sessions WHERE token = ?').bind(token).run();
+    return null;
+  }
+  return {
+    ...stu,
+    practiceMinutes: Number(stu.practiceMinutes) || 7,
+    subjects: parseSubjects(stu.subjects)
+  };
+}
+
+export default {
+  async fetch(request, env) {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
+    try {
+      const db = env.DB;
+      if (!db) {
+        return jsonRes(500, { error: 'Cloudflare D1 database binding (DB) is not configured.' });
+      }
+      await ensureDbReady(db, env);
+
+      const urlObj = new URL(request.url);
+      const pathname = urlObj.pathname;
+      const method = request.method.toUpperCase();
+
+      if (method === 'GET' && (pathname === '/' || pathname === '/api/health')) {
+        return jsonRes(200, {
+          ok: true,
+          service: 'gcc-tbc-typing-api',
+          developer: 'SURAJ PRAJAPATI',
+          portalUrl: 'https://blacknsk22-png.github.io/',
+          ...(await getPortalStatus(db))
+        });
+      }
+
+      if (method === 'GET' && pathname === '/api/portal-status') {
+        return jsonRes(200, await getPortalStatus(db));
+      }
+
+      const isStudentApi =
+        pathname === '/api/passages' ||
+        pathname === '/api/passages/random' ||
+        pathname === '/api/attempts' ||
+        /^\/api\/attempts\/\d+$/.test(pathname);
+      if (isStudentApi) {
+        const st = await getPortalStatus(db);
+        if (!st.online) {
+          return jsonRes(503, { error: st.message, portalOffline: true });
+        }
+      }
+
+      if (method === 'GET' && pathname === '/api/stats') {
+        const pCnt = await db.prepare('SELECT COUNT(*) AS cnt FROM passages WHERE is_active = 1').first();
+        const aCnt = await db.prepare('SELECT COUNT(*) AS cnt FROM attempts').first();
+        return jsonRes(200, { passagesCount: pCnt?.cnt || 0, attemptsCount: aCnt?.cnt || 0 });
+      }
+
+      if (method === 'GET' && pathname === '/api/institutes') {
+        const res = await db
+          .prepare(
+            `SELECT id, name, address, photo_data AS photoData, updated_at AS updatedAt
+             FROM institutes ORDER BY CASE id WHEN 'SAMARTH' THEN 1 WHEN 'SUMIT' THEN 2 ELSE 3 END`
+          )
+          .all();
+        return jsonRes(200, { institutes: res.results || [] });
+      }
+
+      // --- Student Auth ---
+      if (method === 'POST' && pathname === '/api/student/login') {
+        const st = await getPortalStatus(db);
+        if (!st.online) return jsonRes(503, { error: st.message, portalOffline: true });
+
+        const body = await readJsonBody(request);
+        const instituteId = String(body.instituteId || '').trim().toUpperCase();
+        const studentId = String(body.studentId || '').trim().toUpperCase();
+        const password = String(body.password || '');
+        if (!instituteId || !studentId || !password) {
+          return jsonRes(400, { error: 'Institute, Student ID, and Password are required.' });
+        }
+
+        const student = await db
+          .prepare(
+            `SELECT s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
+                    s.password_hash AS passwordHash, s.subjects, s.practice_minutes AS practiceMinutes, s.is_active AS isActive,
+                    i.name AS instituteName, i.address AS instituteAddress, i.photo_data AS institutePhoto
+             FROM students s
+             JOIN institutes i ON i.id = s.institute_id
+             WHERE UPPER(s.student_id) = ? AND UPPER(s.institute_id) = ?`
+          )
+          .bind(studentId, instituteId)
+          .first();
+
+        if (!student || !(await verifyPassword(password, student.passwordHash))) {
+          return jsonRes(401, { error: 'Invalid Institute, Student ID, or Password.' });
+        }
+        if (!student.isActive) {
+          return jsonRes(403, { error: 'This student ID is blocked by Admin. Contact SURAJ PRAJAPATI.' });
+        }
+
+        const token = randomHex(24);
+        const expiresAt = Date.now() + SESSION_TTL_MS;
+        await db
+          .prepare('INSERT INTO student_sessions (token, student_id, institute_id, expires_at) VALUES (?, ?, ?, ?)')
+          .bind(token, student.studentId, student.instituteId, expiresAt)
+          .run();
+
+        return jsonRes(200, {
+          ok: true,
+          studentToken: token,
+          student: {
+            studentId: student.studentId,
+            fullName: student.fullName,
+            instituteId: student.instituteId,
+            instituteName: student.instituteName,
+            instituteAddress: student.instituteAddress,
+            institutePhoto: student.institutePhoto,
+            practiceMinutes: Number(student.practiceMinutes) || 7,
+            subjects: parseSubjects(student.subjects)
+          }
+        });
+      }
+
+      if (method === 'POST' && pathname === '/api/student/logout') {
+        const token = request.headers.get('X-Student-Token') || '';
+        if (token) await db.prepare('DELETE FROM student_sessions WHERE token = ?').bind(token).run();
+        return jsonRes(200, { ok: true });
+      }
+
+      if (method === 'GET' && pathname === '/api/student/me') {
+        const stu = await getStudentSession(db, request);
+        if (!stu) return jsonRes(401, { authenticated: false });
+        return jsonRes(200, { authenticated: true, student: stu });
+      }
+
+      // --- Student Protected Practice APIs ---
+      let activeStudent = null;
+      let activeAdmin = null;
+      if (isStudentApi) {
+        activeStudent = await getStudentSession(db, request);
+        activeAdmin = await getAdminSession(db, request);
+        if (!activeStudent && !activeAdmin) {
+          return jsonRes(401, { error: 'Student login required.', loginRequired: true });
+        }
+      }
+      const isStrictStudent = Boolean(activeStudent && !activeAdmin);
+      const hasSubject = (lang, spd) =>
+        !isStrictStudent || parseSubjects(activeStudent.subjects).includes(`${lang}-${spd}`);
+
+      if (method === 'GET' && pathname === '/api/passages') {
+        const language = urlObj.searchParams.get('language');
+        const speed = urlObj.searchParams.get('speed');
+        const clauses = ['is_active = 1'];
+        const params = [];
+        if (language && VALID_LANGUAGES.has(language)) {
+          clauses.push('language = ?');
+          params.push(language);
+        }
+        if (speed && VALID_SPEEDS.has(Number(speed))) {
+          clauses.push('speed = ?');
+          params.push(Number(speed));
+        }
+        if (language && speed && !hasSubject(language, Number(speed))) {
+          return jsonRes(403, { error: 'This subject is not assigned to your Student ID.' });
+        }
+        const rows =
+          (
+            await db
+              .prepare(
+                `SELECT id, title, language, speed, word_count AS wordCount, created_at AS createdAt
+                 FROM passages WHERE ${clauses.join(' AND ')} ORDER BY id DESC`
+              )
+              .bind(...params)
+              .all()
+          ).results || [];
+        return jsonRes(200, {
+          passages: rows.filter((p) => hasSubject(p.language, p.speed))
+        });
+      }
+
+      if (method === 'GET' && pathname === '/api/passages/random') {
+        const language = urlObj.searchParams.get('language') || 'eng';
+        const speed = Number(urlObj.searchParams.get('speed') || 30);
+        const passageId = urlObj.searchParams.get('passageId');
+        const excludeId = Number(urlObj.searchParams.get('excludeId') || 0);
+        if (!hasSubject(language, speed)) {
+          return jsonRes(403, { error: 'This subject is not assigned to your Student ID.' });
+        }
+
+        let passage = null;
+        if (passageId) {
+          const cand = await db
+            .prepare(
+              `SELECT id, title, language, speed, content, word_count AS wordCount
+               FROM passages WHERE id = ? AND is_active = 1`
+            )
+            .bind(Number(passageId))
+            .first();
+          if (cand && !hasSubject(cand.language, cand.speed)) {
+            return jsonRes(403, { error: 'This passage subject is not assigned to your Student ID.' });
+          }
+          passage = cand || null;
+        }
+
+        if (!passage) {
+          let pool =
+            (
+              await db
+                .prepare(
+                  `SELECT id, title, language, speed, content, word_count AS wordCount
+                   FROM passages WHERE is_active = 1 AND language = ? AND speed = ?`
+                )
+                .bind(language, speed)
+                .all()
+            ).results || [];
+          if (pool.length > 1 && excludeId) pool = pool.filter((p) => p.id !== excludeId);
+          if (pool.length === 0) {
+            const fallback =
+              (
+                await db
+                  .prepare(
+                    `SELECT id, title, language, speed, content, word_count AS wordCount
+                     FROM passages WHERE is_active = 1 AND language = ?`
+                  )
+                  .bind(language)
+                  .all()
+              ).results || [];
+            pool = fallback.filter((p) => hasSubject(p.language, p.speed));
+          }
+          if (pool.length > 0) passage = pool[Math.floor(Math.random() * pool.length)];
+        }
+        if (!passage) return jsonRes(404, { error: 'No passage available for this selection yet.' });
+        return jsonRes(200, { passage });
+      }
+
+      if (method === 'POST' && pathname === '/api/attempts') {
+        const body = await readJsonBody(request);
+        const passageId = Number(body.passageId);
+        const passage = await db
+          .prepare('SELECT id, title, language, speed, content FROM passages WHERE id = ?')
+          .bind(passageId)
+          .first();
+        if (!passage) return jsonRes(404, { error: 'Passage not found.' });
+        if (!hasSubject(passage.language, passage.speed)) {
+          return jsonRes(403, { error: 'This subject is not assigned to your Student ID.' });
+        }
+
+        const typedText = String(body.typedText ?? '');
+        const timed = body.timed === 'yes' ? 'yes' : 'no';
+        const elapsedSeconds = Math.max(0, Math.round(Number(body.elapsedSeconds || 0)));
+        const studentId = activeStudent ? activeStudent.studentId : 'ADMIN';
+        const studentName = activeStudent ? activeStudent.fullName : 'Admin Preview';
+        const institute = activeStudent ? activeStudent.instituteId : 'SAMARTH';
+        const evaluation = evaluatePassage(passage.content, typedText, 40, 1, elapsedSeconds);
+        const now = new Date().toISOString();
+
+        const info = await db
+          .prepare(
+            `INSERT INTO attempts (passage_id, passage_title, student_id, student_name, institute, language, speed, timed, elapsed_seconds, marks, total_marks, mistakes, gross_wpm, net_wpm, accuracy, result_label, typed_text, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(
+            passage.id,
+            passage.title,
+            studentId,
+            studentName,
+            institute,
+            passage.language,
+            passage.speed,
+            timed,
+            elapsedSeconds,
+            evaluation.marks,
+            evaluation.totalMarks,
+            evaluation.mistakes,
+            evaluation.grossWpm,
+            evaluation.netWpm,
+            evaluation.accuracy,
+            evaluation.resultLabel,
+            typedText,
+            now
+          )
+          .run();
+
+        return jsonRes(201, {
+          attemptId: Number(info.meta?.last_row_id ?? info.lastInsertRowid),
+          passage,
+          evaluation
+        });
+      }
+
+      const attemptMatch = pathname.match(/^\/api\/attempts\/(\d+)$/);
+      if (method === 'GET' && attemptMatch) {
+        const row = await db
+          .prepare(
+            `SELECT id, passage_id AS passageId, passage_title AS passageTitle,
+                    student_id AS studentId, student_name AS studentName, institute, language, speed, timed,
+                    elapsed_seconds AS elapsedSeconds, marks, total_marks AS totalMarks,
+                    mistakes, gross_wpm AS grossWpm, net_wpm AS netWpm, accuracy,
+                    result_label AS resultLabel, typed_text AS typedText, created_at AS createdAt
+             FROM attempts WHERE id = ?`
+          )
+          .bind(Number(attemptMatch[1]))
+          .first();
+        if (!row) return jsonRes(404, { error: 'Attempt not found.' });
+        const passage = await db.prepare('SELECT content FROM passages WHERE id = ?').bind(row.passageId).first();
+        const questionText = passage ? passage.content : '';
+        const evaluation = evaluatePassage(questionText, row.typedText, row.totalMarks, 1, row.elapsedSeconds);
+        return jsonRes(200, { attempt: row, questionText, evaluation });
+      }
+
+      // --- Admin Auth ---
+      if (method === 'POST' && pathname === '/api/admin/login') {
+        const body = await readJsonBody(request);
+        const username = String(body.username || '').trim();
+        const password = String(body.password || '');
+        const user = await db
+          .prepare('SELECT username, password_hash, display_name FROM users WHERE username = ?')
+          .bind(username)
+          .first();
+        if (!user || !(await verifyPassword(password, user.password_hash))) {
+          return jsonRes(401, { error: 'Invalid username or password.' });
+        }
+        const token = randomHex(24);
+        await db
+          .prepare('INSERT INTO sessions (token, username, expires_at) VALUES (?, ?, ?)')
+          .bind(token, user.username, Date.now() + SESSION_TTL_MS)
+          .run();
+        return jsonRes(200, { ok: true, adminToken: token, username: user.username, displayName: user.display_name });
+      }
+
+      if (method === 'POST' && pathname === '/api/admin/logout') {
+        const token = request.headers.get('X-Admin-Token') || '';
+        if (token) await db.prepare('DELETE FROM sessions WHERE token = ?').bind(token).run();
+        return jsonRes(200, { ok: true });
+      }
+
+      if (method === 'GET' && pathname === '/api/admin/me') {
+        const session = await getAdminSession(db, request);
+        if (!session) return jsonRes(401, { authenticated: false });
+        const user = await db.prepare('SELECT username, display_name FROM users WHERE username = ?').bind(session.username).first();
+        return jsonRes(200, {
+          authenticated: true,
+          username: user?.username || session.username,
+          displayName: user?.display_name || 'SURAJ PRAJAPATI'
+        });
+      }
+
+      // --- Protected Admin APIs ---
+      if (pathname.startsWith('/api/admin/')) {
+        const session = await getAdminSession(db, request);
+        if (!session) return jsonRes(401, { error: 'Admin authentication required.' });
+
+        if (method === 'GET' && pathname === '/api/admin/cloud-status') {
+          return jsonRes(200, {
+            mode: 'server',
+            configured: true,
+            dirty: false,
+            message: 'Cloudflare Worker + D1 Cloud Database connected! Har PC/mobile par real-time save aur sync ho raha hai.'
+          });
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/portal-status') {
+          const body = await readJsonBody(request);
+          const isOnline = Boolean(body.online);
+          const rawDur = body.durationMinutes === undefined ? 0 : Math.round(Number(body.durationMinutes));
+          const durationMinutes = Number.isFinite(rawDur) && rawDur > 0 ? Math.min(10080, rawDur) : 0;
+          let onlineUntil = '';
+          if (isOnline) {
+            if (body.onlineUntil) onlineUntil = String(body.onlineUntil);
+            else if (durationMinutes > 0) onlineUntil = new Date(Date.now() + durationMinutes * 60 * 1000).toISOString();
+          }
+          await db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('portal_online', ?)`).bind(isOnline ? '1' : '0').run();
+          await db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('portal_duration_minutes', ?)`).bind(String(durationMinutes)).run();
+          await db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('portal_online_until', ?)`).bind(onlineUntil).run();
+          if (body.message !== undefined) {
+            const msg = String(body.message || '').trim() || 'Practice Portal is currently turned OFF by SURAJ PRAJAPATI.';
+            await db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('offline_message', ?)`).bind(msg).run();
+          }
+          return jsonRes(200, await getPortalStatus(db));
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/change-password') {
+          const body = await readJsonBody(request);
+          const currentPassword = String(body.currentPassword || '');
+          const newUsername = String(body.newUsername || '').trim();
+          const newPassword = String(body.newPassword || '');
+          const user = await db.prepare('SELECT id, username, password_hash FROM users WHERE username = ?').bind(session.username).first();
+          if (!user || !(await verifyPassword(currentPassword, user.password_hash))) {
+            return jsonRes(400, { error: 'Current password is incorrect.' });
+          }
+          if (newUsername && newUsername.length < 3) return jsonRes(400, { error: 'New User ID must be at least 3 characters.' });
+          if (newPassword && newPassword.length < 4) return jsonRes(400, { error: 'New password must be at least 4 characters.' });
+          const targetUsername = newUsername || user.username;
+          if (!newPassword && targetUsername === user.username) {
+            return jsonRes(400, { error: 'Enter a new password or new User ID.' });
+          }
+          if (newPassword) {
+            await db.prepare('UPDATE users SET username = ?, password_hash = ? WHERE id = ?').bind(targetUsername, await hashPassword(newPassword), user.id).run();
+          } else {
+            await db.prepare('UPDATE users SET username = ? WHERE id = ?').bind(targetUsername, user.id).run();
+          }
+          if (targetUsername !== user.username) {
+            await db.prepare('UPDATE sessions SET username = ? WHERE username = ?').bind(targetUsername, user.username).run();
+          }
+          return jsonRes(200, { ok: true, username: targetUsername });
+        }
+
+        if (method === 'GET' && pathname === '/api/admin/institutes') {
+          const res = await db
+            .prepare(`SELECT id, name, address, photo_data AS photoData, updated_at AS updatedAt FROM institutes ORDER BY CASE id WHEN 'SAMARTH' THEN 1 WHEN 'SUMIT' THEN 2 ELSE 3 END`)
+            .all();
+          return jsonRes(200, { institutes: res.results || [] });
+        }
+
+        const adminInstMatch = pathname.match(/^\/api\/admin\/institutes\/([A-Za-z0-9_-]+)$/);
+        if (method === 'PUT' && adminInstMatch) {
+          const instId = adminInstMatch[1].toUpperCase();
+          const existing = await db.prepare('SELECT * FROM institutes WHERE id = ?').bind(instId).first();
+          if (!existing) return jsonRes(404, { error: 'Institute not found.' });
+          const body = await readJsonBody(request);
+          const name = String(body.name ?? existing.name).trim();
+          const address = String(body.address ?? existing.address).trim();
+          const photoData = body.photoData !== undefined ? String(body.photoData) : existing.photo_data;
+          if (!name || !address) return jsonRes(400, { error: 'Institute name and address are required.' });
+          const now = new Date().toISOString();
+          await db.prepare('UPDATE institutes SET name = ?, address = ?, photo_data = ?, updated_at = ? WHERE id = ?').bind(name, address, photoData, now, instId).run();
+          const institute = await db.prepare('SELECT id, name, address, photo_data AS photoData, updated_at AS updatedAt FROM institutes WHERE id = ?').bind(instId).first();
+          return jsonRes(200, { institute });
+        }
+
+        if (method === 'GET' && pathname === '/api/admin/students') {
+          const instituteId = (urlObj.searchParams.get('instituteId') || '').trim().toUpperCase();
+          const q = (urlObj.searchParams.get('q') || '').trim().toLowerCase();
+          const clauses = ['1 = 1'];
+          const params = [];
+          if (instituteId) {
+            clauses.push('s.institute_id = ?');
+            params.push(instituteId);
+          }
+          if (q) {
+            clauses.push('(LOWER(s.student_id) LIKE ? OR LOWER(s.full_name) LIKE ?)');
+            params.push(`%${q}%`, `%${q}%`);
+          }
+          const rows =
+            (
+              await db
+                .prepare(
+                  `SELECT s.id, s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
+                          s.subjects, s.practice_minutes AS practiceMinutes, s.is_active AS isActive,
+                          s.created_at AS createdAt, i.name AS instituteName
+                   FROM students s JOIN institutes i ON i.id = s.institute_id
+                   WHERE ${clauses.join(' AND ')} ORDER BY s.id DESC`
+                )
+                .bind(...params)
+                .all()
+            ).results || [];
+          return jsonRes(200, {
+            students: rows.map((s) => ({ ...s, practiceMinutes: Number(s.practiceMinutes) || 7, subjects: parseSubjects(s.subjects) }))
+          });
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/students') {
+          const body = await readJsonBody(request);
+          const studentId = String(body.studentId || '').trim().toUpperCase();
+          const fullName = String(body.fullName || '').trim();
+          const instituteId = String(body.instituteId || '').trim().toUpperCase();
+          const password = String(body.password || '');
+          const subjects = normalizeSubjects(body.subjects);
+          const practiceMinutes = Math.round(Number(body.practiceMinutes ?? 7));
+          if (studentId.length < 3 || !fullName || password.length < 4) {
+            return jsonRes(400, { error: 'Valid Student ID (min 3 chars), Full Name & Password (min 4 chars) required.' });
+          }
+          if (subjects.length === 0) return jsonRes(400, { error: 'Select at least one subject for this student.' });
+          const instExists = await db.prepare('SELECT id FROM institutes WHERE id = ?').bind(instituteId).first();
+          if (!instExists) return jsonRes(400, { error: 'Invalid institute selected.' });
+          const dup = await db.prepare('SELECT id FROM students WHERE UPPER(student_id) = ?').bind(studentId).first();
+          if (dup) return jsonRes(409, { error: `Student ID "${studentId}" already exists.` });
+          const now = new Date().toISOString();
+          const info = await db
+            .prepare(
+              `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, is_active, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, 1, ?)`
+            )
+            .bind(studentId, fullName, instituteId, await hashPassword(password), JSON.stringify(subjects), Number.isFinite(practiceMinutes) ? practiceMinutes : 7, now)
+            .run();
+          const rowId = Number(info.meta?.last_row_id ?? info.lastInsertRowid);
+          const student = await db
+            .prepare(
+              `SELECT s.id, s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
+                      s.subjects, s.practice_minutes AS practiceMinutes, s.is_active AS isActive,
+                      s.created_at AS createdAt, i.name AS instituteName
+               FROM students s JOIN institutes i ON i.id = s.institute_id WHERE s.id = ?`
+            )
+            .bind(rowId)
+            .first();
+          return jsonRes(201, {
+            student: { ...student, practiceMinutes: Number(student.practiceMinutes) || 7, subjects: parseSubjects(student.subjects) }
+          });
+        }
+
+        const adminStuMatch = pathname.match(/^\/api\/admin\/students\/(\d+)$/);
+        if (adminStuMatch) {
+          const id = Number(adminStuMatch[1]);
+          const existing = await db.prepare('SELECT * FROM students WHERE id = ?').bind(id).first();
+          if (!existing) return jsonRes(404, { error: 'Student not found.' });
+          if (method === 'PUT') {
+            const body = await readJsonBody(request);
+            const fullName = String(body.fullName ?? existing.full_name).trim();
+            const instituteId = String(body.instituteId ?? existing.institute_id).trim().toUpperCase();
+            const isActive = body.isActive === undefined ? existing.is_active : body.isActive ? 1 : 0;
+            const password = String(body.password || '');
+            const subjects = body.subjects !== undefined ? normalizeSubjects(body.subjects) : parseSubjects(existing.subjects);
+            const practiceMinutes = body.practiceMinutes !== undefined ? Math.round(Number(body.practiceMinutes)) : Number(existing.practice_minutes) || 7;
+            if (!fullName) return jsonRes(400, { error: 'Full name is required.' });
+            if (subjects.length === 0) return jsonRes(400, { error: 'Select at least one subject for this student.' });
+            if (password && password.length < 4) return jsonRes(400, { error: 'Password must be at least 4 characters.' });
+            const nextHash = password ? await hashPassword(password) : existing.password_hash;
+            await db
+              .prepare(`UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, practice_minutes = ?, is_active = ? WHERE id = ?`)
+              .bind(fullName, instituteId, nextHash, JSON.stringify(subjects), practiceMinutes, isActive, id)
+              .run();
+            if (!isActive) {
+              await db.prepare('DELETE FROM student_sessions WHERE student_id = ?').bind(existing.student_id).run();
+            }
+            const student = await db
+              .prepare(
+                `SELECT s.id, s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
+                        s.subjects, s.practice_minutes AS practiceMinutes, s.is_active AS isActive,
+                        s.created_at AS createdAt, i.name AS instituteName
+                 FROM students s JOIN institutes i ON i.id = s.institute_id WHERE s.id = ?`
+              )
+              .bind(id)
+              .first();
+            return jsonRes(200, {
+              student: { ...student, practiceMinutes: Number(student.practiceMinutes) || 7, subjects: parseSubjects(student.subjects) }
+            });
+          }
+          if (method === 'DELETE') {
+            await db.prepare('DELETE FROM student_sessions WHERE student_id = ?').bind(existing.student_id).run();
+            await db.prepare('DELETE FROM students WHERE id = ?').bind(id).run();
+            return jsonRes(200, { ok: true });
+          }
+        }
+
+        if (method === 'GET' && pathname === '/api/admin/passages') {
+          const language = urlObj.searchParams.get('language');
+          const speed = urlObj.searchParams.get('speed');
+          const search = (urlObj.searchParams.get('q') || '').trim().toLowerCase();
+          const clauses = ['1 = 1'];
+          const params = [];
+          if (language && VALID_LANGUAGES.has(language)) {
+            clauses.push('language = ?');
+            params.push(language);
+          }
+          if (speed && VALID_SPEEDS.has(Number(speed))) {
+            clauses.push('speed = ?');
+            params.push(Number(speed));
+          }
+          if (search) {
+            clauses.push('(LOWER(title) LIKE ? OR LOWER(content) LIKE ?)');
+            params.push(`%${search}%`, `%${search}%`);
+          }
+          const rows =
+            (
+              await db
+                .prepare(
+                  `SELECT id, title, language, speed, content, word_count AS wordCount,
+                          is_active AS isActive, created_at AS createdAt, updated_at AS updatedAt
+                   FROM passages WHERE ${clauses.join(' AND ')} ORDER BY id DESC`
+                )
+                .bind(...params)
+                .all()
+            ).results || [];
+          return jsonRes(200, { passages: rows });
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/passages') {
+          const body = await readJsonBody(request);
+          const validated = validatePassageInput(body);
+          if (validated.error) return jsonRes(400, { error: validated.error });
+          const { title, language, speed, content, wordCount, isActive } = validated.data;
+          const now = new Date().toISOString();
+          const info = await db
+            .prepare(`INSERT INTO passages (title, language, speed, content, word_count, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+            .bind(title, language, speed, content, wordCount, isActive, now, now)
+            .run();
+          const rowId = Number(info.meta?.last_row_id ?? info.lastInsertRowid);
+          const passage = await db
+            .prepare(`SELECT id, title, language, speed, content, word_count AS wordCount, is_active AS isActive, created_at AS createdAt, updated_at AS updatedAt FROM passages WHERE id = ?`)
+            .bind(rowId)
+            .first();
+          return jsonRes(201, { passage });
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/passages/bulk') {
+          const body = await readJsonBody(request);
+          const items = Array.isArray(body.passages) ? body.passages : [];
+          if (items.length === 0) return jsonRes(400, { error: 'Provide a non-empty passages array.' });
+          const now = new Date().toISOString();
+          let inserted = 0;
+          const errors = [];
+          for (let idx = 0; idx < items.length; idx++) {
+            const validated = validatePassageInput(items[idx] || {});
+            if (validated.error) {
+              errors.push(`Item ${idx + 1}: ${validated.error}`);
+              continue;
+            }
+            const { title, language, speed, content, wordCount, isActive } = validated.data;
+            await db
+              .prepare(`INSERT INTO passages (title, language, speed, content, word_count, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+              .bind(title, language, speed, content, wordCount, isActive, now, now)
+              .run();
+            inserted++;
+          }
+          return jsonRes(201, { inserted, errors });
+        }
+
+        const adminPassageMatch = pathname.match(/^\/api\/admin\/passages\/(\d+)$/);
+        if (adminPassageMatch) {
+          const id = Number(adminPassageMatch[1]);
+          const existing = await db.prepare('SELECT id FROM passages WHERE id = ?').bind(id).first();
+          if (!existing) return jsonRes(404, { error: 'Passage not found.' });
+          if (method === 'PUT') {
+            const body = await readJsonBody(request);
+            const validated = validatePassageInput(body);
+            if (validated.error) return jsonRes(400, { error: validated.error });
+            const { title, language, speed, content, wordCount, isActive } = validated.data;
+            const now = new Date().toISOString();
+            await db
+              .prepare(`UPDATE passages SET title = ?, language = ?, speed = ?, content = ?, word_count = ?, is_active = ?, updated_at = ? WHERE id = ?`)
+              .bind(title, language, speed, content, wordCount, isActive, now, id)
+              .run();
+            const passage = await db
+              .prepare(`SELECT id, title, language, speed, content, word_count AS wordCount, is_active AS isActive, created_at AS createdAt, updated_at AS updatedAt FROM passages WHERE id = ?`)
+              .bind(id)
+              .first();
+            return jsonRes(200, { passage });
+          }
+          if (method === 'DELETE') {
+            await db.prepare('DELETE FROM passages WHERE id = ?').bind(id).run();
+            return jsonRes(200, { ok: true });
+          }
+        }
+
+        if (method === 'GET' && pathname === '/api/admin/backup') {
+          const institutes = (await db.prepare(`SELECT id, name, address, photo_data AS photoData, updated_at AS updatedAt FROM institutes ORDER BY CASE id WHEN 'SAMARTH' THEN 1 WHEN 'SUMIT' THEN 2 ELSE 3 END`).all()).results || [];
+          const students = ((await db.prepare(`SELECT id, student_id AS studentId, full_name AS fullName, institute_id AS instituteId, password_hash AS passwordHash, subjects, practice_minutes AS practiceMinutes, is_active AS isActive, created_at AS createdAt FROM students ORDER BY id ASC`).all()).results || []).map((s) => ({
+            ...s,
+            practiceMinutes: Number(s.practiceMinutes) || 7,
+            subjects: parseSubjects(s.subjects)
+          }));
+          const passages = (await db.prepare(`SELECT id, title, language, speed, content, word_count AS wordCount, is_active AS isActive, created_at AS createdAt, updated_at AS updatedAt FROM passages ORDER BY id ASC`).all()).results || [];
+          return jsonRes(200, {
+            format: 'gcctbc-typing-backup-v1',
+            exportedAt: new Date().toISOString(),
+            developer: 'SURAJ PRAJAPATI',
+            portal: await getPortalStatus(db),
+            institutes,
+            students,
+            passages
+          });
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/restore') {
+          const body = await readJsonBody(request);
+          const mode = body.mode === 'replace' ? 'replace' : 'merge';
+          const backupObj = Array.isArray(body.backup) ? { passages: body.backup } : body.backup && typeof body.backup === 'object' ? body.backup : body;
+          const rawPassages = Array.isArray(backupObj.passages) ? backupObj.passages : [];
+          const rawStudents = Array.isArray(backupObj.students) ? backupObj.students : [];
+          const rawInstitutes = Array.isArray(backupObj.institutes) ? backupObj.institutes : [];
+          const rawPortal = backupObj.portal && typeof backupObj.portal === 'object' ? backupObj.portal : null;
+          if (rawPassages.length === 0 && rawStudents.length === 0 && rawInstitutes.length === 0 && !rawPortal) {
+            return jsonRes(400, { error: 'Backup file does not contain valid passages, students, or institutes.' });
+          }
+
+          const now = new Date().toISOString();
+          let restoredPassages = 0;
+          let restoredStudents = 0;
+          let restoredInstitutes = 0;
+
+          for (const inst of rawInstitutes) {
+            const id = String(inst?.id || '').trim().toUpperCase();
+            const name = String(inst?.name || '').trim();
+            const address = String(inst?.address || '').trim();
+            if (!id || !name || !address) continue;
+            await db
+              .prepare(`INSERT INTO institutes (id, name, address, photo_data, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, address = excluded.address, photo_data = excluded.photo_data, updated_at = excluded.updated_at`)
+              .bind(id, name, address, String(inst.photoData || ''), String(inst.updatedAt || now))
+              .run();
+            restoredInstitutes++;
+          }
+
+          if (rawPassages.length > 0) {
+            if (mode === 'replace') await db.prepare('DELETE FROM passages').run();
+            const existingRows = (await db.prepare('SELECT title, language, speed, content FROM passages').all()).results || [];
+            const existingKeys = new Set(existingRows.map((p) => `${p.title}::${p.language}::${p.speed}::${p.content}`));
+            for (const rawP of rawPassages) {
+              const validated = validatePassageInput(rawP || {});
+              if (validated.error) continue;
+              const { title, language, speed, content, wordCount, isActive } = validated.data;
+              const key = `${title}::${language}::${speed}::${content}`;
+              if (mode === 'merge' && existingKeys.has(key)) continue;
+              existingKeys.add(key);
+              await db
+                .prepare(`INSERT INTO passages (title, language, speed, content, word_count, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+                .bind(title, language, speed, content, wordCount, isActive, String(rawP.createdAt || now), String(rawP.updatedAt || now))
+                .run();
+              restoredPassages++;
+            }
+          }
+
+          if (rawStudents.length > 0) {
+            if (mode === 'replace') {
+              await db.prepare('DELETE FROM student_sessions').run();
+              await db.prepare('DELETE FROM students').run();
+            }
+            for (const stu of rawStudents) {
+              const studentId = String(stu?.studentId || '').trim().toUpperCase();
+              const fullName = String(stu?.fullName || '').trim();
+              const instituteId = String(stu?.instituteId || '').trim().toUpperCase();
+              if (studentId.length < 3 || !fullName || !instituteId) continue;
+              const instExists = await db.prepare('SELECT id FROM institutes WHERE id = ?').bind(instituteId).first();
+              if (!instExists) continue;
+              let pwdHash = await hashPassword(String(stu.password || '123456'));
+              if (stu.passwordHash && (String(stu.passwordHash).startsWith('pbkdf2$') || String(stu.passwordHash).startsWith('sha256$'))) {
+                pwdHash = String(stu.passwordHash);
+              } else if (stu.passwordSha256) {
+                pwdHash = `sha256$${stu.passwordSha256}`;
+              }
+              const subjects = normalizeSubjects(stu.subjects);
+              const finalSubjects = subjects.length > 0 ? subjects : ['eng-30'];
+              const practiceMinutes = Math.min(180, Math.max(1, Math.round(Number(stu.practiceMinutes ?? 7)) || 7));
+              const isActive = stu.isActive === undefined ? 1 : stu.isActive ? 1 : 0;
+              await db
+                .prepare(
+                  `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, is_active, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(student_id) DO UPDATE SET full_name = excluded.full_name, institute_id = excluded.institute_id, password_hash = excluded.password_hash, subjects = excluded.subjects, practice_minutes = excluded.practice_minutes, is_active = excluded.is_active`
+                )
+                .bind(studentId, fullName, instituteId, pwdHash, JSON.stringify(finalSubjects), practiceMinutes, isActive, String(stu.createdAt || now))
+                .run();
+              if (!isActive) await db.prepare('DELETE FROM student_sessions WHERE student_id = ?').bind(studentId).run();
+              restoredStudents++;
+            }
+          }
+
+          if (rawPortal) {
+            const pOnline = rawPortal.manualOnline !== undefined ? rawPortal.manualOnline : rawPortal.online;
+            await db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('portal_online', ?)`).bind(pOnline ? '1' : '0').run();
+            await db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('portal_duration_minutes', ?)`).bind(String(Math.max(0, Number(rawPortal.durationMinutes || 0) || 0))).run();
+            await db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('portal_online_until', ?)`).bind(rawPortal.onlineUntil ? String(rawPortal.onlineUntil) : '').run();
+            if (rawPortal.message) {
+              await db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('offline_message', ?)`).bind(String(rawPortal.message)).run();
+            }
+          }
+
+          return jsonRes(200, {
+            ok: true,
+            mode,
+            counts: { passages: restoredPassages, students: restoredStudents, institutes: restoredInstitutes }
+          });
+        }
+
+        if (method === 'GET' && pathname === '/api/admin/attempts') {
+          const inst = (urlObj.searchParams.get('instituteId') || '').trim().toUpperCase();
+          const sql = inst
+            ? `SELECT id, passage_id AS passageId, passage_title AS passageTitle, student_id AS studentId, student_name AS studentName, institute, language, speed, timed, elapsed_seconds AS elapsedSeconds, marks, total_marks AS totalMarks, mistakes, gross_wpm AS grossWpm, net_wpm AS netWpm, accuracy, result_label AS resultLabel, created_at AS createdAt FROM attempts WHERE institute = ? ORDER BY id DESC LIMIT 100`
+            : `SELECT id, passage_id AS passageId, passage_title AS passageTitle, student_id AS studentId, student_name AS studentName, institute, language, speed, timed, elapsed_seconds AS elapsedSeconds, marks, total_marks AS totalMarks, mistakes, gross_wpm AS grossWpm, net_wpm AS netWpm, accuracy, result_label AS resultLabel, created_at AS createdAt FROM attempts ORDER BY id DESC LIMIT 100`;
+          const res = inst ? await db.prepare(sql).bind(inst).all() : await db.prepare(sql).all();
+          return jsonRes(200, { attempts: res.results || [] });
+        }
+
+        const adminAttemptMatch = pathname.match(/^\/api\/admin\/attempts\/(\d+)$/);
+        if (method === 'DELETE' && adminAttemptMatch) {
+          await db.prepare('DELETE FROM attempts WHERE id = ?').bind(Number(adminAttemptMatch[1])).run();
+          return jsonRes(200, { ok: true });
+        }
+
+        return jsonRes(404, { error: 'Admin endpoint not found.' });
+      }
+
+      return jsonRes(404, { error: 'Not found' });
+    } catch (err) {
+      return jsonRes(err.status || 500, { error: err.message || 'Internal server error' });
+    }
+  }
+};

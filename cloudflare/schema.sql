@@ -1,0 +1,82 @@
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT UNIQUE NOT NULL,
+  password_hash TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  email TEXT NOT NULL DEFAULT '',
+  otp_hash TEXT NOT NULL DEFAULT '',
+  otp_expires_at INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY,
+  username TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS institutes (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  address TEXT NOT NULL,
+  photo_data TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS students (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  student_id TEXT UNIQUE NOT NULL,
+  full_name TEXT NOT NULL,
+  institute_id TEXT NOT NULL REFERENCES institutes(id),
+  password_hash TEXT NOT NULL,
+  subjects TEXT NOT NULL DEFAULT '["eng-30","eng-40","eng-50","eng-60","mar-30","mar-40","hin-30","hin-40"]',
+  practice_minutes INTEGER NOT NULL DEFAULT 7,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS student_sessions (
+  token TEXT PRIMARY KEY,
+  student_id TEXT NOT NULL,
+  institute_id TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS passages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  language TEXT NOT NULL CHECK(language IN ('eng', 'mar', 'hin')),
+  speed INTEGER NOT NULL CHECK(speed IN (30, 40, 50, 60)),
+  content TEXT NOT NULL,
+  word_count INTEGER NOT NULL DEFAULT 0,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  passage_id INTEGER,
+  passage_title TEXT NOT NULL,
+  student_id TEXT NOT NULL DEFAULT '',
+  student_name TEXT NOT NULL DEFAULT 'Guest',
+  institute TEXT NOT NULL DEFAULT 'GENERAL',
+  language TEXT NOT NULL,
+  speed INTEGER NOT NULL,
+  timed TEXT NOT NULL,
+  elapsed_seconds INTEGER NOT NULL DEFAULT 0,
+  marks INTEGER NOT NULL,
+  total_marks INTEGER NOT NULL DEFAULT 40,
+  mistakes INTEGER NOT NULL DEFAULT 0,
+  gross_wpm INTEGER NOT NULL DEFAULT 0,
+  net_wpm INTEGER NOT NULL DEFAULT 0,
+  accuracy INTEGER NOT NULL DEFAULT 0,
+  result_label TEXT NOT NULL,
+  typed_text TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
