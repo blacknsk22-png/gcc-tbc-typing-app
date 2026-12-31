@@ -1191,7 +1191,7 @@ async function loadNotifications() {
           <td><strong>${escapeHtml(n.title)}</strong></td>
           <td style="max-width:260px;white-space:pre-wrap;font-size:13px;">${escapeHtml(n.message)}</td>
           <td><span class="badge ${n.isActive ? 'badge-pass' : 'badge-fail'}">${n.isActive ? 'Active' : 'Hidden'}</span></td>
-          <td style="font-size:12px;">${new Date(n.updatedAt).toLocaleDateString('en-IN')}</td>
+          <td style="font-size:12px;">${new Date(n.updatedAt || n.createdAt || Date.now()).toLocaleDateString('en-IN')}</td>
           <td style="white-space:nowrap;">
             <button type="button" class="btn btn-sm btn-ghost toggle-notice-btn" data-id="${n.id}" data-active="${n.isActive ? '1' : '0'}">${n.isActive ? 'Hide' : 'Show'}</button>
             <button type="button" class="btn btn-sm btn-primary edit-notice-btn" data-id="${n.id}">Edit</button>

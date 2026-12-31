@@ -166,6 +166,18 @@ async function ensureDbReady(db, env) {
     await db.prepare(`ALTER TABLE students ADD COLUMN receipt_date TEXT NOT NULL DEFAULT ''`).run();
   }
 
+  const instColRes = (await db.prepare(`PRAGMA table_info(fee_installments)`).all()).results || [];
+  const instCols = new Set(instColRes.map((c) => c.name));
+  if (!instCols.has('created_at')) {
+    await db.prepare(`ALTER TABLE fee_installments ADD COLUMN created_at TEXT NOT NULL DEFAULT ''`).run();
+  }
+
+  const notColRes = (await db.prepare(`PRAGMA table_info(notifications)`).all()).results || [];
+  const notCols = new Set(notColRes.map((c) => c.name));
+  if (!notCols.has('updated_at')) {
+    await db.prepare(`ALTER TABLE notifications ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''`).run();
+  }
+
   const now = new Date().toISOString();
   await db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('receipt_seq', '0')`).run();
   await db
