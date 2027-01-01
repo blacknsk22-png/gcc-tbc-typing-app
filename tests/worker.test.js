@@ -294,6 +294,7 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
       { language: 'eng', speed: 50, words: 350, min: 50 },
       { language: 'eng', speed: 60, words: 450, min: 150 },
       { language: 'mar', speed: 30, words: 210, min: 50 },
+      { language: 'mar', speed: 30, words: 180, min: 100 },
       { language: 'mar', speed: 40, words: 280, min: 50 },
       { language: 'mar', speed: 40, words: 250, min: 100 },
       { language: 'hin', speed: 30, words: 210, min: 50 },
