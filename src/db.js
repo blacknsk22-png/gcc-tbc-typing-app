@@ -11,6 +11,7 @@ import {
   MARATHI_STORY_PASSAGES_50,
   MARATHI_PASSAGES_40_280,
   HINDI_STORY_PASSAGES_50,
+  HINDI_PASSAGES_40_280,
   ALL_SUBJECTS,
   normalizeSubjects,
   parseSubjects,
@@ -294,7 +295,8 @@ export function initDb(dbPath) {
     { key: 'seed_eng50_passages_50_v1', language: 'eng', speed: 50, passages: ENGLISH_PASSAGES_50_350 },
     { key: 'seed_mar30_stories_50_v1', language: 'mar', speed: 30, passages: MARATHI_STORY_PASSAGES_50 },
     { key: 'seed_mar40_passages_50_v1', language: 'mar', speed: 40, passages: MARATHI_PASSAGES_40_280 },
-    { key: 'seed_hin30_stories_50_v1', language: 'hin', speed: 30, passages: HINDI_STORY_PASSAGES_50 }
+    { key: 'seed_hin30_stories_50_v1', language: 'hin', speed: 30, passages: HINDI_STORY_PASSAGES_50 },
+    { key: 'seed_hin40_passages_50_v1', language: 'hin', speed: 40, passages: HINDI_PASSAGES_40_280 }
   ];
   const checkPackStmt = db.prepare(`SELECT value FROM settings WHERE key = ?`);
   const existingTitlesStmt = db.prepare(`SELECT title FROM passages WHERE language = ? AND speed = ?`);
