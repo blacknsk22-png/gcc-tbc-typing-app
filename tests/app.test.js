@@ -788,6 +788,7 @@ test('Bulk create students from Excel (.xlsx and .csv) with fees, subjects, and 
       { language: 'eng', speed: 60, words: 450, min: 150 },
       { language: 'mar', speed: 30, words: 210, min: 50 },
       { language: 'mar', speed: 40, words: 280, min: 50 },
+      { language: 'mar', speed: 40, words: 250, min: 100 },
       { language: 'hin', speed: 30, words: 210, min: 50 },
       { language: 'hin', speed: 40, words: 280, min: 50 }
     ]) {

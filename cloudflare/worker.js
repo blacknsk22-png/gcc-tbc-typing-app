@@ -9,6 +9,7 @@ import {
   ENGLISH_PASSAGES_60_450,
   MARATHI_STORY_PASSAGES_50,
   MARATHI_PASSAGES_40_280,
+  MARATHI_PASSAGES_40_ADV_100,
   HINDI_STORY_PASSAGES_50,
   HINDI_PASSAGES_40_280,
   ALL_SUBJECTS,
@@ -262,6 +263,7 @@ async function ensureDbReady(db, env) {
     { key: 'seed_eng60_passages_150_v1', language: 'eng', speed: 60, passages: ENGLISH_PASSAGES_60_450 },
     { key: 'seed_mar30_stories_50_v1', language: 'mar', speed: 30, passages: MARATHI_STORY_PASSAGES_50 },
     { key: 'seed_mar40_passages_50_v1', language: 'mar', speed: 40, passages: MARATHI_PASSAGES_40_280 },
+    { key: 'seed_mar40_advanced_250_100_v1', language: 'mar', speed: 40, passages: MARATHI_PASSAGES_40_ADV_100 },
     { key: 'seed_hin30_stories_50_v1', language: 'hin', speed: 30, passages: HINDI_STORY_PASSAGES_50 },
     { key: 'seed_hin40_passages_50_v1', language: 'hin', speed: 40, passages: HINDI_PASSAGES_40_280 }
   ];
