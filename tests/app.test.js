@@ -779,21 +779,22 @@ test('Bulk create students from Excel (.xlsx and .csv) with fees, subjects, and 
     assert.equal(sumitStu.fees.feeStatus, 'PAID');
     assert.match(sumitStu.fees.receiptNumber, /^SUMIT-\d{4}$/);
 
-    // Verify 50-passage packs are seeded across English 30/40/50, Marathi 30/40, and Hindi 30/40
+    // Verify 50/150-passage packs are seeded across English 30/40/50/60, Marathi 30/40, and Hindi 30/40
     for (const check of [
-      { language: 'eng', speed: 30, words: 210 },
-      { language: 'eng', speed: 40, words: 280 },
-      { language: 'eng', speed: 50, words: 350 },
-      { language: 'mar', speed: 30, words: 210 },
-      { language: 'mar', speed: 40, words: 280 },
-      { language: 'hin', speed: 30, words: 210 },
-      { language: 'hin', speed: 40, words: 280 }
+      { language: 'eng', speed: 30, words: 210, min: 50 },
+      { language: 'eng', speed: 40, words: 280, min: 50 },
+      { language: 'eng', speed: 50, words: 350, min: 50 },
+      { language: 'eng', speed: 60, words: 450, min: 150 },
+      { language: 'mar', speed: 30, words: 210, min: 50 },
+      { language: 'mar', speed: 40, words: 280, min: 50 },
+      { language: 'hin', speed: 30, words: 210, min: 50 },
+      { language: 'hin', speed: 40, words: 280, min: 50 }
     ]) {
       const pRes = await fetch(`${app.baseUrl}/api/admin/passages?language=${check.language}&speed=${check.speed}`, {
         headers: { Cookie: adminCookie }
       });
       const matching = (await pRes.json()).passages.filter((p) => p.wordCount === check.words);
-      assert.ok(matching.length >= 50, `Expected >= 50 ${check.language}-${check.speed} ${check.words}w passages, got ${matching.length}`);
+      assert.ok(matching.length >= check.min, `Expected >= ${check.min} ${check.language}-${check.speed} ${check.words}w passages, got ${matching.length}`);
     }
   } finally {
     await app.close();

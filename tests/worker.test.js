@@ -286,22 +286,23 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     assert.equal(bulkLogin.json.student.fees.feeStatus, 'PAID');
     assert.match(bulkLogin.json.student.fees.receiptNumber, /^SAMARTH-\d{4}$/);
 
-    // Verify 50-passage packs are seeded in Worker D1 across English 30/40/50, Marathi 30/40, and Hindi 30/40
+    // Verify 50/150-passage packs are seeded in Worker D1 across English 30/40/50/60, Marathi 30/40, and Hindi 30/40
     for (const check of [
-      { language: 'eng', speed: 30, words: 210 },
-      { language: 'eng', speed: 40, words: 280 },
-      { language: 'eng', speed: 50, words: 350 },
-      { language: 'mar', speed: 30, words: 210 },
-      { language: 'mar', speed: 40, words: 280 },
-      { language: 'hin', speed: 30, words: 210 },
-      { language: 'hin', speed: 40, words: 280 }
+      { language: 'eng', speed: 30, words: 210, min: 50 },
+      { language: 'eng', speed: 40, words: 280, min: 50 },
+      { language: 'eng', speed: 50, words: 350, min: 50 },
+      { language: 'eng', speed: 60, words: 450, min: 150 },
+      { language: 'mar', speed: 30, words: 210, min: 50 },
+      { language: 'mar', speed: 40, words: 280, min: 50 },
+      { language: 'hin', speed: 30, words: 210, min: 50 },
+      { language: 'hin', speed: 40, words: 280, min: 50 }
     ]) {
       const wRes = await callWorker(d1, `/api/admin/passages?language=${check.language}&speed=${check.speed}`, {
         headers: { 'X-Admin-Token': adminToken }
       });
       assert.equal(wRes.status, 200);
       const count = wRes.json.passages.filter((p) => p.wordCount === check.words).length;
-      assert.ok(count >= 50, `Expected >= 50 ${check.language}-${check.speed} ${check.words}w passages in D1, got ${count}`);
+      assert.ok(count >= check.min, `Expected >= ${check.min} ${check.language}-${check.speed} ${check.words}w passages in D1, got ${count}`);
     }
   } finally {
     sqlite.close();
