@@ -6,6 +6,7 @@ import { hashPassword } from './auth.js';
 import {
   STARTER_PASSAGES,
   ENGLISH_STORY_PASSAGES_50,
+  ENGLISH_PASSAGES_30_ADV_100,
   ENGLISH_PASSAGES_40_280,
   ENGLISH_PASSAGES_50_350,
   ENGLISH_PASSAGES_60_450,
@@ -292,6 +293,7 @@ export function initDb(dbPath) {
 
   const passagePacks = [
     { key: 'seed_eng30_stories_50_v1', language: 'eng', speed: 30, passages: ENGLISH_STORY_PASSAGES_50 },
+    { key: 'seed_eng30_advanced_100_v1', language: 'eng', speed: 30, passages: ENGLISH_PASSAGES_30_ADV_100 },
     { key: 'seed_eng40_passages_50_v1', language: 'eng', speed: 40, passages: ENGLISH_PASSAGES_40_280 },
     { key: 'seed_eng50_passages_50_v1', language: 'eng', speed: 50, passages: ENGLISH_PASSAGES_50_350 },
     { key: 'seed_eng60_passages_150_v1', language: 'eng', speed: 60, passages: ENGLISH_PASSAGES_60_450 },

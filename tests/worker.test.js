@@ -288,7 +288,7 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
 
     // Verify 50/150-passage packs are seeded in Worker D1 across English 30/40/50/60, Marathi 30/40, and Hindi 30/40
     for (const check of [
-      { language: 'eng', speed: 30, words: 210, min: 50 },
+      { language: 'eng', speed: 30, words: 210, min: 150 },
       { language: 'eng', speed: 40, words: 280, min: 50 },
       { language: 'eng', speed: 50, words: 350, min: 50 },
       { language: 'eng', speed: 60, words: 450, min: 150 },
