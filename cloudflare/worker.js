@@ -584,13 +584,11 @@ export default {
         const instituteId = String(body.instituteId || '').trim().toUpperCase();
         const studentId = String(body.studentId || '').trim().toUpperCase();
         const password = String(body.password || '');
-        if (!instituteId || !studentId || !password) {
-          return jsonRes(400, { error: 'Institute, Student ID, and Password are required.' });
+        if (!studentId || !password) {
+          return jsonRes(400, { error: 'Student ID and Password are required.' });
         }
 
-        const student = await db
-          .prepare(
-            `SELECT s.id, s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
+        const baseSql = `SELECT s.id, s.student_id AS studentId, s.full_name AS fullName, s.institute_id AS instituteId,
                     s.password_hash AS passwordHash, s.subjects, s.practice_minutes AS practiceMinutes,
                     s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
                     s.usage_date AS usageDate, s.photo_data AS photoData,
@@ -598,11 +596,10 @@ export default {
                     s.backspace_allowed AS backspaceAllowed, s.is_handicap AS isHandicap, s.is_active AS isActive,
                     i.name AS instituteName, i.address AS instituteAddress, i.photo_data AS institutePhoto
              FROM students s
-             JOIN institutes i ON i.id = s.institute_id
-             WHERE UPPER(s.student_id) = ? AND UPPER(s.institute_id) = ?`
-          )
-          .bind(studentId, instituteId)
-          .first();
+             JOIN institutes i ON i.id = s.institute_id`;
+        const student = instituteId
+          ? await db.prepare(`${baseSql} WHERE UPPER(s.student_id) = ? AND UPPER(s.institute_id) = ?`).bind(studentId, instituteId).first()
+          : await db.prepare(`${baseSql} WHERE UPPER(s.student_id) = ?`).bind(studentId).first();
 
         if (!student || !(await verifyPassword(password, student.passwordHash))) {
           return jsonRes(401, { error: 'Invalid Institute, Student ID, or Password.' });

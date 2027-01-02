@@ -271,11 +271,14 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     assert.equal(instComplete.json.student.fees.feeStatus, 'PAID');
     assert.match(instComplete.json.student.fees.receiptNumber, /^SAMARTH-\d{4}$/);
 
+    // Login WITHOUT instituteId — backend automatically resolves the student's assigned institute
     const feeStuLogin = await callWorker(d1, '/api/student/login', {
       method: 'POST',
-      body: { instituteId: 'SAMARTH', studentId: 'SAMARTH950', password: 'pass123' }
+      body: { studentId: 'SAMARTH950', password: 'pass123' }
     });
     assert.equal(feeStuLogin.status, 200);
+    assert.equal(feeStuLogin.json.student.instituteId, 'SAMARTH');
+    assert.ok(String(feeStuLogin.json.student.instituteName || '').includes('Samarth'));
     assert.equal(feeStuLogin.json.student.backspaceAllowed, false);
     assert.equal(feeStuLogin.json.student.isHandicap, true);
     assert.equal(feeStuLogin.json.student.practiceMinutes, 10);

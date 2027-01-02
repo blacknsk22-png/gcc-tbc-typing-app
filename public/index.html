@@ -6,7 +6,7 @@
   <title>GCC-TBC Typing Practice — Developer by SURAJ PRAJAPATI</title>
   <meta name="author" content="SURAJ PRAJAPATI" />
   <meta name="description" content="Samarth &amp; Sumit Computer Typing Institutes — GCC-TBC Speed Typing Practice Portal. Developer by SURAJ PRAJAPATI." />
-  <link rel="stylesheet" href="/css/style.css?v=28" />
+  <link rel="stylesheet" href="/css/style.css?v=29" />
 </head>
 <body>
   <div class="page-wrap student-home-wrap student-home-v2">
@@ -18,7 +18,7 @@
           <div class="v2-header-text">
             <h2 id="headerTitle">GCC-TBC → Typing Practice</h2>
             <div class="subtitle v2-subtitle" id="headerSubtitle">
-              Samarth Computer Typing Institute, Ashoknagar, Satpur, Nashik &amp; Sumit Computer Typing Institute, Pawan Nagar, Nashik
+              Student Portal — Login with your Student ID &amp; Password
             </div>
           </div>
         </div>
@@ -29,52 +29,31 @@
       </div>
 
       <div class="card-body">
-        <!-- Strict Student Login Gate -->
+        <!-- Strict Student Login Gate (No institute names shown before login) -->
         <section id="studentLoginView">
-          <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
-            <div>
-              <h3 style="margin:0 0 4px;">Student Login</h3>
-              <p style="color:var(--muted);font-size:13px;margin:0;">
-                Apna Institute chunein aur apna Student ID &amp; Password enter karein. Bina ID/Password ke practice allowed nahi hai.
-              </p>
-            </div>
+          <div class="login-card-centered">
+            <h3 style="margin:0 0 6px;text-align:center;">Student Login</h3>
+            <p style="color:var(--muted);font-size:13.5px;margin:0 0 14px;text-align:center;">
+              Apna Student ID aur Password enter karein. Login hote hi aapka Institute naam aur logo automatically dikhega.
+            </p>
+
+            <div id="studentLoginError" class="alert alert-error" style="display:none;"></div>
+
+            <form id="studentLoginForm">
+              <div class="form-group">
+                <label for="loginStudentId">Student ID</label>
+                <input id="loginStudentId" class="form-control" type="text" placeholder="Enter your Student ID" autocomplete="username" required />
+              </div>
+              <div class="form-group">
+                <label for="loginStudentPassword">Password</label>
+                <input id="loginStudentPassword" class="form-control" type="password" placeholder="Enter your password" autocomplete="current-password" required />
+              </div>
+
+              <button type="submit" id="studentLoginBtn" class="btn btn-primary" style="width:100%;margin-top:6px;">
+                Login &amp; Start Practice
+              </button>
+            </form>
           </div>
-
-          <div id="studentLoginError" class="alert alert-error" style="display:none;"></div>
-
-          <form id="studentLoginForm">
-            <div class="login-landscape-grid">
-              <div class="login-inst-col">
-                <div class="form-group" style="margin-bottom:0;">
-                  <label>Select Typing Institute</label>
-                  <div id="instituteGrid" class="institute-grid"></div>
-                </div>
-              </div>
-
-              <div class="login-creds-col">
-                <div class="form-row-2">
-                  <div class="form-group">
-                    <label for="loginStudentId">Student ID</label>
-                    <input id="loginStudentId" class="form-control" type="text" placeholder="e.g. SAMARTH101 or SUMIT101" required />
-                  </div>
-                  <div class="form-group">
-                    <label for="loginStudentPassword">Password</label>
-                    <input id="loginStudentPassword" class="form-control" type="password" placeholder="Enter your password" required />
-                  </div>
-                </div>
-
-                <button type="submit" id="studentLoginBtn" class="btn btn-primary" style="width:100%;">
-                  Login &amp; Start Practice
-                </button>
-
-                <div class="alert alert-info" style="margin-top:12px;margin-bottom:0;font-size:12.5px;">
-                  <strong>Demo IDs (Admin panel se badal/delete kar sakte hain):</strong><br />
-                  Samarth Institute: <code>SAMARTH101</code> / <code>123456</code> &nbsp;|&nbsp;
-                  Sumit Institute: <code>SUMIT101</code> / <code>123456</code>
-                </div>
-              </div>
-            </div>
-          </form>
         </section>
 
         <!-- Practice Stepper (Shown Only After Student Login) -->
@@ -229,7 +208,7 @@
   </div>
 
   <footer class="site-footer">
-    <span><strong>Samarth Computer Typing Institute (Ashoknagar, Satpur, Nashik)</strong> &amp; <strong>Sumit Computer Typing Institute (Pawan Nagar, Nashik)</strong></span>
+    <span id="footerInstInfo"><strong>GCC-TBC Typing Practice Portal</strong></span>
     <span>Developer by <strong>SURAJ PRAJAPATI</strong></span>
   </footer>
 
@@ -247,6 +226,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/home.js?v=27"></script>
+  <script type="module" src="/js/home.js?v=28"></script>
 </body>
 </html>

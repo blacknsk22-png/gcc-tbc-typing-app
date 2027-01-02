@@ -1823,6 +1823,16 @@ tr.passage-row-tested-today td:first-child {
   flex-shrink: 0;
 }
 
+.login-card-centered {
+  max-width: 440px;
+  margin: 22px auto;
+  padding: 24px 26px;
+  border-radius: 14px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
 .v2-profile-meta {
   min-width: 0;
   flex: 1;

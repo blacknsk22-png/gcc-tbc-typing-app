@@ -12,12 +12,10 @@ import {
 
 let currentStep = 1;
 const maxSteps = 4;
-let selectedInstituteId = 'SAMARTH';
 let currentStudent = null;
 
 const studentLoginView = document.getElementById('studentLoginView');
 const practiceSetupView = document.getElementById('practiceSetupView');
-const instituteGrid = document.getElementById('instituteGrid');
 const studentLoginError = document.getElementById('studentLoginError');
 
 const stepper = document.getElementById('stepper');
@@ -41,34 +39,7 @@ function getAllowedSpeedsForLanguage(lang) {
   return baseSpeeds.filter((spd) => allowed.includes(`${lang}-${spd}`));
 }
 
-function renderInstitutes(institutes) {
-  if (!institutes.length) return;
-  if (!institutes.some((i) => i.id === selectedInstituteId)) {
-    selectedInstituteId = institutes[0].id;
-  }
-  instituteGrid.innerHTML = institutes
-    .map(
-      (inst) => `
-      <div class="institute-card ${inst.id === selectedInstituteId ? 'selected' : ''}" data-inst="${escapeHtml(inst.id)}">
-        <img class="institute-avatar" src="${escapeHtml(inst.photoData)}" alt="${escapeHtml(inst.name)}" />
-        <div>
-          <div style="font-weight:700;font-size:14px;color:#1e293b;">${escapeHtml(inst.name)}</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px;">${escapeHtml(inst.address)}</div>
-        </div>
-      </div>
-    `
-    )
-    .join('');
-}
-
-instituteGrid.addEventListener('click', (e) => {
-  const card = e.target.closest('.institute-card');
-  if (!card) return;
-  selectedInstituteId = card.dataset.inst;
-  instituteGrid.querySelectorAll('.institute-card').forEach((c) => {
-    c.classList.toggle('selected', c.dataset.inst === selectedInstituteId);
-  });
-});
+// Institute is automatically resolved from the student's account after login.
 
 function formatClockHms(sec) {
   const s = Math.max(0, Math.floor(sec));
@@ -327,6 +298,10 @@ function showAuthenticatedUI(student) {
   }
   document.getElementById('headerTitle').textContent = student.instituteName;
   document.getElementById('headerSubtitle').textContent = `${student.instituteAddress} • GCC-TBC Typing Practice`;
+  const footerInst = document.getElementById('footerInstInfo');
+  if (footerInst) {
+    footerInst.innerHTML = `<strong>${escapeHtml(student.instituteName)}</strong> (${escapeHtml(student.instituteAddress)})`;
+  }
 
   // Show student's own photo when available; otherwise show institute logo neatly
   const stuPhoto = document.getElementById('bannerStuPhoto');
@@ -360,12 +335,20 @@ function showLoginUI() {
   currentStudent = null;
   studentLoginView.style.display = 'block';
   practiceSetupView.style.display = 'none';
-  document.getElementById('headerInstPhoto').style.display = 'none';
+  const hdrPhoto = document.getElementById('headerInstPhoto');
+  if (hdrPhoto) {
+    hdrPhoto.style.display = 'none';
+    hdrPhoto.removeAttribute('src');
+  }
   const hdrDiv = document.getElementById('headerDivider');
   if (hdrDiv) hdrDiv.style.display = 'none';
   document.getElementById('headerTitle').textContent = 'GCC-TBC → Typing Practice';
   document.getElementById('headerSubtitle').textContent =
-    'Samarth Computer Typing Institute, Ashoknagar, Satpur, Nashik & Sumit Computer Typing Institute, Pawan Nagar, Nashik';
+    'Student Portal — Login with your Student ID & Password';
+  const footerInst = document.getElementById('footerInstInfo');
+  if (footerInst) {
+    footerInst.innerHTML = '<strong>GCC-TBC Typing Practice Portal</strong>';
+  }
 }
 
 document.getElementById('studentLoginForm').addEventListener('submit', async (e) => {
@@ -378,7 +361,6 @@ document.getElementById('studentLoginForm').addEventListener('submit', async (e)
     const res = await apiJson('/api/student/login', {
       method: 'POST',
       body: JSON.stringify({
-        instituteId: selectedInstituteId,
         studentId: document.getElementById('loginStudentId').value.trim(),
         password: document.getElementById('loginStudentPassword').value
       })
@@ -520,12 +502,6 @@ nextBtn.addEventListener('click', () => {
 async function init() {
   try {
     await apiJson('/api/portal-status');
-  } catch {
-    // ignore
-  }
-  try {
-    const instData = await apiJson('/api/institutes');
-    renderInstitutes(instData.institutes || []);
   } catch {
     // ignore
   }
