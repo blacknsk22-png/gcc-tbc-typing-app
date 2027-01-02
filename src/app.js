@@ -1273,26 +1273,64 @@ export function createApp({ dbPath } = {}) {
         }
 
         if (method === 'GET' && pathname === '/api/admin/passages') {
-          const language = urlObj.searchParams.get('language');
-          const speed = urlObj.searchParams.get('speed');
+          const groupParam = (urlObj.searchParams.get('group') || '').trim().toLowerCase();
+          const languageParam = (urlObj.searchParams.get('language') || '').trim().toLowerCase();
+          const speedParam = Number(urlObj.searchParams.get('speed') || 0);
           const search = (urlObj.searchParams.get('q') || '').trim().toLowerCase();
+          const fromDate = (urlObj.searchParams.get('fromDate') || '').trim();
+          const toDate = (urlObj.searchParams.get('toDate') || '').trim();
+
+          const PASSAGE_GROUPS = [
+            { key: 'eng-30', label: 'English 30 WPM', language: 'eng', speed: 30 },
+            { key: 'eng-40', label: 'English 40 WPM', language: 'eng', speed: 40 },
+            { key: 'eng-50', label: 'English 50 WPM', language: 'eng', speed: 50 },
+            { key: 'eng-60', label: 'English 60 WPM', language: 'eng', speed: 60 },
+            { key: 'mar-30', label: 'Marathi 30 WPM', language: 'mar', speed: 30 },
+            { key: 'mar-40', label: 'Marathi 40 WPM', language: 'mar', speed: 40 },
+            { key: 'hin-30', label: 'Hindi 30 WPM', language: 'hin', speed: 30 },
+            { key: 'hin-40', label: 'Hindi 40 WPM', language: 'hin', speed: 40 }
+          ];
+
+          const rawCounts = db
+            .prepare('SELECT language, speed, COUNT(*) AS count FROM passages GROUP BY language, speed')
+            .all();
+          const countMap = new Map();
+          let totalCount = 0;
+          for (const row of rawCounts) {
+            const c = Number(row.count || 0);
+            countMap.set(`${row.language}-${row.speed}`, c);
+            totalCount += c;
+          }
+          const groupCounts = PASSAGE_GROUPS.map((g) => ({
+            ...g,
+            count: countMap.get(g.key) || 0
+          }));
 
           const clauses = ['1 = 1'];
           const params = [];
-          if (language && VALID_LANGUAGES.has(language)) {
-            clauses.push('language = ?');
-            params.push(language);
+          if (groupParam) {
+            const matchedGroup = PASSAGE_GROUPS.find((g) => g.key === groupParam);
+            if (matchedGroup) {
+              clauses.push('language = ? AND speed = ?');
+              params.push(matchedGroup.language, matchedGroup.speed);
+            } else {
+              clauses.push('1 = 0');
+            }
           }
-          if (speed && VALID_SPEEDS.has(Number(speed))) {
+          if (languageParam && VALID_LANGUAGES.has(languageParam)) {
+            clauses.push('language = ?');
+            params.push(languageParam);
+          }
+          if (speedParam && VALID_SPEEDS.has(speedParam)) {
             clauses.push('speed = ?');
-            params.push(Number(speed));
+            params.push(speedParam);
           }
           if (search) {
             clauses.push('(LOWER(title) LIKE ? OR LOWER(content) LIKE ?)');
             params.push(`%${search}%`, `%${search}%`);
           }
 
-          const passages = db
+          let passages = db
             .prepare(
               `SELECT id, title, language, speed, content, word_count AS wordCount,
                       is_active AS isActive, created_at AS createdAt, updated_at AS updatedAt
@@ -1301,7 +1339,22 @@ export function createApp({ dbPath } = {}) {
                ORDER BY id DESC`
             )
             .all(...params);
-          return sendJson(res, 200, { passages });
+          if (fromDate || toDate) {
+            passages = passages.filter((p) => {
+              const ms = Date.parse(p.createdAt || '');
+              if (!Number.isFinite(ms)) return false;
+              const ymd = getIstDateStr(ms);
+              if (fromDate && ymd < fromDate) return false;
+              if (toDate && ymd > toDate) return false;
+              return true;
+            });
+          }
+          return sendJson(res, 200, {
+            passages,
+            totalCount,
+            filteredCount: passages.length,
+            groupCounts
+          });
         }
 
         if (method === 'POST' && pathname === '/api/admin/passages') {

@@ -1104,3 +1104,100 @@ test('Admin Student Results search, filter, single delete, bulk delete & securit
     await app.close();
   }
 });
+
+test('Admin Speed Passages group-wise counts (all 8 groups), auto-update on add/delete, and multi-filters', async () => {
+  const app = await startTestServer();
+  try {
+    const adminLogin = await fetch(`${app.baseUrl}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'Surajnsk' })
+    });
+    const adminCookie = adminLogin.headers.get('set-cookie').split(';')[0];
+
+    const initial = await (await fetch(`${app.baseUrl}/api/admin/passages`, { headers: { Cookie: adminCookie } })).json();
+    assert.equal(initial.groupCounts.length, 8);
+    assert.deepEqual(
+      initial.groupCounts.map((g) => g.key),
+      ['eng-30', 'eng-40', 'eng-50', 'eng-60', 'mar-30', 'mar-40', 'hin-30', 'hin-40']
+    );
+    const sumCounts = initial.groupCounts.reduce((acc, g) => acc + g.count, 0);
+    assert.equal(sumCounts, initial.totalCount);
+    assert.equal(initial.filteredCount, initial.totalCount);
+
+    const eng40Before = initial.groupCounts.find((g) => g.key === 'eng-40').count;
+
+    // Add a unique passage in eng-40 -> count auto-increases by 1
+    const addRes = await fetch(`${app.baseUrl}/api/admin/passages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({
+        title: 'GroupCountProbe2027',
+        language: 'eng',
+        speed: 40,
+        content: 'Testing automatic group-wise passage count and structured filters in admin panel.',
+        isActive: true
+      })
+    });
+    assert.equal(addRes.status, 201);
+    const createdId = (await addRes.json()).passage.id;
+
+    // Filter by group + search query -> filteredCount is 1, while groupCounts reflect all 8 groups
+    const byGroupAndQ = await (
+      await fetch(`${app.baseUrl}/api/admin/passages?group=eng-40&q=GroupCountProbe2027`, {
+        headers: { Cookie: adminCookie }
+      })
+    ).json();
+    assert.equal(byGroupAndQ.filteredCount, 1);
+    assert.equal(byGroupAndQ.passages[0].id, createdId);
+    assert.equal(byGroupAndQ.totalCount, initial.totalCount + 1);
+    assert.equal(byGroupAndQ.groupCounts.find((g) => g.key === 'eng-40').count, eng40Before + 1);
+
+    // Language-only & Speed-only filters
+    const byLangMar = await (await fetch(`${app.baseUrl}/api/admin/passages?language=mar`, { headers: { Cookie: adminCookie } })).json();
+    const expectedMar =
+      byGroupAndQ.groupCounts.find((g) => g.key === 'mar-30').count +
+      byGroupAndQ.groupCounts.find((g) => g.key === 'mar-40').count;
+    assert.equal(byLangMar.filteredCount, expectedMar);
+
+    const bySpeed60 = await (await fetch(`${app.baseUrl}/api/admin/passages?speed=60`, { headers: { Cookie: adminCookie } })).json();
+    assert.equal(bySpeed60.filteredCount, byGroupAndQ.groupCounts.find((g) => g.key === 'eng-60').count);
+
+    // Date filter (IST today matches newly added passage; past date returns 0)
+    const todayIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    const byToday = await (
+      await fetch(`${app.baseUrl}/api/admin/passages?q=GroupCountProbe2027&fromDate=${todayIst}&toDate=${todayIst}`, {
+        headers: { Cookie: adminCookie }
+      })
+    ).json();
+    assert.equal(byToday.filteredCount, 1);
+
+    const byPast = await (
+      await fetch(`${app.baseUrl}/api/admin/passages?fromDate=2020-01-01&toDate=2020-01-02`, {
+        headers: { Cookie: adminCookie }
+      })
+    ).json();
+    assert.equal(byPast.filteredCount, 0);
+
+    // Conflicting filters intersect cleanly -> 0
+    const conflict = await (
+      await fetch(`${app.baseUrl}/api/admin/passages?group=eng-40&language=hin`, {
+        headers: { Cookie: adminCookie }
+      })
+    ).json();
+    assert.equal(conflict.filteredCount, 0);
+
+    // Delete added passage -> count auto-decrements back
+    const delRes = await fetch(`${app.baseUrl}/api/admin/passages/${createdId}`, {
+      method: 'DELETE',
+      headers: { Cookie: adminCookie }
+    });
+    assert.equal(delRes.status, 200);
+
+    const afterDel = await (await fetch(`${app.baseUrl}/api/admin/passages`, { headers: { Cookie: adminCookie } })).json();
+    assert.equal(afterDel.totalCount, initial.totalCount);
+    assert.equal(afterDel.groupCounts.find((g) => g.key === 'eng-40').count, eng40Before);
+  } finally {
+    await app.close();
+  }
+});

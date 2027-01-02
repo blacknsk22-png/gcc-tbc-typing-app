@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Admin Portal — Developer by SURAJ PRAJAPATI</title>
   <meta name="author" content="SURAJ PRAJAPATI" />
-  <link rel="stylesheet" href="/css/style.css?v=15" />
+  <link rel="stylesheet" href="/css/style.css?v=16" />
 </head>
 <body>
   <div class="page-wrap">
@@ -571,27 +571,111 @@
 
           <!-- Tab: Passages List -->
           <div id="passagesTab" class="tab-pane" style="display:none;">
-            <div class="form-row-3" style="margin-bottom:14px;">
-              <div class="form-group" style="margin:0;">
-                <input id="filterQuery" class="form-control" type="text" placeholder="Search title or text..." />
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+              <div>
+                <h3 style="margin:0;">Speed Passages — Group Wise Count &amp; Filter</h3>
+                <div style="font-size:12.5px;color:var(--muted);">
+                  Kisi bhi Group card par click karke us group ke sabhi passages dekhein, search karein, Add/Edit/Delete karein.
+                </div>
               </div>
-              <div class="form-group" style="margin:0;">
-                <select id="filterLang" class="form-control">
-                  <option value="">All Languages</option>
-                  <option value="eng">English</option>
-                  <option value="mar">Marathi</option>
-                  <option value="hin">Hindi</option>
+              <button type="button" id="addPassageInGroupBtn" class="btn btn-sm btn-primary">+ Add Passage</button>
+            </div>
+
+            <!-- 8 Groups + All Groups Live Count Cards -->
+            <div id="passageGroupCards" class="passage-group-grid" aria-label="Group Wise Passage Count Cards"></div>
+
+            <!-- Group Wise Summary Table (Group Name | Total Passages) -->
+            <details class="passage-group-summary-wrap" open>
+              <summary>📊 Group Wise Passage Count Table (All 8 Groups)</summary>
+              <div class="result-table-wrap" style="margin-top:6px;">
+                <table class="table table-left" style="max-width:620px;">
+                  <thead>
+                    <tr>
+                      <th>Group Name</th>
+                      <th>Language</th>
+                      <th>WPM Speed</th>
+                      <th style="text-align:right;">Total Passages</th>
+                      <th style="width:160px;">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="passageGroupSummaryBody"></tbody>
+                </table>
+              </div>
+            </details>
+
+            <!-- Structured Filter Panel -->
+            <div id="passageFilterPanel" class="passage-filter-panel">
+              <!-- Row 1: Group Selection -->
+              <div class="passage-filter-row">
+                <span class="passage-filter-label">1. Group Selection (Group Wise Filter)</span>
+                <div id="passageGroupPills" class="passage-group-pills"></div>
+                <select id="filterGroup" class="form-control" style="max-width:260px;margin-top:8px;" aria-label="Select Passage Group">
+                  <option value="">All Groups</option>
+                  <option value="eng-30">English 30 WPM</option>
+                  <option value="eng-40">English 40 WPM</option>
+                  <option value="eng-50">English 50 WPM</option>
+                  <option value="eng-60">English 60 WPM</option>
+                  <option value="mar-30">Marathi 30 WPM</option>
+                  <option value="mar-40">Marathi 40 WPM</option>
+                  <option value="hin-30">Hindi 30 WPM</option>
+                  <option value="hin-40">Hindi 40 WPM</option>
                 </select>
               </div>
-              <div class="form-group" style="margin:0;">
-                <select id="filterSpeed" class="form-control">
-                  <option value="">All Speeds</option>
-                  <option value="30">30 WPM</option>
-                  <option value="40">40 WPM</option>
-                  <option value="50">50 WPM</option>
-                  <option value="60">60 WPM</option>
-                </select>
+
+              <!-- Row 2: Language and WPM Speed Filter -->
+              <div class="form-row-2 passage-filter-row">
+                <div class="form-group" style="margin:0;">
+                  <label for="filterLang">2. Language Wise Filter</label>
+                  <select id="filterLang" class="form-control">
+                    <option value="">All Languages</option>
+                    <option value="eng">English</option>
+                    <option value="mar">Marathi</option>
+                    <option value="hin">Hindi</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label for="filterSpeed">WPM Speed Filter</label>
+                  <select id="filterSpeed" class="form-control">
+                    <option value="">All Speeds</option>
+                    <option value="30">30 WPM</option>
+                    <option value="40">40 WPM</option>
+                    <option value="50">50 WPM</option>
+                    <option value="60">60 WPM</option>
+                  </select>
+                </div>
               </div>
+
+              <!-- Row 3: Passage Name Search & Date Filter -->
+              <div class="form-row-3 passage-filter-row">
+                <div class="form-group" style="margin:0;">
+                  <label for="filterQuery">3. Passage Name / Text Search</label>
+                  <input id="filterQuery" class="form-control" type="text" placeholder="Search passage name or text..." />
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label for="filterPassageFromDate">From Date (Added)</label>
+                  <input id="filterPassageFromDate" class="form-control" type="date" />
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label for="filterPassageToDate">To Date (Added)</label>
+                  <input id="filterPassageToDate" class="form-control" type="date" />
+                </div>
+              </div>
+
+              <!-- Action Buttons -->
+              <div class="passage-filter-actions">
+                <button type="button" id="applyPassageFilterBtn" class="btn btn-sm btn-primary">Apply Filter</button>
+                <button type="button" id="searchPassageBtn" class="btn btn-sm btn-ghost">🔍 Search</button>
+                <button type="button" id="resetPassageFilterBtn" class="btn btn-sm btn-danger">Reset Filter</button>
+              </div>
+            </div>
+
+            <!-- Filter Result Summary -->
+            <div class="passage-result-summary">
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span class="badge badge-info" id="totalPassagesSummaryBadge">Total Passages: 0</span>
+                <span class="badge badge-pass" id="filteredPassagesSummaryBadge">Filtered Results: 0</span>
+              </div>
+              <div id="passageActiveChips" class="passage-active-chips"></div>
             </div>
 
             <div class="result-table-wrap">
@@ -599,10 +683,12 @@
                 <thead>
                   <tr>
                     <th>ID</th>
-                    <th>Title</th>
+                    <th>Passage Name</th>
+                    <th>Group Name</th>
                     <th>Language</th>
-                    <th>Speed</th>
+                    <th>WPM Speed</th>
                     <th>Words</th>
+                    <th>Added Date</th>
                     <th>Status</th>
                     <th>Actions</th>
                   </tr>
@@ -1012,6 +1098,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin.js?v=20"></script>
+  <script type="module" src="/js/admin.js?v=21"></script>
 </body>
 </html>

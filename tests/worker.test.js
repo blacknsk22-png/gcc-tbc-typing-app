@@ -456,6 +456,50 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     assert.equal(wRemaining.length, 1);
     assert.equal(wRemaining[0].id, wa4);
     assert.equal(wRemaining[0].studentId, 'WDEL02');
+
+    // 12. Worker D1: Speed Passages group-wise counts (8 groups), auto add/delete & multi-filters
+    const wInitP = (await callWorker(d1, '/api/admin/passages', { headers: { 'X-Admin-Token': adminToken } })).json;
+    assert.equal(wInitP.groupCounts.length, 8);
+    assert.equal(wInitP.groupCounts.reduce((s, g) => s + g.count, 0), wInitP.totalCount);
+    const wEng40Before = wInitP.groupCounts.find((g) => g.key === 'eng-40').count;
+
+    const wAddP = await callWorker(d1, '/api/admin/passages', {
+      method: 'POST',
+      headers: { 'X-Admin-Token': adminToken },
+      body: {
+        title: 'WorkerGroupProbe2027',
+        language: 'eng',
+        speed: 40,
+        content: 'Cloudflare D1 automatic group count probe text for typing exam portal.',
+        isActive: true
+      }
+    });
+    assert.equal(wAddP.status, 201);
+    const wProbeId = wAddP.json.passage.id;
+
+    const wFilt = (
+      await callWorker(d1, `/api/admin/passages?group=eng-40&q=WorkerGroupProbe2027&fromDate=${todayIst}&toDate=${todayIst}`, {
+        headers: { 'X-Admin-Token': adminToken }
+      })
+    ).json;
+    assert.equal(wFilt.filteredCount, 1);
+    assert.equal(wFilt.totalCount, wInitP.totalCount + 1);
+    assert.equal(wFilt.groupCounts.find((g) => g.key === 'eng-40').count, wEng40Before + 1);
+
+    const wPast = (
+      await callWorker(d1, '/api/admin/passages?fromDate=2020-01-01&toDate=2020-01-02', {
+        headers: { 'X-Admin-Token': adminToken }
+      })
+    ).json;
+    assert.equal(wPast.filteredCount, 0);
+
+    await callWorker(d1, `/api/admin/passages/${wProbeId}`, {
+      method: 'DELETE',
+      headers: { 'X-Admin-Token': adminToken }
+    });
+    const wAfterDelP = (await callWorker(d1, '/api/admin/passages', { headers: { 'X-Admin-Token': adminToken } })).json;
+    assert.equal(wAfterDelP.totalCount, wInitP.totalCount);
+    assert.equal(wAfterDelP.groupCounts.find((g) => g.key === 'eng-40').count, wEng40Before);
   } finally {
     sqlite.close();
   }

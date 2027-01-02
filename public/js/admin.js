@@ -921,54 +921,325 @@ document.getElementById('institutesEditorGrid').addEventListener('click', async 
   }
 });
 
-// --- Passages CRUD ---
-async function loadPassages() {
-  const q = document.getElementById('filterQuery').value.trim();
-  const language = document.getElementById('filterLang').value;
-  const speed = document.getElementById('filterSpeed').value;
-  const params = new URLSearchParams();
-  if (q) params.set('q', q);
-  if (language) params.set('language', language);
-  if (speed) params.set('speed', speed);
+// --- Passages CRUD, Group Wise Counts & Structured Filter ---
+const PASSAGE_GROUPS = [
+  { key: 'eng-30', label: 'English 30 WPM', language: 'eng', speed: 30 },
+  { key: 'eng-40', label: 'English 40 WPM', language: 'eng', speed: 40 },
+  { key: 'eng-50', label: 'English 50 WPM', language: 'eng', speed: 50 },
+  { key: 'eng-60', label: 'English 60 WPM', language: 'eng', speed: 60 },
+  { key: 'mar-30', label: 'Marathi 30 WPM', language: 'mar', speed: 30 },
+  { key: 'mar-40', label: 'Marathi 40 WPM', language: 'mar', speed: 40 },
+  { key: 'hin-30', label: 'Hindi 30 WPM', language: 'hin', speed: 30 },
+  { key: 'hin-40', label: 'Hindi 40 WPM', language: 'hin', speed: 40 }
+];
+const PASSAGE_GROUP_MAP = new Map(PASSAGE_GROUPS.map((g) => [g.key, g]));
+let cachedGroupCounts = PASSAGE_GROUPS.map((g) => ({ ...g, count: 0 }));
+let cachedTotalPassagesCount = 0;
 
-  const data = await apiJson(`/api/admin/passages?${params.toString()}`);
-  cachedPassages = data.passages || [];
-  document.getElementById('passageCountBadge').textContent = String(cachedPassages.length);
-
-  const tbody = document.getElementById('passagesTableBody');
-  if (cachedPassages.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);">No passages found.</td></tr>';
-    return;
-  }
-
-  tbody.innerHTML = cachedPassages
-    .map(
-      (p) => `
-      <tr>
-        <td>#${p.id}</td>
-        <td><strong>${escapeHtml(p.title)}</strong></td>
-        <td>${escapeHtml(LANGUAGE_LABELS[p.language] || p.language)}</td>
-        <td>${p.speed} WPM</td>
-        <td>${p.wordCount}</td>
-        <td>
-          <span class="badge ${p.isActive ? 'badge-pass' : 'badge-fail'}">
-            ${p.isActive ? 'Active' : 'Hidden'}
-          </span>
-        </td>
-        <td style="white-space:nowrap;">
-          <a class="btn btn-sm btn-ghost" href="/${p.language}/yes/${p.speed}/?passageId=${p.id}" target="_blank">Test</a>
-          <button type="button" class="btn btn-sm btn-primary edit-btn" data-id="${p.id}">Edit</button>
-          <button type="button" class="btn btn-sm btn-danger delete-btn" data-id="${p.id}">Delete</button>
-        </td>
-      </tr>
-    `
-    )
-    .join('');
+function formatPassageGroupName(language, speed) {
+  const found = PASSAGE_GROUP_MAP.get(`${language}-${speed}`);
+  if (found) return found.label;
+  return `${LANGUAGE_LABELS[language] || language} ${speed} WPM`;
 }
 
-document.getElementById('filterQuery').addEventListener('input', loadPassages);
-document.getElementById('filterLang').addEventListener('change', loadPassages);
-document.getElementById('filterSpeed').addEventListener('change', loadPassages);
+function formatPassageAddedDate(isoStr) {
+  if (!isoStr) return '—';
+  const ms = Date.parse(isoStr);
+  if (!Number.isFinite(ms)) return '—';
+  return new Date(ms).toLocaleDateString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
+}
+
+function getSelectedGroupKey() {
+  const gVal = document.getElementById('filterGroup')?.value || '';
+  if (gVal) return gVal;
+  const lang = document.getElementById('filterLang')?.value || '';
+  const speed = document.getElementById('filterSpeed')?.value || '';
+  if (lang && speed) {
+    const k = `${lang}-${speed}`;
+    if (PASSAGE_GROUP_MAP.has(k)) return k;
+  }
+  return '';
+}
+
+function renderPassageGroupStats(groupCounts, totalCount) {
+  cachedGroupCounts = Array.isArray(groupCounts) && groupCounts.length > 0
+    ? groupCounts
+    : PASSAGE_GROUPS.map((g) => ({ ...g, count: 0 }));
+  cachedTotalPassagesCount = Number.isFinite(Number(totalCount)) ? Number(totalCount) : 0;
+
+  const activeKey = getSelectedGroupKey();
+  const langOnly = !activeKey ? (document.getElementById('filterLang')?.value || '') : '';
+  const speedOnly = !activeKey ? (document.getElementById('filterSpeed')?.value || '') : '';
+  const isAllActive = !activeKey && !langOnly && !speedOnly;
+
+  const cardsEl = document.getElementById('passageGroupCards');
+  if (cardsEl) {
+    const allCard = `
+      <button type="button" class="passage-group-card ${isAllActive ? 'active' : ''}" data-group="">
+        <span class="passage-group-name">All Groups</span>
+        <span class="passage-group-count">${cachedTotalPassagesCount}</span>
+        <span class="passage-group-sub">Total Passages</span>
+      </button>
+    `;
+    const groupCardsHtml = cachedGroupCounts
+      .map(
+        (g) => `
+        <button type="button" class="passage-group-card ${activeKey === g.key ? 'active' : ''}" data-group="${escapeHtml(g.key)}">
+          <span class="passage-group-name">${escapeHtml(g.label)}</span>
+          <span class="passage-group-count">${g.count}</span>
+          <span class="passage-group-sub">Passages Available</span>
+        </button>
+      `
+      )
+      .join('');
+    cardsEl.innerHTML = allCard + groupCardsHtml;
+  }
+
+  const pillsEl = document.getElementById('passageGroupPills');
+  if (pillsEl) {
+    const allPill = `
+      <button type="button" class="passage-pill ${isAllActive ? 'active' : ''}" data-group="">
+        <span>All Groups</span>
+        <span class="pill-count">${cachedTotalPassagesCount}</span>
+      </button>
+    `;
+    const groupPillsHtml = cachedGroupCounts
+      .map(
+        (g) => `
+        <button type="button" class="passage-pill ${activeKey === g.key ? 'active' : ''}" data-group="${escapeHtml(g.key)}">
+          <span>${escapeHtml(g.label)}</span>
+          <span class="pill-count">${g.count}</span>
+        </button>
+      `
+      )
+      .join('');
+    pillsEl.innerHTML = allPill + groupPillsHtml;
+  }
+
+  const summaryBody = document.getElementById('passageGroupSummaryBody');
+  if (summaryBody) {
+    summaryBody.innerHTML =
+      cachedGroupCounts
+        .map(
+          (g) => `
+          <tr style="${activeKey === g.key ? 'background:#eff6ff;' : ''}">
+            <td><strong>${escapeHtml(g.label)}</strong></td>
+            <td>${escapeHtml(LANGUAGE_LABELS[g.language] || g.language)}</td>
+            <td>${g.speed} WPM</td>
+            <td style="text-align:right;font-weight:800;color:#1d4ed8;">${g.count}</td>
+            <td style="white-space:nowrap;">
+              <button type="button" class="btn btn-sm btn-ghost group-view-btn" data-group="${escapeHtml(g.key)}">View</button>
+              <button type="button" class="btn btn-sm btn-primary group-add-btn" data-group="${escapeHtml(g.key)}">+ Add</button>
+            </td>
+          </tr>
+        `
+        )
+        .join('') +
+      `<tr style="background:#f1f5f9;font-weight:700;">
+         <td colspan="3">Total (All 8 Groups)</td>
+         <td style="text-align:right;color:#0f172a;">${cachedTotalPassagesCount}</td>
+         <td><button type="button" class="btn btn-sm btn-ghost group-view-btn" data-group="">Show All</button></td>
+       </tr>`;
+  }
+}
+
+function renderPassageFilterSummary(totalCount, filteredCount) {
+  const totalBadge = document.getElementById('totalPassagesSummaryBadge');
+  const filtBadge = document.getElementById('filteredPassagesSummaryBadge');
+  const chipsEl = document.getElementById('passageActiveChips');
+  if (totalBadge) totalBadge.textContent = `Total Passages: ${totalCount}`;
+  if (filtBadge) filtBadge.textContent = `Filtered Results: ${filteredCount}`;
+
+  if (!chipsEl) return;
+  const chips = [];
+  const grp = document.getElementById('filterGroup')?.value || '';
+  const lang = document.getElementById('filterLang')?.value || '';
+  const speed = document.getElementById('filterSpeed')?.value || '';
+  const q = (document.getElementById('filterQuery')?.value || '').trim();
+  const fromDate = document.getElementById('filterPassageFromDate')?.value || '';
+  const toDate = document.getElementById('filterPassageToDate')?.value || '';
+
+  if (grp) chips.push(`Group: ${PASSAGE_GROUP_MAP.get(grp)?.label || grp}`);
+  if (lang) chips.push(`Language: ${LANGUAGE_LABELS[lang] || lang}`);
+  if (speed) chips.push(`Speed: ${speed} WPM`);
+  if (q) chips.push(`Search: "${q}"`);
+  if (fromDate) chips.push(`From: ${fromDate}`);
+  if (toDate) chips.push(`To: ${toDate}`);
+
+  chipsEl.innerHTML =
+    chips.length > 0
+      ? chips.map((c) => `<span class="badge badge-info">${escapeHtml(c)}</span>`).join('')
+      : '<span style="font-size:12px;color:var(--muted);">Showing all groups (No filter active)</span>';
+}
+
+function selectPassageGroup(groupKey) {
+  const gEl = document.getElementById('filterGroup');
+  const lEl = document.getElementById('filterLang');
+  const sEl = document.getElementById('filterSpeed');
+  if (gEl) gEl.value = groupKey || '';
+  if (groupKey && PASSAGE_GROUP_MAP.has(groupKey)) {
+    const g = PASSAGE_GROUP_MAP.get(groupKey);
+    if (lEl) lEl.value = g.language;
+    if (sEl) sEl.value = String(g.speed);
+  } else {
+    if (lEl) lEl.value = '';
+    if (sEl) sEl.value = '';
+  }
+  loadPassages();
+}
+
+function openAddPassageForGroup(groupKey) {
+  resetPassageForm();
+  const targetKey = groupKey || getSelectedGroupKey();
+  if (targetKey && PASSAGE_GROUP_MAP.has(targetKey)) {
+    const g = PASSAGE_GROUP_MAP.get(targetKey);
+    document.getElementById('pLang').value = g.language;
+    document.getElementById('pSpeed').value = String(g.speed);
+  } else {
+    const lang = document.getElementById('filterLang')?.value || '';
+    const speed = document.getElementById('filterSpeed')?.value || '';
+    if (lang) document.getElementById('pLang').value = lang;
+    if (speed) document.getElementById('pSpeed').value = speed;
+  }
+  switchTab('addTab');
+  document.getElementById('pTitle')?.focus();
+}
+
+async function loadPassages() {
+  try {
+    const group = document.getElementById('filterGroup')?.value || '';
+    const language = document.getElementById('filterLang')?.value || '';
+    const speed = document.getElementById('filterSpeed')?.value || '';
+    const q = (document.getElementById('filterQuery')?.value || '').trim();
+    const fromDate = document.getElementById('filterPassageFromDate')?.value || '';
+    const toDate = document.getElementById('filterPassageToDate')?.value || '';
+    const params = new URLSearchParams();
+    if (group) params.set('group', group);
+    if (language) params.set('language', language);
+    if (speed) params.set('speed', speed);
+    if (q) params.set('q', q);
+    if (fromDate) params.set('fromDate', fromDate);
+    if (toDate) params.set('toDate', toDate);
+
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const data = await apiJson(`/api/admin/passages${qs}`);
+    cachedPassages = data.passages || [];
+
+    const fallbackCounts = PASSAGE_GROUPS.map((g) => ({
+      ...g,
+      count: cachedPassages.filter((p) => p.language === g.language && Number(p.speed) === g.speed).length
+    }));
+    const groupCounts = Array.isArray(data.groupCounts) ? data.groupCounts : fallbackCounts;
+    const totalCount = Number.isFinite(Number(data.totalCount)) ? Number(data.totalCount) : cachedPassages.length;
+    const filteredCount = Number.isFinite(Number(data.filteredCount)) ? Number(data.filteredCount) : cachedPassages.length;
+
+    document.getElementById('passageCountBadge').textContent = String(totalCount);
+    renderPassageGroupStats(groupCounts, totalCount);
+    renderPassageFilterSummary(totalCount, filteredCount);
+
+    const tbody = document.getElementById('passagesTableBody');
+    if (cachedPassages.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted);">No passages match the selected filter.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = cachedPassages
+      .map(
+        (p) => `
+        <tr>
+          <td>#${p.id}</td>
+          <td><strong>${escapeHtml(p.title)}</strong></td>
+          <td><span class="badge badge-info">${escapeHtml(formatPassageGroupName(p.language, p.speed))}</span></td>
+          <td>${escapeHtml(LANGUAGE_LABELS[p.language] || p.language)}</td>
+          <td>${p.speed} WPM</td>
+          <td>${p.wordCount}</td>
+          <td style="font-size:12px;white-space:nowrap;">${escapeHtml(formatPassageAddedDate(p.createdAt))}</td>
+          <td>
+            <span class="badge ${p.isActive ? 'badge-pass' : 'badge-fail'}">
+              ${p.isActive ? 'Active' : 'Hidden'}
+            </span>
+          </td>
+          <td style="white-space:nowrap;">
+            <a class="btn btn-sm btn-ghost" href="/${p.language}/yes/${p.speed}/?passageId=${p.id}" target="_blank">Test</a>
+            <button type="button" class="btn btn-sm btn-primary edit-btn" data-id="${p.id}">Edit</button>
+            <button type="button" class="btn btn-sm btn-danger delete-btn" data-id="${p.id}">Delete</button>
+          </td>
+        </tr>
+      `
+      )
+      .join('');
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+}
+
+document.getElementById('filterGroup')?.addEventListener('change', (e) => {
+  selectPassageGroup(e.target.value);
+});
+document.getElementById('filterLang')?.addEventListener('change', () => {
+  const gEl = document.getElementById('filterGroup');
+  const lang = document.getElementById('filterLang').value;
+  const speed = document.getElementById('filterSpeed').value;
+  if (gEl) gEl.value = lang && speed && PASSAGE_GROUP_MAP.has(`${lang}-${speed}`) ? `${lang}-${speed}` : '';
+  loadPassages();
+});
+document.getElementById('filterSpeed')?.addEventListener('change', () => {
+  const gEl = document.getElementById('filterGroup');
+  const lang = document.getElementById('filterLang').value;
+  const speed = document.getElementById('filterSpeed').value;
+  if (gEl) gEl.value = lang && speed && PASSAGE_GROUP_MAP.has(`${lang}-${speed}`) ? `${lang}-${speed}` : '';
+  loadPassages();
+});
+document.getElementById('filterQuery')?.addEventListener('input', loadPassages);
+document.getElementById('filterQuery')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    loadPassages();
+  }
+});
+document.getElementById('filterPassageFromDate')?.addEventListener('change', loadPassages);
+document.getElementById('filterPassageToDate')?.addEventListener('change', loadPassages);
+document.getElementById('applyPassageFilterBtn')?.addEventListener('click', loadPassages);
+document.getElementById('searchPassageBtn')?.addEventListener('click', loadPassages);
+document.getElementById('resetPassageFilterBtn')?.addEventListener('click', () => {
+  if (document.getElementById('filterGroup')) document.getElementById('filterGroup').value = '';
+  document.getElementById('filterLang').value = '';
+  document.getElementById('filterSpeed').value = '';
+  document.getElementById('filterQuery').value = '';
+  if (document.getElementById('filterPassageFromDate')) document.getElementById('filterPassageFromDate').value = '';
+  if (document.getElementById('filterPassageToDate')) document.getElementById('filterPassageToDate').value = '';
+  loadPassages();
+});
+
+document.getElementById('passageGroupCards')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.passage-group-card');
+  if (!btn) return;
+  selectPassageGroup(btn.dataset.group || '');
+});
+document.getElementById('passageGroupPills')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.passage-pill');
+  if (!btn) return;
+  selectPassageGroup(btn.dataset.group || '');
+});
+document.getElementById('passageGroupSummaryBody')?.addEventListener('click', (e) => {
+  const viewBtn = e.target.closest('.group-view-btn');
+  if (viewBtn) {
+    selectPassageGroup(viewBtn.dataset.group || '');
+    return;
+  }
+  const addBtn = e.target.closest('.group-add-btn');
+  if (addBtn) {
+    openAddPassageForGroup(addBtn.dataset.group || '');
+  }
+});
+document.getElementById('addPassageInGroupBtn')?.addEventListener('click', () => {
+  openAddPassageForGroup('');
+});
 
 document.getElementById('passagesTableBody').addEventListener('click', async (e) => {
   const editBtn = e.target.closest('.edit-btn');
