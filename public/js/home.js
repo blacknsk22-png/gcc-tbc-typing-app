@@ -94,13 +94,13 @@ function updateDailyBadgeText() {
   if (!el || !currentStudent) return;
   const mins = Number(currentStudent.dailyAccessMinutes) || 0;
   if (mins <= 0) {
-    el.textContent = 'Online Time: Full Day';
-    el.className = 'badge badge-pass';
+    el.textContent = '🕒 Online Time: Full Day';
+    el.className = 'v2-timer-pill';
     return;
   }
   const hLabel = mins === 90 ? '1.5 Hr' : `${mins / 60} Hr`;
-  el.textContent = `Today: ${formatClockHms(dailyRemainingLocal ?? 0)} / ${hLabel}`;
-  el.className = (dailyRemainingLocal ?? 0) <= 300 ? 'badge badge-fail' : 'badge badge-pass';
+  el.textContent = `🕒 Today: ${formatClockHms(dailyRemainingLocal ?? 0)} / ${hLabel}`;
+  el.className = (dailyRemainingLocal ?? 0) <= 300 ? 'v2-timer-pill danger' : 'v2-timer-pill';
 }
 
 function startStudentDailyMonitor(student) {
@@ -162,16 +162,13 @@ function applyAssignedSubjectConstraints() {
   if (step3Title) step3Title.textContent = `Practice with time limit of ${examMinutes} minutes?`;
   if (timedYesOpt) timedYesOpt.textContent = `Yes (${examMinutes} Minutes Timed Exam)`;
 
-  const dailyBadge = '<span id="dailyQuotaBadge" class="badge badge-pass">Online Time: Full Day</span>';
   const examBadge = currentStudent?.isHandicap
-    ? '<span class="badge badge-fail">Handicap: 10 Min Exam</span>'
-    : '<span class="badge badge-info">Exam: 7 Min</span>';
+    ? '<span class="v2-exam-chip handicap">Handicap: 10 Min Exam</span>'
+    : '<span class="v2-exam-chip">Exam Time: 7 Min</span>';
   document.getElementById('bannerSubjects').innerHTML =
-    dailyBadge +
-    examBadge +
     allowed
-      .map((code) => `<span class="badge badge-info">${escapeHtml(formatSubjectLabel(code))}</span>`)
-      .join('');
+      .map((code) => `<span class="v2-subject-pill">⌨ ${escapeHtml(formatSubjectLabel(code))}</span>`)
+      .join('') + examBadge;
   updateDailyBadgeText();
 
   let firstAvailableLang = null;
@@ -280,12 +277,26 @@ function showAuthenticatedUI(student) {
   document.getElementById('bannerInstPhoto').src = student.institutePhoto || '';
 
   const hdrPhoto = document.getElementById('headerInstPhoto');
+  const hdrDiv = document.getElementById('headerDivider');
   if (student.institutePhoto) {
     hdrPhoto.src = student.institutePhoto;
     hdrPhoto.style.display = 'block';
+    if (hdrDiv) hdrDiv.style.display = 'block';
   }
   document.getElementById('headerTitle').textContent = student.instituteName;
   document.getElementById('headerSubtitle').textContent = `${student.instituteAddress} • GCC-TBC Typing Practice`;
+
+  // Show student's own photo when available; otherwise show institute logo neatly
+  const stuPhoto = document.getElementById('bannerStuPhoto');
+  const instPhotoFallback = document.getElementById('bannerInstPhoto');
+  if (student.photoData && stuPhoto && instPhotoFallback) {
+    stuPhoto.src = student.photoData;
+    stuPhoto.style.display = 'block';
+    instPhotoFallback.style.display = 'none';
+  } else if (stuPhoto && instPhotoFallback) {
+    stuPhoto.style.display = 'none';
+    instPhotoFallback.style.display = 'block';
+  }
 
   renderStudentExtras(student);
   applyAssignedSubjectConstraints();
@@ -308,6 +319,8 @@ function showLoginUI() {
   studentLoginView.style.display = 'block';
   practiceSetupView.style.display = 'none';
   document.getElementById('headerInstPhoto').style.display = 'none';
+  const hdrDiv = document.getElementById('headerDivider');
+  if (hdrDiv) hdrDiv.style.display = 'none';
   document.getElementById('headerTitle').textContent = 'GCC-TBC → Typing Practice';
   document.getElementById('headerSubtitle').textContent =
     'Samarth Computer Typing Institute, Ashoknagar, Satpur, Nashik & Sumit Computer Typing Institute, Pawan Nagar, Nashik';

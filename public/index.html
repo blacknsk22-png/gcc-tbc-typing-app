@@ -6,24 +6,25 @@
   <title>GCC-TBC Typing Practice — Developer by SURAJ PRAJAPATI</title>
   <meta name="author" content="SURAJ PRAJAPATI" />
   <meta name="description" content="Samarth &amp; Sumit Computer Typing Institutes — GCC-TBC Speed Typing Practice Portal. Developer by SURAJ PRAJAPATI." />
-  <link rel="stylesheet" href="/css/style.css?v=19" />
+  <link rel="stylesheet" href="/css/style.css?v=22" />
 </head>
 <body>
-  <div class="page-wrap student-home-wrap">
-    <div class="card">
-      <div class="card-header">
-        <div style="display:flex;align-items:center;gap:12px;">
-          <img id="headerInstPhoto" class="institute-avatar-sm" style="display:none;" alt="Institute" />
-          <div>
+  <div class="page-wrap student-home-wrap student-home-v2">
+    <div class="card v2-shell-card">
+      <div class="card-header v2-header">
+        <div class="v2-header-left">
+          <img id="headerInstPhoto" class="institute-avatar-sm v2-inst-logo" style="display:none;" alt="Institute" />
+          <div class="v2-header-divider" id="headerDivider" style="display:none;"></div>
+          <div class="v2-header-text">
             <h2 id="headerTitle">GCC-TBC → Typing Practice</h2>
-            <div class="subtitle" id="headerSubtitle">
+            <div class="subtitle v2-subtitle" id="headerSubtitle">
               Samarth Computer Typing Institute, Ashoknagar, Satpur, Nashik &amp; Sumit Computer Typing Institute, Pawan Nagar, Nashik
             </div>
           </div>
         </div>
-        <div class="header-right">
-          <span class="dev-badge">Developer by SURAJ PRAJAPATI</span>
-          <a href="/admin" class="btn btn-sm btn-white-outline">Admin Panel</a>
+        <div class="header-right v2-header-right">
+          <span class="dev-badge v2-dev-badge"><span>Developer by</span><strong>SURAJ PRAJAPATI</strong></span>
+          <a href="/admin" class="btn btn-sm v2-admin-btn">⚙ Admin Panel</a>
         </div>
       </div>
 
@@ -80,43 +81,42 @@
         <section id="practiceSetupView" style="display:none;">
           <div class="student-dashboard-grid">
             <aside class="student-sidebar">
-              <div class="student-banner">
-                <div class="student-banner-info">
-                  <div style="display:flex;align-items:center;gap:10px;width:100%;">
-                    <img id="bannerInstPhoto" class="institute-avatar" alt="Institute" />
-                    <img id="bannerStuPhoto" class="student-avatar" style="display:none;" alt="Student" />
-                    <div style="min-width:0;flex:1;">
-                      <div style="font-weight:700;font-size:15px;" id="bannerStudentName">—</div>
-                      <div style="font-size:12px;color:var(--muted);" id="bannerInstituteInfo">—</div>
+              <div class="student-banner v2-profile-card">
+                <div class="v2-profile-top">
+                  <img id="bannerInstPhoto" class="institute-avatar v2-profile-inst-fallback" alt="Institute" />
+                  <img id="bannerStuPhoto" class="student-avatar v2-profile-photo" style="display:none;" alt="Student" />
+                  <div class="v2-profile-meta">
+                    <div class="v2-student-name" id="bannerStudentName">—</div>
+                    <div class="v2-inst-info" id="bannerInstituteInfo">—</div>
+                    <div class="v2-quota-slot" id="dailyQuotaSlot">
+                      <span id="dailyQuotaBadge" class="v2-timer-pill">Online Time: Full Day</span>
                     </div>
                   </div>
-                  <div class="subject-badges-row" id="bannerSubjects"></div>
                 </div>
-                <button type="button" id="studentLogoutBtn" class="btn btn-sm btn-ghost student-logout-btn">Logout</button>
+                <div class="v2-subjects-grid" id="bannerSubjects"></div>
+                <div class="v2-logout-wrap">
+                  <button type="button" id="studentLogoutBtn" class="btn btn-sm v2-logout-btn">↪ Logout</button>
+                </div>
               </div>
 
-              <div id="studentFeePendingCard" class="fee-alert-card fee-alert-pending" style="display:none;">
-                <div>
-                  <strong>⚠ Fees Pending Reminder:</strong>
-                  <span id="studentFeePendingText">Aapki remaining fees pending hai.</span>
-                  <div style="font-size:12px;margin-top:3px;" id="studentFeePendingSub"></div>
-                </div>
-                <span class="badge badge-fail" id="studentFeePendingBadge">Remaining: ₹0</span>
+              <div id="studentFeePendingCard" class="v2-fee-pending-card" style="display:none;">
+                <div class="v2-fee-pending-title">📢 Fees Pending Reminder</div>
+                <div class="v2-fee-pending-msg" id="studentFeePendingText">Aapki remaining fees pending hai.</div>
+                <div class="v2-fee-pending-sub" id="studentFeePendingSub"></div>
+                <div class="v2-fee-pending-pill" id="studentFeePendingBadge">Remaining: ₹0</div>
               </div>
 
-              <div id="studentFeePaidCard" class="fee-alert-card fee-alert-paid" style="display:none;">
-                <div>
-                  <strong>✅ Fees Paid in Full!</strong>
-                  <span id="studentFeePaidText">Official Class Fees Receipt taiyar hai.</span>
-                </div>
-                <button type="button" id="openMyReceiptBtn" class="btn btn-sm btn-success">🧾 View / Download Fees Receipt</button>
+              <div id="studentFeePaidCard" class="v2-fee-paid-card" style="display:none;">
+                <div class="v2-fee-paid-title">✅ Fees Paid in Full!</div>
+                <div class="v2-fee-paid-msg" id="studentFeePaidText">Official Class Fees Receipt taiyar hai.</div>
+                <button type="button" id="openMyReceiptBtn" class="btn btn-sm btn-success" style="width:100%;margin-top:8px;">🧾 View / Download Fees Receipt</button>
               </div>
 
               <div id="studentNoticesBox" class="notice-board" style="display:none;"></div>
             </aside>
 
-            <div class="student-setup-main">
-              <div class="stepper" id="stepper">
+            <div class="student-setup-main v2-setup-main">
+              <div class="stepper v2-stepper" id="stepper">
                 <div class="step active" data-step="1">
                   <div class="bubble">1</div>
                   <span class="label">Language</span>
@@ -135,35 +135,35 @@
                 </div>
               </div>
 
-              <div class="progress-wrap">
+              <div class="progress-wrap v2-progress-wrap">
                 <div class="progress-bar" id="progressBar"></div>
               </div>
 
               <form id="setupForm">
             <!-- Step 1 -->
             <div class="step-pane active" data-step="1">
-              <h4 class="pane-title">Choose your language</h4>
-              <p class="pane-desc">Pick the language you want to practice in.</p>
-              <div class="option-grid" id="languageOptionGrid">
-                <label class="radio-card selected" data-lang-card="eng">
+              <div class="v2-pane-banner">📖 Choose your language</div>
+              <p class="pane-desc v2-pane-desc">Pick the language you want to practice in.</p>
+              <div class="option-grid v2-option-grid" id="languageOptionGrid">
+                <label class="radio-card v2-lang-card selected" data-lang-card="eng">
                   <input type="radio" name="language" value="eng" checked />
                   <div>
                     <strong>English</strong>
-                    <div style="font-size:12px;color:var(--muted)" id="langHintEng">30 / 40 / 50 / 60 WPM</div>
+                    <div class="v2-lang-hint" id="langHintEng">30 / 40 / 50 / 60 WPM</div>
                   </div>
                 </label>
-                <label class="radio-card" data-lang-card="mar">
+                <label class="radio-card v2-lang-card" data-lang-card="mar">
                   <input type="radio" name="language" value="mar" />
                   <div>
                     <strong>Marathi</strong>
-                    <div style="font-size:12px;color:var(--muted)" id="langHintMar">30 / 40 WPM (ISM)</div>
+                    <div class="v2-lang-hint" id="langHintMar">30 / 40 WPM (ISM)</div>
                   </div>
                 </label>
-                <label class="radio-card" data-lang-card="hin">
+                <label class="radio-card v2-lang-card" data-lang-card="hin">
                   <input type="radio" name="language" value="hin" />
                   <div>
                     <strong>Hindi</strong>
-                    <div style="font-size:12px;color:var(--muted)" id="langHintHin">30 / 40 WPM</div>
+                    <div class="v2-lang-hint" id="langHintHin">30 / 40 WPM</div>
                   </div>
                 </label>
               </div>
@@ -171,19 +171,19 @@
 
             <!-- Step 2 -->
             <div class="step-pane" data-step="2">
-              <h4 class="pane-title">Select target speed</h4>
-              <p class="pane-desc">Choose your GCC-TBC examination speed category.</p>
+              <div class="v2-pane-banner">⚡ Select target speed</div>
+              <p class="pane-desc v2-pane-desc">Choose your GCC-TBC examination speed category.</p>
               <div class="form-group">
-                <select id="speedSelect" class="form-control"></select>
+                <select id="speedSelect" class="form-control v2-select"></select>
               </div>
             </div>
 
             <!-- Step 3 -->
             <div class="step-pane" data-step="3">
-              <h4 class="pane-title" id="step3Title">Practice with time limit of 7 minutes?</h4>
-              <p class="pane-desc" id="step3Desc">Yes starts your assigned exam countdown; No runs an open stopwatch.</p>
+              <div class="v2-pane-banner" id="step3Title">⏱ Practice with time limit of 7 minutes?</div>
+              <p class="pane-desc v2-pane-desc" id="step3Desc">Yes starts your assigned exam countdown; No runs an open stopwatch.</p>
               <div class="form-group">
-                <select id="timedSelect" class="form-control">
+                <select id="timedSelect" class="form-control v2-select">
                   <option value="yes" id="timedYesOption">Yes (7 Minutes Timed Exam)</option>
                   <option value="no">No (Stopwatch Practice)</option>
                 </select>
@@ -192,10 +192,10 @@
 
             <!-- Step 4 -->
             <div class="step-pane" data-step="4">
-              <h4 class="pane-title">Ready to start?</h4>
-              <p class="pane-desc">Review your choices, pick a passage (or Random), and begin practice.</p>
+              <div class="v2-pane-banner">🚀 Ready to start?</div>
+              <p class="pane-desc v2-pane-desc">Review your choices, pick a passage (or Random), and begin practice.</p>
 
-              <ul class="review-list">
+              <ul class="review-list v2-review-list">
                 <li><strong>Language</strong><span id="reviewLang">English</span></li>
                 <li><strong>Speed</strong><span id="reviewSpeed">30 WPM</span></li>
                 <li><strong>Timed</strong><span id="reviewTimed">Yes</span></li>
@@ -203,19 +203,19 @@
 
               <div class="form-group">
                 <label for="passageSelect">Passage</label>
-                <select id="passageSelect" class="form-control">
+                <select id="passageSelect" class="form-control v2-select">
                   <option value="">Random Passage</option>
                 </select>
               </div>
             </div>
 
-            <div class="controls">
+            <div class="controls v2-controls">
               <button type="button" class="btn btn-ghost" id="prevBtn" style="visibility:hidden">‹ Back</button>
-              <button type="button" class="btn btn-primary" id="nextBtn">Next ›</button>
+              <button type="button" class="btn v2-next-btn" id="nextBtn">Next →</button>
             </div>
           </form>
 
-              <div class="stats-strip" style="margin-top:20px;padding-top:14px;border-top:1px solid var(--border);">
+              <div class="stats-strip v2-stats-strip">
                 <span id="statsText">Loading passages...</span>
                 <span>Developer by <strong>SURAJ PRAJAPATI</strong></span>
               </div>
@@ -245,6 +245,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/home.js?v=21"></script>
+  <script type="module" src="/js/home.js?v=22"></script>
 </body>
 </html>
