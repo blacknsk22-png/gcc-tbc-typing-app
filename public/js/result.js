@@ -64,36 +64,6 @@ async function loadResult() {
     document.getElementById('questionText').textContent = questionText;
     document.getElementById('answerDiff').innerHTML = evaluation.diffHtml || '<em>(No text typed)</em>';
 
-    const tabSummaryEl = document.getElementById('tabSpaceSummaryBox');
-    if (tabSummaryEl) {
-      const checks = Array.isArray(evaluation.paragraphTabChecks) ? evaluation.paragraphTabChecks : [];
-      const wordErr = Number(evaluation.wordMistakes ?? evaluation.mistakes ?? 0);
-      const tabErr = Number(evaluation.tabSpaceMistakes ?? 0);
-      if (checks.length > 0 || tabErr > 0) {
-        const escapeTxt = (s) =>
-          String(s ?? '')
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;');
-        const rowsHtml = checks
-          .map((c) =>
-            c.penalty > 0
-              ? `<span class="badge badge-fail">Para ${c.paragraph}: ${escapeTxt(c.reasons.join(', '))} (-1)</span>`
-              : `<span class="badge badge-pass">Para ${c.paragraph}: Tab OK (0)</span>`
-          )
-          .join(' ');
-        tabSummaryEl.innerHTML =
-          `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">` +
-          `<strong>Marking Breakdown:</strong>` +
-          `<span>Word Mistakes: <strong>${wordErr}</strong> &nbsp;|&nbsp; Tab / Space Mistakes: <strong>${tabErr}</strong> &nbsp;|&nbsp; Total Mistakes: <strong>${evaluation.mistakes}</strong></span>` +
-          `</div>` +
-          `<div style="display:flex;gap:6px;flex-wrap:wrap;">${rowsHtml}</div>`;
-        tabSummaryEl.style.display = 'block';
-      } else {
-        tabSummaryEl.style.display = 'none';
-      }
-    }
-
     const restartBtn = document.getElementById('restartBtn');
     const params = new URLSearchParams();
     params.set('language', attempt.language);
