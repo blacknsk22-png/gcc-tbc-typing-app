@@ -800,6 +800,11 @@ test('Bulk create students from Excel (.xlsx and .csv) with fees, subjects, and 
       const matching = (await pRes.json()).passages.filter((p) => p.wordCount === check.words);
       assert.ok(matching.length >= check.min, `Expected >= ${check.min} ${check.language}-${check.speed} ${check.words}w passages, got ${matching.length}`);
     }
+    const hin30Res = await fetch(`${app.baseUrl}/api/admin/passages?language=hin&speed=30`, {
+      headers: { Cookie: adminCookie }
+    });
+    const hin30Adv = (await hin30Res.json()).passages.filter((p) => p.wordCount >= 160 && p.wordCount <= 180);
+    assert.ok(hin30Adv.length >= 200, `Expected >= 200 hin-30 160-180w passages, got ${hin30Adv.length}`);
   } finally {
     await app.close();
   }
