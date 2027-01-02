@@ -95,11 +95,15 @@ async function loadResult() {
     }
 
     const restartBtn = document.getElementById('restartBtn');
-    const pqs = attempt.passageId ? `?passageId=${attempt.passageId}` : '';
-    restartBtn.href = `/${attempt.language}/${attempt.timed}/${attempt.speed}/${pqs}`;
+    const params = new URLSearchParams();
+    params.set('language', attempt.language);
+    params.set('timed', attempt.timed);
+    params.set('speed', String(attempt.speed));
+    if (attempt.passageId) params.set('passageId', String(attempt.passageId));
+    restartBtn.href = `practice.html?${params.toString()}`;
   } catch (err) {
     if (String(err.message).toLowerCase().includes('login')) {
-      window.location.replace('/');
+      window.location.replace('index.html');
       return;
     }
     errorBox.textContent = err.message;

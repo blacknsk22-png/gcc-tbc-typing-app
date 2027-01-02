@@ -436,9 +436,11 @@ function startPractice() {
   const timed = timedSelect.value || 'yes';
   const passageId = passageSelect.value;
   const params = new URLSearchParams();
+  params.set('language', lang);
+  params.set('timed', timed);
+  params.set('speed', speed);
   if (passageId) params.set('passageId', passageId);
-  const qs = params.toString();
-  window.location.href = `/${lang}/${timed}/${speed}/${qs ? `?${qs}` : ''}`;
+  window.location.href = `practice.html?${params.toString()}`;
 }
 
 document.querySelectorAll('.radio-card input[name="language"]').forEach((radio) => {

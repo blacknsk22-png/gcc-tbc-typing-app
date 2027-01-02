@@ -316,7 +316,7 @@ async function submitPractice() {
         studentName: config.student
       })
     });
-    window.location.href = `/result/?id=${res.attemptId}`;
+    window.location.href = `result.html?id=${res.attemptId}`;
   } catch (err) {
     submitted = false;
     submitBtn.disabled = false;
@@ -530,7 +530,7 @@ async function ensurePracticeAuth() {
       if (Array.isArray(s.subjects) && !s.subjects.includes(requestedSubject)) {
         overlay.classList.add('hidden');
         submitBtn.disabled = true;
-        errorBox.innerHTML = `Subject <strong>${escapeHtml(LANGUAGE_LABELS[config.language] || config.language)} ${config.speed} WPM</strong> is not assigned to your Student ID (<strong>${escapeHtml(s.studentId)}</strong>). <a href="/">Go back to Home</a>`;
+        errorBox.innerHTML = `Subject <strong>${escapeHtml(LANGUAGE_LABELS[config.language] || config.language)} ${config.speed} WPM</strong> is not assigned to your Student ID (<strong>${escapeHtml(s.studentId)}</strong>). <a href="index.html">Go back to Home</a>`;
         errorBox.style.display = 'block';
         return false;
       }
@@ -545,7 +545,7 @@ async function ensurePracticeAuth() {
   } catch {
     // not logged in
   }
-  window.location.replace('/');
+  window.location.replace('index.html');
   return false;
 }
 
