@@ -19,6 +19,7 @@ const studentLoginError = document.getElementById('studentLoginError');
 const REMEMBER_STU_ID_KEY = 'gcctbc_remember_student_id';
 
 const speedSelect = document.getElementById('speedSelect');
+const speedButtonsGrid = document.getElementById('speedButtonsGrid');
 const timedSelect = document.getElementById('timedSelect');
 const passageSelect = document.getElementById('passageSelect');
 const setupForm = document.getElementById('setupForm');
@@ -431,10 +432,21 @@ function selectedLanguage() {
 
 function populateSpeeds() {
   const lang = selectedLanguage();
-  const prev = speedSelect.value;
+  const prev = String(speedSelect.value || '');
   const speeds = getAllowedSpeedsForLanguage(lang);
-  speedSelect.innerHTML = speeds.map((s) => `<option value="${s}">${s} WPM</option>`).join('');
-  if (speeds.map(String).includes(prev)) speedSelect.value = prev;
+  const selectedSpd = speeds.map(String).includes(prev) ? prev : String(speeds[0] || 30);
+  speedSelect.value = selectedSpd;
+  if (speedButtonsGrid) {
+    speedButtonsGrid.innerHTML = speeds
+      .map(
+        (s) => `
+        <button type="button" class="ql-speed-btn ${String(s) === selectedSpd ? 'active' : ''}" data-speed="${s}" aria-pressed="${String(s) === selectedSpd ? 'true' : 'false'}">
+          ⚡ ${s} WPM
+        </button>
+      `
+      )
+      .join('');
+  }
 }
 
 async function loadPassagesForSelection() {
@@ -476,7 +488,16 @@ document.querySelectorAll('.radio-card input[name="language"]').forEach((radio) 
   });
 });
 
-speedSelect?.addEventListener('change', () => {
+speedButtonsGrid?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.ql-speed-btn');
+  if (!btn) return;
+  const spd = String(btn.dataset.speed || '30');
+  speedSelect.value = spd;
+  speedButtonsGrid.querySelectorAll('.ql-speed-btn').forEach((b) => {
+    const isAct = b.dataset.speed === spd;
+    b.classList.toggle('active', isAct);
+    b.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+  });
   loadPassagesForSelection();
 });
 

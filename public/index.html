@@ -6,7 +6,7 @@
   <title>GCC-TBC Typing Practice — Developer by SURAJ PRAJAPATI</title>
   <meta name="author" content="SURAJ PRAJAPATI" />
   <meta name="description" content="Samarth &amp; Sumit Computer Typing Institutes — GCC-TBC Speed Typing Practice Portal. Developer by SURAJ PRAJAPATI." />
-  <link rel="stylesheet" href="/css/style.css?v=34" />
+  <link rel="stylesheet" href="/css/style.css?v=35" />
 </head>
 <body>
   <!-- Full-Screen Modern Login Page (No logo, No institute names, No MSCeIA) -->
@@ -268,8 +268,9 @@
 
                   <div class="ql-row-2">
                     <div class="ql-group">
-                      <label class="ql-label" for="speedSelect">Target Speed</label>
-                      <select id="speedSelect" class="form-control v2-select"></select>
+                      <div class="ql-label">Target Speed</div>
+                      <input type="hidden" id="speedSelect" value="30" />
+                      <div id="speedButtonsGrid" class="ql-speed-grid" role="group" aria-label="Target Speed"></div>
                     </div>
                     <div class="ql-group">
                       <label class="ql-label" for="timedSelect">Exam Mode</label>
@@ -327,6 +328,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/home.js?v=30"></script>
+  <script type="module" src="/js/home.js?v=31"></script>
 </body>
 </html>
