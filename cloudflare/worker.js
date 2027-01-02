@@ -876,8 +876,36 @@ export default {
               .bind(...params)
               .all()
           ).results || [];
+        const filtered = rows.filter((p) => hasSubject(p.language, p.speed));
+        const statusByPid = new Map();
+        if (activeStudent?.studentId) {
+          const attRes = await db
+            .prepare(
+              `SELECT passage_id AS passageId, result_label AS resultLabel
+               FROM attempts WHERE UPPER(student_id) = UPPER(?) AND passage_id IS NOT NULL`
+            )
+            .bind(activeStudent.studentId)
+            .all();
+          for (const a of attRes.results || []) {
+            const pid = Number(a.passageId);
+            if (!pid) continue;
+            const prev = statusByPid.get(pid) || { status: '', count: 0 };
+            const isPass = String(a.resultLabel || '').trim().toUpperCase().startsWith('PASS');
+            statusByPid.set(pid, {
+              status: isPass || prev.status === 'PASS' ? 'PASS' : 'FAIL',
+              count: prev.count + 1
+            });
+          }
+        }
         return jsonRes(200, {
-          passages: rows.filter((p) => hasSubject(p.language, p.speed))
+          passages: filtered.map((p) => {
+            const st = statusByPid.get(Number(p.id));
+            return {
+              ...p,
+              attemptStatus: st ? st.status : '',
+              attemptCount: st ? st.count : 0
+            };
+          })
         });
       }
 

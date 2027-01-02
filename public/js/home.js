@@ -27,6 +27,7 @@ const passageDropdownBtn = document.getElementById('passageDropdownBtn');
 const passageDropdownLabel = document.getElementById('passageDropdownLabel');
 const passageDropdownMenu = document.getElementById('passageDropdownMenu');
 const passageDropdownSearch = document.getElementById('passageDropdownSearch');
+const passageDropdownLegend = document.getElementById('passageDropdownLegend');
 const passageDropdownList = document.getElementById('passageDropdownList');
 const setupForm = document.getElementById('setupForm');
 let cachedPassageOptions = [];
@@ -460,6 +461,18 @@ function renderPassageDropdownOptions(filterText = '') {
   if (!passageDropdownList) return;
   const q = String(filterText || '').trim().toLowerCase();
   const currentVal = String(passageSelect.value || '');
+
+  const passTotal = cachedPassageOptions.filter((p) => p.attemptStatus === 'PASS').length;
+  const failTotal = cachedPassageOptions.filter((p) => p.attemptStatus === 'FAIL').length;
+  const pendingTotal = Math.max(0, cachedPassageOptions.length - passTotal - failTotal);
+  if (passageDropdownLegend) {
+    passageDropdownLegend.innerHTML = `
+      <span class="ql-lg-pill ql-lg-pass">✓ Pass: ${passTotal}</span>
+      <span class="ql-lg-pill ql-lg-fail">✗ Fail: ${failTotal}</span>
+      <span class="ql-lg-pill ql-lg-new">Pending: ${pendingTotal}</span>
+    `;
+  }
+
   const items = cachedPassageOptions.filter((p) => {
     if (!q) return true;
     return String(p.title || '').toLowerCase().includes(q) || String(p.id).includes(q);
@@ -468,16 +481,27 @@ function renderPassageDropdownOptions(filterText = '') {
   if (!q || 'random passage'.includes(q)) {
     rows.push(`
       <button type="button" class="ql-dd-item ${currentVal === '' ? 'selected' : ''}" data-value="" data-label="🎲 Random Passage" role="option" aria-selected="${currentVal === '' ? 'true' : 'false'}">
-        🎲 Random Passage
+        <span class="ql-dd-item-text">🎲 Random Passage</span>
       </button>
     `);
   }
   for (const p of items) {
     const val = String(p.id);
-    const label = `${p.title} (${p.wordCount} words)`;
+    const st = String(p.attemptStatus || '').toUpperCase();
+    const statusClass = st === 'PASS' ? 'ql-dd-pass' : st === 'FAIL' ? 'ql-dd-fail' : '';
+    const prefix = st === 'PASS' ? '✓ ' : st === 'FAIL' ? '✗ ' : '';
+    const baseLabel = `${p.title} (${p.wordCount} words)`;
+    const displayLabel = `${prefix}${baseLabel}`;
+    const badgeHtml =
+      st === 'PASS'
+        ? '<span class="ql-dd-status pass">✓ PASS</span>'
+        : st === 'FAIL'
+          ? '<span class="ql-dd-status fail">✗ FAIL</span>'
+          : '';
     rows.push(`
-      <button type="button" class="ql-dd-item ${currentVal === val ? 'selected' : ''}" data-value="${escapeHtml(val)}" data-label="${escapeHtml(label)}" role="option" aria-selected="${currentVal === val ? 'true' : 'false'}">
-        ${escapeHtml(label)}
+      <button type="button" class="ql-dd-item ${statusClass} ${currentVal === val ? 'selected' : ''}" data-value="${escapeHtml(val)}" data-label="${escapeHtml(displayLabel)}" role="option" aria-selected="${currentVal === val ? 'true' : 'false'}">
+        <span class="ql-dd-item-text">${escapeHtml(baseLabel)}</span>
+        ${badgeHtml}
       </button>
     `);
   }

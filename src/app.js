@@ -661,7 +661,35 @@ export function createApp({ dbPath } = {}) {
         if (isStrictStudent) {
           rows = rows.filter((p) => hasSubject(p.language, p.speed));
         }
-        return sendJson(res, 200, { passages: rows });
+        const statusByPid = new Map();
+        if (studentSession?.studentId) {
+          const attRows = db
+            .prepare(
+              `SELECT passage_id AS passageId, result_label AS resultLabel
+               FROM attempts WHERE UPPER(student_id) = UPPER(?) AND passage_id IS NOT NULL`
+            )
+            .all(studentSession.studentId);
+          for (const a of attRows) {
+            const pid = Number(a.passageId);
+            if (!pid) continue;
+            const prev = statusByPid.get(pid) || { status: '', count: 0 };
+            const isPass = String(a.resultLabel || '').trim().toUpperCase().startsWith('PASS');
+            statusByPid.set(pid, {
+              status: isPass || prev.status === 'PASS' ? 'PASS' : 'FAIL',
+              count: prev.count + 1
+            });
+          }
+        }
+        return sendJson(res, 200, {
+          passages: rows.map((p) => {
+            const st = statusByPid.get(Number(p.id));
+            return {
+              ...p,
+              attemptStatus: st ? st.status : '',
+              attemptCount: st ? st.count : 0
+            };
+          })
+        });
       }
 
       if (method === 'GET' && pathname === '/api/passages/random') {
