@@ -433,6 +433,10 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     assert.equal((await callWorker(d1, '/api/admin/attempts?q=vikram', { headers: { 'X-Admin-Token': adminToken } })).json.attempts.length, 1);
     assert.equal((await callWorker(d1, '/api/admin/attempts?instituteId=SAMARTH', { headers: { 'X-Admin-Token': adminToken } })).json.attempts.length, 3);
     assert.equal((await callWorker(d1, '/api/admin/attempts?language=mar&speed=30', { headers: { 'X-Admin-Token': adminToken } })).json.attempts.length, 1);
+    const wByPid = (await callWorker(d1, `/api/admin/attempts?passageId=${wMar30.id}`, { headers: { 'X-Admin-Token': adminToken } })).json.attempts;
+    assert.equal(wByPid.length, 1);
+    assert.equal(wByPid[0].passageId, wMar30.id);
+    assert.equal((await callWorker(d1, `/api/admin/attempts?q=${encodeURIComponent('#' + wEng40.id)}`, { headers: { 'X-Admin-Token': adminToken } })).json.attempts.length, 1);
     assert.equal((await callWorker(d1, `/api/admin/attempts?fromDate=${todayIst}&toDate=${todayIst}`, { headers: { 'X-Admin-Token': adminToken } })).json.attempts.length, 4);
     assert.equal((await callWorker(d1, '/api/admin/attempts?fromDate=2020-01-01&toDate=2020-01-02', { headers: { 'X-Admin-Token': adminToken } })).json.attempts.length, 0);
 

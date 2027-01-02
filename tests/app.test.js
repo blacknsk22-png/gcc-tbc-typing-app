@@ -1065,6 +1065,15 @@ test('Admin Student Results search, filter, single delete, bulk delete & securit
     const bySid = await (await fetch(`${app.baseUrl}/api/admin/attempts?q=DELTEST1`, { headers: { Cookie: adminCookie } })).json();
     assert.equal(bySid.attempts.length, 3);
 
+    const byPassageId = await (await fetch(`${app.baseUrl}/api/admin/attempts?passageId=${pMar30.id}`, { headers: { Cookie: adminCookie } })).json();
+    assert.equal(byPassageId.attempts.length, 1);
+    assert.equal(byPassageId.attempts[0].id, a3);
+    assert.equal(byPassageId.attempts[0].passageId, pMar30.id);
+
+    const byPassageIdQ = await (await fetch(`${app.baseUrl}/api/admin/attempts?q=%23${pEng40.id}`, { headers: { Cookie: adminCookie } })).json();
+    assert.equal(byPassageIdQ.attempts.length, 1);
+    assert.equal(byPassageIdQ.attempts[0].id, a4);
+
     const byInst = await (await fetch(`${app.baseUrl}/api/admin/attempts?instituteId=SUMIT`, { headers: { Cookie: adminCookie } })).json();
     assert.equal(byInst.attempts.length, 1);
 

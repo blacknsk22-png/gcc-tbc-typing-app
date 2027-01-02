@@ -2216,6 +2216,7 @@ export default {
           const q = (urlObj.searchParams.get('q') || '').trim().toLowerCase();
           const language = (urlObj.searchParams.get('language') || '').trim().toLowerCase();
           const speed = Number(urlObj.searchParams.get('speed') || 0);
+          const passageIdParam = (urlObj.searchParams.get('passageId') || '').replace(/^#/, '').trim();
           const fromDate = (urlObj.searchParams.get('fromDate') || '').trim();
           const toDate = (urlObj.searchParams.get('toDate') || '').trim();
           const clauses = ['1 = 1'];
@@ -2232,9 +2233,14 @@ export default {
             clauses.push('speed = ?');
             params.push(speed);
           }
+          if (passageIdParam && /^\d+$/.test(passageIdParam)) {
+            clauses.push('passage_id = ?');
+            params.push(Number(passageIdParam));
+          }
           if (q) {
-            clauses.push('(LOWER(student_name) LIKE ? OR LOWER(student_id) LIKE ? OR LOWER(passage_title) LIKE ?)');
-            params.push(`%${q}%`, `%${q}%`, `%${q}%`);
+            const qClean = q.replace(/^#/, '').trim();
+            clauses.push('(LOWER(student_name) LIKE ? OR LOWER(student_id) LIKE ? OR LOWER(passage_title) LIKE ? OR CAST(COALESCE(passage_id, 0) AS TEXT) = ?)');
+            params.push(`%${q}%`, `%${q}%`, `%${q}%`, qClean);
           }
           const sql = `SELECT id, passage_id AS passageId, passage_title AS passageTitle, student_id AS studentId, student_name AS studentName, institute, language, speed, timed, elapsed_seconds AS elapsedSeconds, marks, total_marks AS totalMarks, mistakes, gross_wpm AS grossWpm, net_wpm AS netWpm, accuracy, result_label AS resultLabel, created_at AS createdAt FROM attempts WHERE ${clauses.join(' AND ')} ORDER BY id DESC LIMIT 1000`;
           const res = params.length > 0 ? await db.prepare(sql).bind(...params).all() : await db.prepare(sql).all();

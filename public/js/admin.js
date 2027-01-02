@@ -2961,12 +2961,14 @@ async function loadResults() {
   try {
     const params = new URLSearchParams();
     const q = (document.getElementById('filterResultsQuery')?.value || '').trim();
+    const passageId = (document.getElementById('filterResultsPassageId')?.value || '').trim();
     const inst = document.getElementById('filterResultsInst')?.value || '';
     const lang = document.getElementById('filterResultsLang')?.value || '';
     const speed = document.getElementById('filterResultsSpeed')?.value || '';
     const fromDate = document.getElementById('filterResultsFromDate')?.value || '';
     const toDate = document.getElementById('filterResultsToDate')?.value || '';
     if (q) params.set('q', q);
+    if (passageId) params.set('passageId', passageId);
     if (inst) params.set('instituteId', inst);
     if (lang) params.set('language', lang);
     if (speed) params.set('speed', speed);
@@ -2981,7 +2983,7 @@ async function loadResults() {
 
     const tbody = document.getElementById('resultsTableBody');
     if (cachedResults.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--muted);">No test attempts match this filter.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;color:var(--muted);">No test attempts match this filter.</td></tr>';
       return;
     }
     tbody.innerHTML = cachedResults
@@ -2991,6 +2993,7 @@ async function loadResults() {
           <td><input type="checkbox" class="result-row-cb" data-id="${r.id}" aria-label="Select result ${r.id}" /></td>
           <td><span class="badge badge-info">${escapeHtml(r.institute)}</span></td>
           <td><strong>${escapeHtml(r.studentName)}</strong> ${r.studentId ? `<small style="color:var(--muted)">(${escapeHtml(r.studentId)})</small>` : ''}</td>
+          <td style="white-space:nowrap;">${r.passageId ? `<span class="badge badge-info" title="Passage ID">#${escapeHtml(String(r.passageId))}</span>` : '<span style="color:var(--muted);">—</span>'}</td>
           <td>${escapeHtml(r.passageTitle)}</td>
           <td>${escapeHtml(LANGUAGE_LABELS[r.language] || r.language)} ${r.speed} WPM</td>
           <td><strong>${r.marks}</strong> / ${r.totalMarks}</td>
@@ -3027,7 +3030,7 @@ function openDeleteResultsConfirm(ids) {
       `<p style="margin-top:0;">Kya aap is student result ko permanently delete karna chahte hain?</p>` +
       `<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:10px 12px;font-size:13px;">` +
       `<strong>${escapeHtml(r.studentName)}</strong>${r.studentId ? ` (${escapeHtml(r.studentId)})` : ''}<br />` +
-      `Passage: ${escapeHtml(r.passageTitle)}<br />` +
+      `Passage: ${r.passageId ? `<strong>#${r.passageId}</strong> — ` : ''}${escapeHtml(r.passageTitle)}<br />` +
       `Marks: <strong>${r.marks}/${r.totalMarks}</strong> (${escapeHtml(r.resultLabel)}) &nbsp;|&nbsp; ${escapeHtml(LANGUAGE_LABELS[r.language] || r.language)} ${r.speed} WPM` +
       `</div>`;
     confirmBtn.textContent = 'Confirm Delete (1)';
@@ -3115,15 +3118,17 @@ document.getElementById('confirmDeleteResultsBtn')?.addEventListener('click', as
   }
 });
 
-['filterResultsQuery', 'filterResultsInst', 'filterResultsLang', 'filterResultsSpeed', 'filterResultsFromDate', 'filterResultsToDate'].forEach((id) => {
+['filterResultsQuery', 'filterResultsPassageId', 'filterResultsInst', 'filterResultsLang', 'filterResultsSpeed', 'filterResultsFromDate', 'filterResultsToDate'].forEach((id) => {
   const el = document.getElementById(id);
   if (!el) return;
-  el.addEventListener(id === 'filterResultsQuery' ? 'input' : 'change', loadResults);
+  el.addEventListener(id === 'filterResultsQuery' || id === 'filterResultsPassageId' ? 'input' : 'change', loadResults);
 });
 
 document.getElementById('refreshResultsBtn').addEventListener('click', loadResults);
 document.getElementById('clearResultsFiltersBtn')?.addEventListener('click', () => {
   document.getElementById('filterResultsQuery').value = '';
+  const pidEl = document.getElementById('filterResultsPassageId');
+  if (pidEl) pidEl.value = '';
   document.getElementById('filterResultsInst').value = '';
   document.getElementById('filterResultsLang').value = '';
   document.getElementById('filterResultsSpeed').value = '';

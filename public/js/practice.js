@@ -236,7 +236,11 @@ async function fetchPassage(excludeId = 0) {
     const data = await apiJson(`/api/passages/random?${params.toString()}`);
     currentPassage = data.passage;
     questionBox.value = currentPassage.content;
-    document.getElementById('passageTitleText').textContent = `Passage: ${currentPassage.title}`;
+    const qCap = document.getElementById('practiceQuestionCaption');
+    if (qCap && currentPassage.id) {
+      qCap.textContent = `Speed Practice Question (Passage ID: ${currentPassage.id})`;
+    }
+    document.getElementById('passageTitleText').textContent = `Passage: ${currentPassage.title} (ID: ${currentPassage.id})`;
     document.getElementById('passageMeta').textContent =
       `${LANGUAGE_LABELS[currentPassage.language]} • ${currentPassage.speed} WPM`;
     document.getElementById('expectedWordsText').textContent = `Words: ${currentPassage.wordCount}`;

@@ -61,6 +61,26 @@ async function loadResult() {
     const stuLabel = attempt.studentId ? `${attempt.studentName} (${attempt.studentId})` : attempt.studentName;
     document.getElementById('studentInfo').textContent = `${attempt.institute}: ${stuLabel}`;
 
+    const qCaption = document.getElementById('resultQuestionCaption');
+    if (qCaption) {
+      qCaption.textContent = attempt.passageId
+        ? `Speed Practice Question (Passage ID: ${attempt.passageId})`
+        : 'Speed Practice Question';
+    }
+    const setResTxt = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(v ?? '—');
+    };
+    setResTxt('resDetailPassageId', attempt.passageId ? String(attempt.passageId) : '—');
+    setResTxt('resDetailPassageName', attempt.passageTitle || '—');
+    setResTxt('resDetailLanguage', LANGUAGE_LABELS[attempt.language] || attempt.language);
+    setResTxt('resDetailSpeed', `${attempt.speed} WPM`);
+    setResTxt('resDetailStudentName', stuLabel);
+    setResTxt('resDetailWpm', `${evaluation.netWpm} WPM`);
+    setResTxt('resDetailMarks', `${evaluation.marks} / ${evaluation.totalMarks}`);
+    setResTxt('resDetailResult', evaluation.resultLabel);
+    setResTxt('resDetailDate', attempt.createdAt ? new Date(attempt.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : '—');
+
     document.getElementById('questionText').textContent = questionText;
     document.getElementById('answerDiff').innerHTML = evaluation.diffHtml || '<em>(No text typed)</em>';
 

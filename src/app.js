@@ -2102,6 +2102,7 @@ export function createApp({ dbPath } = {}) {
           const q = (urlObj.searchParams.get('q') || '').trim().toLowerCase();
           const language = (urlObj.searchParams.get('language') || '').trim().toLowerCase();
           const speed = Number(urlObj.searchParams.get('speed') || 0);
+          const passageIdParam = (urlObj.searchParams.get('passageId') || '').replace(/^#/, '').trim();
           const fromDate = (urlObj.searchParams.get('fromDate') || '').trim();
           const toDate = (urlObj.searchParams.get('toDate') || '').trim();
           const clauses = ['1 = 1'];
@@ -2118,9 +2119,14 @@ export function createApp({ dbPath } = {}) {
             clauses.push('speed = ?');
             params.push(speed);
           }
+          if (passageIdParam && /^\d+$/.test(passageIdParam)) {
+            clauses.push('passage_id = ?');
+            params.push(Number(passageIdParam));
+          }
           if (q) {
-            clauses.push('(LOWER(student_name) LIKE ? OR LOWER(student_id) LIKE ? OR LOWER(passage_title) LIKE ?)');
-            params.push(`%${q}%`, `%${q}%`, `%${q}%`);
+            const qClean = q.replace(/^#/, '').trim();
+            clauses.push('(LOWER(student_name) LIKE ? OR LOWER(student_id) LIKE ? OR LOWER(passage_title) LIKE ? OR CAST(COALESCE(passage_id, 0) AS TEXT) = ?)');
+            params.push(`%${q}%`, `%${q}%`, `%${q}%`, qClean);
           }
           let attempts = db
             .prepare(
