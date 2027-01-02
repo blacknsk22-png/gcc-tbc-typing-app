@@ -1784,7 +1784,7 @@ tr.passage-row-tested-today td:first-child {
   display: grid;
   grid-template-columns: minmax(290px, 350px) minmax(0, 1fr);
   gap: 14px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .v2-right-col {
@@ -1792,6 +1792,7 @@ tr.passage-row-tested-today td:first-child {
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  height: 100%;
 }
 
 .v2-profile-card {
@@ -2966,12 +2967,12 @@ tr.passage-row-tested-today td:first-child {
 }
 
 .v2-stats-strip {
-  margin-top: 14px !important;
-  padding: 8px 14px !important;
+  margin-top: 10px !important;
+  padding: 7px 14px !important;
   border: 1.5px solid #93c5fd !important;
   background: linear-gradient(90deg, #eff6ff 0%, #dbeafe 100%);
   border-radius: 10px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 800;
   color: #0f172a;
 }
@@ -3071,10 +3072,10 @@ tr.passage-row-tested-today td:first-child {
   border-radius: 999px;
 }
 
-/* Prominent High-Contrast Notification Board (Full-width, above bottom Developer strip with gap) */
+/* Prominent High-Contrast Notification Board (Compact right-column fit, single-screen Windows layout) */
 .v2-bottom-notices {
-  margin-top: 22px;
-  margin-bottom: 12px;
+  margin-top: auto;
+  margin-bottom: 0;
   border: 2px solid #2563eb;
   border-radius: 14px;
   background: #0f172a;
@@ -3114,9 +3115,9 @@ tr.passage-row-tested-today td:first-child {
 .v2-bottom-notices-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  max-height: 240px;
+  gap: 7px;
+  padding: 8px 10px;
+  max-height: 195px;
   overflow-y: auto;
   scrollbar-width: thin;
   background: #0f172a;
