@@ -308,7 +308,10 @@ function showAuthenticatedUI(student) {
   practiceSetupView.style.display = 'block';
 
   document.getElementById('bannerStudentName').textContent = `${student.fullName} (${student.studentId})`;
-  document.getElementById('bannerInstituteInfo').textContent = `${student.instituteName} — ${student.instituteAddress}`;
+  const bannerInstInfoEl = document.getElementById('bannerInstituteInfo');
+  if (bannerInstInfoEl) {
+    bannerInstInfoEl.textContent = `${student.instituteName} — ${student.instituteAddress}`;
+  }
   document.getElementById('bannerInstPhoto').src = student.institutePhoto || '';
 
   const hdrPhoto = document.getElementById('headerInstPhoto');
