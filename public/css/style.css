@@ -2326,11 +2326,13 @@ tr.passage-row-tested-today td:first-child {
 }
 
 .tp-footer-contact {
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.8px;
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: 1.2px;
   color: #fde047;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
   text-align: center;
+  line-height: 1.2;
 }
 
 .tp-footer-line {
