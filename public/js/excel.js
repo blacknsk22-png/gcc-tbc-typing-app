@@ -341,6 +341,7 @@ const FIELD_ALIASES = {
   paidFees: ['paidfees', 'paid', 'firstinstallment', '1stinstallment', 'initialpaid', 'advance', 'feespaid'],
   paymentMode: ['paymentmode', 'mode', 'paymode'],
   backspaceAllowed: ['backspace', 'backspaceallowed', 'bksp', 'backspaceonoff'],
+  isHandicap: ['handicap', 'ishandicap', 'handicapped', 'pwd', 'divyang', 'handicapstatus'],
   isActive: ['active', 'status', 'enabled', 'isactive']
 };
 
@@ -365,6 +366,7 @@ export function mapExcelRowsToStudents(rows, defaults = {}) {
   const defaultSubjects = Array.isArray(defaults.subjects) && defaults.subjects.length > 0 ? defaults.subjects : ['eng-30'];
   const defaultDaily = Number(defaults.dailyAccessMinutes) || 0;
   const defaultBackspace = defaults.backspaceAllowed === undefined ? true : Boolean(defaults.backspaceAllowed);
+  const defaultHandicap = Boolean(defaults.isHandicap);
 
   const items = [];
   for (let r = 1; r < rows.length; r++) {
@@ -383,6 +385,8 @@ export function mapExcelRowsToStudents(rows, defaults = {}) {
     const initialPaymentMode = get('paymentMode') || 'Cash';
     const rawBksp = get('backspaceAllowed').toLowerCase();
     const backspaceAllowed = rawBksp === '' ? defaultBackspace : !['no', '0', 'false', 'off', 'disable', 'disabled'].includes(rawBksp);
+    const rawHandicap = get('isHandicap').toLowerCase();
+    const isHandicap = rawHandicap === '' ? defaultHandicap : ['yes', 'y', '1', 'true', 'on', 'handicap', 'handicapped', 'pwd', 'divyang'].includes(rawHandicap);
     const rawActive = get('isActive').toLowerCase();
     const isActive = rawActive === '' ? true : !['no', '0', 'false', 'block', 'blocked', 'inactive'].includes(rawActive);
 
@@ -406,6 +410,8 @@ export function mapExcelRowsToStudents(rows, defaults = {}) {
       initialPaidAmount,
       initialPaymentMode,
       backspaceAllowed,
+      isHandicap,
+      practiceMinutes: isHandicap ? 10 : 7,
       isActive,
       error: errors.join(', ')
     });
@@ -508,9 +514,9 @@ function buildZipStored(entries) {
 }
 
 export const SAMPLE_EXCEL_ROWS = [
-  ['Student ID', 'Full Name', 'Institute', 'Password', 'Subjects', 'Daily Hours', 'Total Fees', 'Paid Fees', 'Payment Mode', 'Backspace', 'Active'],
-  ['SAMARTH201', 'Aarav Sharma', 'SAMARTH', 'pass1234', 'English 30, Marathi 30', '2 Hr', 4000, 1500, 'Cash', 'Yes', 'Yes'],
-  ['SUMIT201', 'Neha Kulkarni', 'SUMIT', 'pass5678', 'English 40, Hindi 30', 'Full Day', 3500, 3500, 'UPI / Online', 'No', 'Yes']
+  ['Student ID', 'Full Name', 'Institute', 'Password', 'Subjects', 'Daily Hours', 'Total Fees', 'Paid Fees', 'Payment Mode', 'Backspace', 'Handicap', 'Active'],
+  ['SAMARTH201', 'Aarav Sharma', 'SAMARTH', 'pass1234', 'English 30, Marathi 30', '2 Hr', 4000, 1500, 'Cash', 'Yes', 'No', 'Yes'],
+  ['SUMIT201', 'Neha Kulkarni', 'SUMIT', 'pass5678', 'English 40, Hindi 30', 'Full Day', 3500, 3500, 'UPI / Online', 'No', 'Yes', 'Yes']
 ];
 
 export function buildSampleCsvText() {

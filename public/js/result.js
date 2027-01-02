@@ -1,4 +1,4 @@
-import { LANGUAGE_LABELS, formatTime, apiJson } from './common.js?v=13';
+import { LANGUAGE_LABELS, formatTime, apiJson } from './common.js?v=17';
 
 async function loadResult() {
   const qs = new URLSearchParams(window.location.search);
@@ -31,9 +31,19 @@ async function loadResult() {
       // ignore
     }
 
+    let examLabel = 'Timed Exam';
+    try {
+      const me = await apiJson('/api/student/me');
+      if (me?.student && (!attempt.studentId || me.student.studentId === attempt.studentId)) {
+        const mins = me.student.isHandicap ? 10 : Number(me.student.practiceMinutes) === 10 ? 10 : 7;
+        examLabel = `Timed (${mins} Min)`;
+      }
+    } catch {
+      // admin view or logged out
+    }
     document.getElementById('attemptSub').textContent =
       `${attempt.passageTitle} • ${LANGUAGE_LABELS[attempt.language] || attempt.language} ${attempt.speed} WPM • ${
-        attempt.timed === 'yes' ? 'Timed (7 Min)' : 'Stopwatch'
+        attempt.timed === 'yes' ? examLabel : 'Stopwatch'
       }`;
 
     document.getElementById('totalMarks').textContent = String(evaluation.totalMarks);

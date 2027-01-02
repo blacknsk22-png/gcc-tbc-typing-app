@@ -90,6 +90,7 @@ export function initDb(dbPath) {
       receipt_number TEXT NOT NULL DEFAULT '',
       receipt_date TEXT NOT NULL DEFAULT '',
       backspace_allowed INTEGER NOT NULL DEFAULT 1,
+      is_handicap INTEGER NOT NULL DEFAULT 0,
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
     );
@@ -201,6 +202,9 @@ export function initDb(dbPath) {
   }
   if (!studentCols.includes('backspace_allowed')) {
     db.exec(`ALTER TABLE students ADD COLUMN backspace_allowed INTEGER NOT NULL DEFAULT 1`);
+  }
+  if (!studentCols.includes('is_handicap')) {
+    db.exec(`ALTER TABLE students ADD COLUMN is_handicap INTEGER NOT NULL DEFAULT 0`);
   }
 
   db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('receipt_seq', '0')`).run();

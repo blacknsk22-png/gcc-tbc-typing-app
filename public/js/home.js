@@ -8,7 +8,7 @@ import {
   formatInr,
   buildOfficialReceiptHtml,
   downloadOfficialReceiptHtml
-} from './common.js?v=13';
+} from './common.js?v=17';
 
 let currentStep = 1;
 const maxSteps = 4;
@@ -147,11 +147,26 @@ function startStudentDailyMonitor(student) {
   }, 30000);
 }
 
+function getStudentExamMinutes() {
+  if (currentStudent?.isHandicap) return 10;
+  return Number(currentStudent?.practiceMinutes) === 10 ? 10 : 7;
+}
+
 function applyAssignedSubjectConstraints() {
   const allowed = getAllowedSubjects();
+  const examMinutes = getStudentExamMinutes();
+  const step3Title = document.getElementById('step3Title');
+  const timedYesOpt = document.getElementById('timedYesOption');
+  if (step3Title) step3Title.textContent = `Practice with time limit of ${examMinutes} minutes?`;
+  if (timedYesOpt) timedYesOpt.textContent = `Yes (${examMinutes} Minutes Timed Exam)`;
+
   const dailyBadge = '<span id="dailyQuotaBadge" class="badge badge-pass">Online Time: Full Day</span>';
+  const examBadge = currentStudent?.isHandicap
+    ? '<span class="badge badge-fail">Handicap: 10 Min Exam</span>'
+    : '<span class="badge badge-info">Exam: 7 Min</span>';
   document.getElementById('bannerSubjects').innerHTML =
     dailyBadge +
+    examBadge +
     allowed
       .map((code) => `<span class="badge badge-info">${escapeHtml(formatSubjectLabel(code))}</span>`)
       .join('');
@@ -386,7 +401,7 @@ function updateReview() {
   document.getElementById('reviewLang').textContent = LANGUAGE_LABELS[lang] || 'English';
   document.getElementById('reviewSpeed').textContent = `${speedSelect.value} WPM`;
   document.getElementById('reviewTimed').textContent =
-    timedSelect.value === 'yes' ? 'Yes (7 Minutes)' : 'No (Stopwatch)';
+    timedSelect.value === 'yes' ? `Yes (${getStudentExamMinutes()} Minutes)` : 'No (Stopwatch)';
 }
 
 function setStep(n) {

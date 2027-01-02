@@ -174,6 +174,13 @@
                         <option value="0">OFF (Disabled)</option>
                       </select>
                     </label>
+                    <label style="display:flex;align-items:center;gap:6px;margin:0;">
+                      <span>Handicap:</span>
+                      <select id="stuHandicap" class="form-control" style="width:auto;padding:5px 8px;font-size:13px;">
+                        <option value="0" selected>No (7 Min Timed Exam)</option>
+                        <option value="1">Yes (10 Min Timed Exam)</option>
+                      </select>
+                    </label>
                   </div>
                   <div style="display:flex;gap:8px;flex-wrap:wrap;">
                     <button type="submit" id="saveStudentBtn" class="btn btn-success">Save Student</button>
@@ -276,6 +283,13 @@
                   </select>
                 </div>
                 <div class="form-group" style="margin:0;">
+                  <label for="excelDefaultHandicap">Default Handicap (if blank)</label>
+                  <select id="excelDefaultHandicap" class="form-control">
+                    <option value="0" selected>No (7 Min Exam)</option>
+                    <option value="1">Yes (10 Min Exam)</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin:0;">
                   <label for="excelDuplicateMode">If Student ID already exists</label>
                   <select id="excelDuplicateMode" class="form-control">
                     <option value="skip" selected>Skip Existing Student IDs</option>
@@ -304,6 +318,7 @@
                         <th>Subjects</th>
                         <th>Time</th>
                         <th>Bksp</th>
+                        <th>Exam</th>
                         <th>Fees</th>
                         <th>Check</th>
                       </tr>
@@ -791,6 +806,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin.js?v=16"></script>
+  <script type="module" src="/js/admin.js?v=17"></script>
 </body>
 </html>

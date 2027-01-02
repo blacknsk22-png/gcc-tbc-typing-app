@@ -10,7 +10,9 @@ import {
   MAX_FEE_INSTALLMENTS,
   formatReceiptNumber,
   computeFeeSummary,
-  parseBackspaceAllowed
+  parseBackspaceAllowed,
+  parseHandicapStatus,
+  examMinutesForHandicap
 } from './seed.js';
 import { evaluatePassage } from './diff.js';
 import {
@@ -137,7 +139,7 @@ export function createApp({ dbPath } = {}) {
               s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
               s.usage_date AS usageDate, s.photo_data AS photoData,
               s.total_fees AS totalFees, s.receipt_number AS receiptNumber, s.receipt_date AS receiptDate,
-              s.backspace_allowed AS backspaceAllowed, s.is_active AS isActive, s.created_at AS createdAt, i.name AS instituteName
+              s.backspace_allowed AS backspaceAllowed, s.is_handicap AS isHandicap, s.is_active AS isActive, s.created_at AS createdAt, i.name AS instituteName
        FROM students s JOIN institutes i ON i.id = s.institute_id`;
     const row = db.prepare(`${baseSql} WHERE ${byCode ? 's.student_id = ?' : 's.id = ?'}`).get(idOrStudentId);
     if (!row) return null;
@@ -167,9 +169,11 @@ export function createApp({ dbPath } = {}) {
     }
 
     const updatedRow = { ...row, receiptNumber, receiptDate };
+    const isHandicap = Number(updatedRow.isHandicap ?? 0) !== 0;
     return {
       ...updatedRow,
-      practiceMinutes: Number(updatedRow.practiceMinutes) || 7,
+      isHandicap,
+      practiceMinutes: examMinutesForHandicap(isHandicap),
       backspaceAllowed: Number(updatedRow.backspaceAllowed ?? 1) !== 0,
       subjects: parseSubjects(updatedRow.subjects),
       fees: computeFeeSummary(updatedRow, installments),
@@ -200,15 +204,17 @@ export function createApp({ dbPath } = {}) {
                 daily_access_minutes AS dailyAccessMinutes, daily_used_seconds AS dailyUsedSeconds,
                 usage_date AS usageDate, photo_data AS photoData,
                 total_fees AS totalFees, receipt_number AS receiptNumber, receipt_date AS receiptDate,
-                backspace_allowed AS backspaceAllowed, is_active AS isActive, created_at AS createdAt
+                backspace_allowed AS backspaceAllowed, is_handicap AS isHandicap, is_active AS isActive, created_at AS createdAt
          FROM students ORDER BY id ASC`
       )
       .all()
       .map((s) => {
         const installments = getStudentInstallments(s.studentId);
+        const isHandicap = Number(s.isHandicap ?? 0) !== 0;
         return {
           ...s,
-          practiceMinutes: Number(s.practiceMinutes) || 7,
+          isHandicap,
+          practiceMinutes: examMinutesForHandicap(isHandicap),
           backspaceAllowed: Number(s.backspaceAllowed ?? 1) !== 0,
           subjects: parseSubjects(s.subjects),
           installments,
@@ -362,7 +368,7 @@ export function createApp({ dbPath } = {}) {
                     s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
                     s.usage_date AS usageDate, s.photo_data AS photoData,
                     s.total_fees AS totalFees, s.receipt_number AS receiptNumber, s.receipt_date AS receiptDate,
-                    s.backspace_allowed AS backspaceAllowed, s.is_active AS isActive,
+                    s.backspace_allowed AS backspaceAllowed, s.is_handicap AS isHandicap, s.is_active AS isActive,
                     i.name AS instituteName, i.address AS instituteAddress, i.photo_data AS institutePhoto
              FROM students s
              JOIN institutes i ON i.id = s.institute_id
@@ -388,7 +394,8 @@ export function createApp({ dbPath } = {}) {
 
         const enriched = syncAndFetchStudentRow(student.id);
         const subjects = parseSubjects(student.subjects);
-        const practiceMinutes = Number(student.practiceMinutes) || 7;
+        const isHandicap = Number(student.isHandicap ?? 0) !== 0;
+        const practiceMinutes = examMinutesForHandicap(isHandicap);
         const session = createStudentSession(db, student.studentId, student.instituteId);
         return sendJson(
           res,
@@ -403,6 +410,7 @@ export function createApp({ dbPath } = {}) {
               instituteAddress: student.instituteAddress,
               institutePhoto: student.institutePhoto,
               photoData: student.photoData || '',
+              isHandicap,
               practiceMinutes,
               backspaceAllowed: Number(student.backspaceAllowed ?? 1) !== 0,
               subjects,
@@ -866,7 +874,8 @@ export function createApp({ dbPath } = {}) {
           const instituteId = String(body.instituteId || '').trim().toUpperCase();
           const password = String(body.password || '');
           const subjects = normalizeSubjects(body.subjects);
-          const practiceMinutes = Math.round(Number(body.practiceMinutes ?? 7));
+          const isHandicap = parseHandicapStatus(body.isHandicap, 0);
+          const practiceMinutes = examMinutesForHandicap(isHandicap);
           const rawDaily = Math.round(Number(body.dailyAccessMinutes ?? 0));
           const dailyAccessMinutes = Number.isFinite(rawDaily) && rawDaily > 0 ? Math.min(1440, rawDaily) : 0;
           const backspaceAllowed = parseBackspaceAllowed(body.backspaceAllowed, 1);
@@ -909,10 +918,10 @@ export function createApp({ dbPath } = {}) {
           const now = new Date().toISOString();
           const info = db
             .prepare(
-              `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, backspace_allowed, is_active, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 1, ?)`
+              `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, backspace_allowed, is_handicap, is_active, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 1, ?)`
             )
-            .run(studentId, fullName, instituteId, hashPassword(password), JSON.stringify(subjects), practiceMinutes, dailyAccessMinutes, getIstDateStr(), photoData, totalFees, backspaceAllowed, now);
+            .run(studentId, fullName, instituteId, hashPassword(password), JSON.stringify(subjects), practiceMinutes, dailyAccessMinutes, getIstDateStr(), photoData, totalFees, backspaceAllowed, isHandicap, now);
 
           if (initPaid > 0) {
             db.prepare(
@@ -949,6 +958,8 @@ export function createApp({ dbPath } = {}) {
             const rawDaily = Math.round(Number(raw.dailyAccessMinutes ?? 0));
             const dailyAccessMinutes = Number.isFinite(rawDaily) && rawDaily > 0 ? Math.min(1440, rawDaily) : 0;
             const backspaceAllowed = parseBackspaceAllowed(raw.backspaceAllowed, 1);
+            const isHandicap = parseHandicapStatus(raw.isHandicap, 0);
+            const practiceMinutes = examMinutesForHandicap(isHandicap);
             const totalFees = Math.max(0, Math.round(Number(raw.totalFees ?? 0) || 0));
             const initPaid = Math.max(0, Math.round(Number(raw.initialPaidAmount ?? 0) || 0));
             const initMode = String(raw.initialPaymentMode || 'Cash').trim() || 'Cash';
@@ -980,8 +991,8 @@ export function createApp({ dbPath } = {}) {
               }
               const nextHash = password ? hashPassword(password) : existing.password_hash;
               db.prepare(
-                `UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, daily_access_minutes = ?, total_fees = ?, backspace_allowed = ?, is_active = ? WHERE id = ?`
-              ).run(fullName, instituteId, nextHash, JSON.stringify(subjects), dailyAccessMinutes, totalFees, backspaceAllowed, isActive, existing.id);
+                `UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, practice_minutes = ?, daily_access_minutes = ?, total_fees = ?, backspace_allowed = ?, is_handicap = ?, is_active = ? WHERE id = ?`
+              ).run(fullName, instituteId, nextHash, JSON.stringify(subjects), practiceMinutes, dailyAccessMinutes, totalFees, backspaceAllowed, isHandicap, isActive, existing.id);
               if (!isActive) db.prepare('DELETE FROM student_sessions WHERE student_id = ?').run(existing.student_id);
               syncAndFetchStudentRow(existing.id);
               updated++;
@@ -1003,10 +1014,10 @@ export function createApp({ dbPath } = {}) {
 
             const info = db
               .prepare(
-                `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, backspace_allowed, is_active, created_at)
-                 VALUES (?, ?, ?, ?, ?, 7, ?, 0, ?, '', ?, ?, ?, ?)`
+                `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, backspace_allowed, is_handicap, is_active, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, '', ?, ?, ?, ?, ?)`
               )
-              .run(studentId, fullName, instituteId, hashPassword(password), JSON.stringify(subjects), dailyAccessMinutes, getIstDateStr(), totalFees, backspaceAllowed, isActive, now);
+              .run(studentId, fullName, instituteId, hashPassword(password), JSON.stringify(subjects), practiceMinutes, dailyAccessMinutes, getIstDateStr(), totalFees, backspaceAllowed, isHandicap, isActive, now);
 
             if (initPaid > 0) {
               db.prepare(
@@ -1087,10 +1098,11 @@ export function createApp({ dbPath } = {}) {
             const password = body.password ? String(body.password) : '';
             const subjects =
               body.subjects !== undefined ? normalizeSubjects(body.subjects) : parseSubjects(existing.subjects);
-            const practiceMinutes =
-              body.practiceMinutes !== undefined
-                ? Math.round(Number(body.practiceMinutes))
-                : Number(existing.practice_minutes) || 7;
+            const isHandicap = parseHandicapStatus(
+              body.isHandicap,
+              Number(existing.is_handicap ?? 0) !== 0 ? 1 : 0
+            );
+            const practiceMinutes = examMinutesForHandicap(isHandicap);
             const dailyAccessMinutes =
               body.dailyAccessMinutes !== undefined
                 ? Math.max(0, Math.min(1440, Math.round(Number(body.dailyAccessMinutes) || 0)))
@@ -1119,8 +1131,8 @@ export function createApp({ dbPath } = {}) {
             }
             const nextHash = password ? hashPassword(password) : existing.password_hash;
             db.prepare(
-              `UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, practice_minutes = ?, daily_access_minutes = ?, daily_used_seconds = ?, usage_date = ?, photo_data = ?, total_fees = ?, backspace_allowed = ?, is_active = ? WHERE id = ?`
-            ).run(fullName, instituteId, nextHash, JSON.stringify(subjects), practiceMinutes, dailyAccessMinutes, nextUsedSeconds, nextUsageDate, photoData, totalFees, backspaceAllowed, isActive, id);
+              `UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, practice_minutes = ?, daily_access_minutes = ?, daily_used_seconds = ?, usage_date = ?, photo_data = ?, total_fees = ?, backspace_allowed = ?, is_handicap = ?, is_active = ? WHERE id = ?`
+            ).run(fullName, instituteId, nextHash, JSON.stringify(subjects), practiceMinutes, dailyAccessMinutes, nextUsedSeconds, nextUsageDate, photoData, totalFees, backspaceAllowed, isHandicap, isActive, id);
 
             if (!isActive) {
               db.prepare('DELETE FROM student_sessions WHERE student_id = ?').run(existing.student_id);
@@ -1426,8 +1438,8 @@ export function createApp({ dbPath } = {}) {
                 db.prepare('DELETE FROM students').run();
               }
               const upStudent = db.prepare(`
-                INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, receipt_number, receipt_date, backspace_allowed, is_active, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, receipt_number, receipt_date, backspace_allowed, is_handicap, is_active, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(student_id) DO UPDATE SET
                   full_name = excluded.full_name,
                   institute_id = excluded.institute_id,
@@ -1442,6 +1454,7 @@ export function createApp({ dbPath } = {}) {
                   receipt_number = excluded.receipt_number,
                   receipt_date = excluded.receipt_date,
                   backspace_allowed = excluded.backspace_allowed,
+                  is_handicap = excluded.is_handicap,
                   is_active = excluded.is_active
               `);
               for (const stu of rawStudents) {
@@ -1457,8 +1470,8 @@ export function createApp({ dbPath } = {}) {
                     : hashPassword(String(stu.password || '123456'));
                 const subjects = normalizeSubjects(stu.subjects);
                 const finalSubjects = subjects.length > 0 ? subjects : ['eng-30'];
-                const parsedMin = Math.round(Number(stu.practiceMinutes ?? 7));
-                const practiceMinutes = Number.isFinite(parsedMin) ? Math.min(180, Math.max(1, parsedMin)) : 7;
+                const isHandicap = parseHandicapStatus(stu.isHandicap ?? stu.is_handicap, 0);
+                const practiceMinutes = examMinutesForHandicap(isHandicap);
                 const dailyAccessMinutes = Math.max(0, Math.min(1440, Math.round(Number(stu.dailyAccessMinutes ?? 0) || 0)));
                 const dailyUsedSeconds = Math.max(0, Math.round(Number(stu.dailyUsedSeconds ?? 0) || 0));
                 const usageDate = String(stu.usageDate || '');
@@ -1483,6 +1496,7 @@ export function createApp({ dbPath } = {}) {
                   receiptNumber,
                   receiptDate,
                   backspaceAllowed,
+                  isHandicap,
                   isActive,
                   String(stu.createdAt || now)
                 );

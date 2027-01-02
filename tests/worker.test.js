@@ -230,6 +230,7 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
         password: 'pass123',
         subjects: ['eng-30'],
         backspaceAllowed: false,
+        isHandicap: true,
         photoData: 'data:image/jpeg;base64,WORKERPHOTO',
         totalFees: 3000,
         initialPaidAmount: 1000
@@ -237,23 +238,29 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     });
     assert.equal(feeStuRes.status, 201);
     assert.equal(feeStuRes.json.student.backspaceAllowed, false);
+    assert.equal(feeStuRes.json.student.isHandicap, true);
+    assert.equal(feeStuRes.json.student.practiceMinutes, 10);
     assert.equal(feeStuRes.json.student.fees.remainingFees, 2000);
     assert.equal(feeStuRes.json.student.photoData, 'data:image/jpeg;base64,WORKERPHOTO');
 
     const toggleWorkerBksp = await callWorker(d1, `/api/admin/students/${feeStuRes.json.student.id}`, {
       method: 'PUT',
       headers: { 'X-Admin-Token': adminToken },
-      body: { backspaceAllowed: true }
+      body: { backspaceAllowed: true, isHandicap: false }
     });
     assert.equal(toggleWorkerBksp.status, 200);
     assert.equal(toggleWorkerBksp.json.student.backspaceAllowed, true);
+    assert.equal(toggleWorkerBksp.json.student.isHandicap, false);
+    assert.equal(toggleWorkerBksp.json.student.practiceMinutes, 7);
     const toggleWorkerBkspOff = await callWorker(d1, `/api/admin/students/${feeStuRes.json.student.id}`, {
       method: 'PUT',
       headers: { 'X-Admin-Token': adminToken },
-      body: { backspaceAllowed: false }
+      body: { backspaceAllowed: false, isHandicap: true }
     });
     assert.equal(toggleWorkerBkspOff.status, 200);
     assert.equal(toggleWorkerBkspOff.json.student.backspaceAllowed, false);
+    assert.equal(toggleWorkerBkspOff.json.student.isHandicap, true);
+    assert.equal(toggleWorkerBkspOff.json.student.practiceMinutes, 10);
 
     const instComplete = await callWorker(d1, `/api/admin/students/${feeStuRes.json.student.id}/installments`, {
       method: 'POST',
@@ -270,6 +277,8 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     });
     assert.equal(feeStuLogin.status, 200);
     assert.equal(feeStuLogin.json.student.backspaceAllowed, false);
+    assert.equal(feeStuLogin.json.student.isHandicap, true);
+    assert.equal(feeStuLogin.json.student.practiceMinutes, 10);
     assert.equal(feeStuLogin.json.student.fees.receiptNumber, instComplete.json.student.fees.receiptNumber);
     assert.ok(feeStuLogin.json.student.notifications.some((n) => n.title === 'Samarth Notice'));
 

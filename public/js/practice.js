@@ -1,7 +1,8 @@
-import { LANGUAGE_LABELS, formatTime, escapeHtml, apiJson } from './common.js?v=16';
-import { RemingtonGailEngine, CdacIsmMarathiEngine, CDAC_KEYBOARD_ROWS } from './remington.js?v=16';
+import { LANGUAGE_LABELS, formatTime, escapeHtml, apiJson } from './common.js?v=17';
+import { RemingtonGailEngine, CdacIsmMarathiEngine, CDAC_KEYBOARD_ROWS } from './remington.js?v=17';
 
-const EXAM_SECONDS = 7 * 60;
+let examMinutes = 7;
+let examSeconds = examMinutes * 60;
 
 function parseRouteParams() {
   const qs = new URLSearchParams(window.location.search);
@@ -208,14 +209,14 @@ closeRemingtonHelpBtn.addEventListener('click', () => {
 function updateModeBadgeAndTimer() {
   document.getElementById('modeBadge').textContent =
     `${LANGUAGE_LABELS[config.language] || 'English'} • ${config.speed} WPM • ${
-      config.timed === 'yes' ? '7 Min Timed' : 'Stopwatch'
+      config.timed === 'yes' ? `${examMinutes} Min Timed` : 'Stopwatch'
     }`;
   if (!examStarted) {
     if (config.timed === 'no') {
       timerDisplay.classList.add('stopwatch');
       timerDisplay.textContent = '00:00';
     } else {
-      timerDisplay.textContent = formatTime(EXAM_SECONDS);
+      timerDisplay.textContent = formatTime(examSeconds);
     }
   }
 }
@@ -260,7 +261,7 @@ function startExamClock() {
     elapsedSeconds++;
     updateLiveStats();
     if (config.timed === 'yes') {
-      const remaining = EXAM_SECONDS - elapsedSeconds;
+      const remaining = examSeconds - elapsedSeconds;
       timerDisplay.textContent = formatTime(remaining);
       if (remaining <= 0) {
         clearInterval(examTimer);
@@ -449,7 +450,7 @@ document.getElementById('changePassageBtn').addEventListener('click', async () =
   examStarted = false;
   typingTest.value = '';
   typingTest.setAttribute('readonly', 'readonly');
-  timerDisplay.textContent = config.timed === 'yes' ? formatTime(EXAM_SECONDS) : '00:00';
+  timerDisplay.textContent = config.timed === 'yes' ? formatTime(examSeconds) : '00:00';
   updateLiveStats();
   const ok = await fetchPassage(prevId);
   if (ok) {
@@ -463,6 +464,19 @@ async function ensurePracticeAuth() {
     const me = await apiJson('/api/student/me');
     if (me.authenticated && me.student) {
       const s = me.student;
+      const isHandicap = Boolean(s.isHandicap);
+      examMinutes = isHandicap ? 10 : Number(s.practiceMinutes) === 10 ? 10 : 7;
+      examSeconds = examMinutes * 60;
+      updateModeBadgeAndTimer();
+      const handicapBadge = document.getElementById('handicapStatusBadge');
+      if (handicapBadge) {
+        if (isHandicap) {
+          handicapBadge.textContent = 'Handicap: 10 Min';
+          handicapBadge.style.display = 'inline-block';
+        } else {
+          handicapBadge.style.display = 'none';
+        }
+      }
       studentBackspaceAllowed = s.backspaceAllowed !== false;
       const bkspBadge = document.getElementById('backspaceStatusBadge');
       if (bkspBadge) {

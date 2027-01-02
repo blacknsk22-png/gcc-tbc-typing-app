@@ -217,6 +217,7 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
         password: 'pass123',
         dailyAccessMinutes: 120,
         backspaceAllowed: false,
+        isHandicap: true,
         subjects: ['eng-50', 'mar-30']
       })
     });
@@ -226,6 +227,8 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
     assert.equal(createdStudent.dailyAccessMinutes, 120);
     assert.equal(createdStudent.remainingSeconds, 7200);
     assert.equal(createdStudent.backspaceAllowed, false);
+    assert.equal(createdStudent.isHandicap, true);
+    assert.equal(createdStudent.practiceMinutes, 10);
 
     const sumitLogin = await fetch(`${app.baseUrl}/api/student/login`, {
       method: 'POST',
@@ -237,21 +240,32 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
     assert.deepEqual(sumitLoginData.student.subjects, ['eng-50', 'mar-30']);
     assert.equal(sumitLoginData.student.dailyAccessMinutes, 120);
     assert.equal(sumitLoginData.student.backspaceAllowed, false);
+    assert.equal(sumitLoginData.student.isHandicap, true);
+    assert.equal(sumitLoginData.student.practiceMinutes, 10);
     const sumitCookie = sumitLogin.headers.get('set-cookie').split(';')[0];
 
     const meBeforeBksp = await fetch(`${app.baseUrl}/api/student/me`, { headers: { Cookie: sumitCookie } });
-    assert.equal((await meBeforeBksp.json()).student.backspaceAllowed, false);
+    const meBeforeBkspJson = await meBeforeBksp.json();
+    assert.equal(meBeforeBkspJson.student.backspaceAllowed, false);
+    assert.equal(meBeforeBkspJson.student.isHandicap, true);
+    assert.equal(meBeforeBkspJson.student.practiceMinutes, 10);
 
-    // Admin can toggle Backspace ON/OFF for an existing student anytime
+    // Admin can toggle Backspace ON/OFF and Handicap Yes/No (auto 10 Min / 7 Min) for an existing student anytime
     const enableBksp = await fetch(`${app.baseUrl}/api/admin/students/${createdStudent.id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
-      body: JSON.stringify({ backspaceAllowed: true })
+      body: JSON.stringify({ backspaceAllowed: true, isHandicap: false })
     });
     assert.equal(enableBksp.status, 200);
-    assert.equal((await enableBksp.json()).student.backspaceAllowed, true);
+    const bkspHandicapUpdJson = await enableBksp.json();
+    assert.equal(bkspHandicapUpdJson.student.backspaceAllowed, true);
+    assert.equal(bkspHandicapUpdJson.student.isHandicap, false);
+    assert.equal(bkspHandicapUpdJson.student.practiceMinutes, 7);
     const meAfterBksp = await fetch(`${app.baseUrl}/api/student/me`, { headers: { Cookie: sumitCookie } });
-    assert.equal((await meAfterBksp.json()).student.backspaceAllowed, true);
+    const meAfterBkspJson = await meAfterBksp.json();
+    assert.equal(meAfterBkspJson.student.backspaceAllowed, true);
+    assert.equal(meAfterBkspJson.student.isHandicap, false);
+    assert.equal(meAfterBkspJson.student.practiceMinutes, 7);
 
     // Assigned subject succeeds, unassigned subject is blocked (403)
     const allowedRand = await fetch(`${app.baseUrl}/api/passages/random?language=eng&speed=50`, {
@@ -770,9 +784,13 @@ test('Bulk create students from Excel (.xlsx and .csv) with fees, subjects, and 
   assert.equal(mappedXlsx[0].totalFees, 4000);
   assert.equal(mappedXlsx[0].initialPaidAmount, 1500);
   assert.equal(mappedXlsx[0].backspaceAllowed, true);
+  assert.equal(mappedXlsx[0].isHandicap, false);
+  assert.equal(mappedXlsx[0].practiceMinutes, 7);
   assert.equal(mappedXlsx[1].studentId, 'SUMIT201');
   assert.equal(mappedXlsx[1].dailyAccessMinutes, 0);
   assert.equal(mappedXlsx[1].backspaceAllowed, false);
+  assert.equal(mappedXlsx[1].isHandicap, true);
+  assert.equal(mappedXlsx[1].practiceMinutes, 10);
 
   // 2. Parse CSV with flexible headings
   const csvBytes = new TextEncoder().encode(buildSampleCsvText());

@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS students (
   receipt_number TEXT NOT NULL DEFAULT '',
   receipt_date TEXT NOT NULL DEFAULT '',
   backspace_allowed INTEGER NOT NULL DEFAULT 1,
+  is_handicap INTEGER NOT NULL DEFAULT 0,
   is_active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL
 );

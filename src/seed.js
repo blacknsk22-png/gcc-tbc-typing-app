@@ -115,6 +115,20 @@ export function parseBackspaceAllowed(val, fallback = 1) {
   return fallback ? 1 : 0;
 }
 
+export function parseHandicapStatus(val, fallback = 0) {
+  if (val === undefined || val === null || val === '') return fallback ? 1 : 0;
+  if (typeof val === 'boolean') return val ? 1 : 0;
+  if (typeof val === 'number') return val === 0 ? 0 : 1;
+  const s = String(val).trim().toLowerCase();
+  if (['1', 'true', 'yes', 'y', 'on', 'handicap', 'handicapped', 'pwd', 'divyang'].includes(s)) return 1;
+  if (['0', 'false', 'no', 'n', 'off', 'normal', 'general', 'none'].includes(s)) return 0;
+  return fallback ? 1 : 0;
+}
+
+export function examMinutesForHandicap(isHandicap) {
+  return isHandicap ? 10 : 7;
+}
+
 export function getIstDateStr(nowMs = Date.now()) {
   return new Date(nowMs + 19800000).toISOString().slice(0, 10);
 }
