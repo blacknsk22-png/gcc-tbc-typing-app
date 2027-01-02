@@ -3220,6 +3220,74 @@ tr.passage-row-tested-today td:first-child {
   }
 }
 
+/* ===== Colorful Professional Admin Panel Tabs ===== */
+.admin-tabs-colorful {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  margin-bottom: 16px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #f8fafc 0%, #eef2ff 100%);
+  border: 1.5px solid #cbd5e1;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 12px rgba(15, 23, 42, 0.06);
+}
+
+.admin-tabs-colorful .tab-btn {
+  --tc-bg: #eff6ff;
+  --tc-bd: #93c5fd;
+  --tc-tx: #1e3a8a;
+  --tc-g1: #2563eb;
+  --tc-g2: #1d4ed8;
+  --tc-sh: rgba(37, 99, 235, 0.35);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1.5px solid var(--tc-bd);
+  border-bottom: 3px solid var(--tc-bd);
+  background: var(--tc-bg);
+  color: var(--tc-tx);
+  font-size: 12.8px;
+  font-weight: 800;
+  letter-spacing: 0.15px;
+  cursor: pointer;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.06);
+  transition: transform 0.14s ease, box-shadow 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+
+.admin-tabs-colorful .tab-btn:hover:not(.active) {
+  transform: translateY(-2px);
+  background: linear-gradient(180deg, var(--tc-g1) 0%, var(--tc-g2) 100%);
+  border-color: var(--tc-g2);
+  color: #ffffff;
+  box-shadow: 0 6px 14px var(--tc-sh);
+}
+
+.admin-tabs-colorful .tab-btn.active {
+  transform: translateY(-1px);
+  background: linear-gradient(180deg, var(--tc-g1) 0%, var(--tc-g2) 100%);
+  border-color: rgba(255, 255, 255, 0.6);
+  border-bottom-color: rgba(0, 0, 0, 0.25);
+  color: #ffffff;
+  box-shadow: 0 6px 16px var(--tc-sh), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.tab-btn.tab-c-blue    { --tc-bg:#eff6ff; --tc-bd:#93c5fd; --tc-tx:#1e40af; --tc-g1:#3b82f6; --tc-g2:#1d4ed8; --tc-sh:rgba(29,78,216,.38); }
+.tab-btn.tab-c-emerald { --tc-bg:#ecfdf5; --tc-bd:#6ee7b7; --tc-tx:#065f46; --tc-g1:#10b981; --tc-g2:#047857; --tc-sh:rgba(4,120,87,.38); }
+.tab-btn.tab-c-amber   { --tc-bg:#fffbeb; --tc-bd:#fcd34d; --tc-tx:#92400e; --tc-g1:#f59e0b; --tc-g2:#b45309; --tc-sh:rgba(180,83,9,.38); }
+.tab-btn.tab-c-teal    { --tc-bg:#f0fdfa; --tc-bd:#5eead4; --tc-tx:#115e59; --tc-g1:#14b8a6; --tc-g2:#0f766e; --tc-sh:rgba(15,118,110,.38); }
+.tab-btn.tab-c-indigo  { --tc-bg:#eef2ff; --tc-bd:#a5b4fc; --tc-tx:#3730a3; --tc-g1:#6366f1; --tc-g2:#4338ca; --tc-sh:rgba(67,56,202,.38); }
+.tab-btn.tab-c-rose    { --tc-bg:#fff1f2; --tc-bd:#fda4af; --tc-tx:#9f1239; --tc-g1:#f43f5e; --tc-g2:#be123c; --tc-sh:rgba(190,18,60,.38); }
+.tab-btn.tab-c-sky     { --tc-bg:#f0f9ff; --tc-bd:#7dd3fc; --tc-tx:#075985; --tc-g1:#0ea5e9; --tc-g2:#0369a1; --tc-sh:rgba(3,105,161,.38); }
+.tab-btn.tab-c-violet  { --tc-bg:#f5f3ff; --tc-bd:#c4b5fd; --tc-tx:#5b21b6; --tc-g1:#8b5cf6; --tc-g2:#6d28d9; --tc-sh:rgba(109,40,217,.38); }
+.tab-btn.tab-c-orange  { --tc-bg:#fff7ed; --tc-bd:#fdba74; --tc-tx:#9a3412; --tc-g1:#f97316; --tc-g2:#c2410c; --tc-sh:rgba(194,65,12,.38); }
+.tab-btn.tab-c-green   { --tc-bg:#f0fdf4; --tc-bd:#86efac; --tc-tx:#166534; --tc-g1:#22c55e; --tc-g2:#15803d; --tc-sh:rgba(21,128,61,.38); }
+.tab-btn.tab-c-slate   { --tc-bg:#f1f5f9; --tc-bd:#94a3b8; --tc-tx:#1e293b; --tc-g1:#475569; --tc-g2:#1e293b; --tc-sh:rgba(30,41,59,.38); }
+.tab-btn.tab-c-fuchsia { --tc-bg:#fdf4ff; --tc-bd:#f0abfc; --tc-tx:#86198f; --tc-g1:#d946ef; --tc-g2:#a21caf; --tc-sh:rgba(162,28,175,.38); }
+.tab-btn.tab-c-red     { --tc-bg:#fef2f2; --tc-bd:#fca5a5; --tc-tx:#991b1b; --tc-g1:#ef4444; --tc-g2:#b91c1c; --tc-sh:rgba(185,28,28,.38); }
+
 /* Dedicated Unified Notification Hub Tracker & Dynamic Sub-Tabs */
 .notice-tracker-grid {
   display: grid;
