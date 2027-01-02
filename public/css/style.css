@@ -2309,11 +2309,28 @@ tr.passage-row-tested-today td:first-child {
 .tp-footer-bar {
   background: linear-gradient(90deg, #04257a 0%, #0b46c4 50%, #04257a 100%);
   color: #ffffff;
-  padding: 10px 20px 12px;
+  padding: 9px 20px 11px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.tp-footer-main-row {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 14px;
+}
+
+.tp-footer-contact {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: #fde047;
+  text-align: center;
 }
 
 .tp-footer-line {
