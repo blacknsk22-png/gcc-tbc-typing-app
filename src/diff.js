@@ -6,6 +6,8 @@
 export function tokenizeWithSpace(text) {
   const normalized = String(text ?? '')
     .normalize('NFC')
+    .replace(/\u0930\u094D\u200D/g, '\u0931\u094D')
+    .replace(/\u200D/g, '')
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n');
   if (!normalized) return [];

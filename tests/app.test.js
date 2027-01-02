@@ -77,17 +77,33 @@ test('RemingtonGailEngine maps Marathi & Hindi words accurately', () => {
 test('CdacIsmMarathiEngine matches C-DAC GIST Floating Keyboard Marathi layout', () => {
   assert.equal(typeCdacIsmString('1234567890'), '१२३४५६७८९०');
   assert.equal(typeCdacIsmString('!@#'), '।/:');
+  assert.equal(typeCdacIsmString('$'), 'ऱ्‍');
+  assert.equal(typeCdacIsmString('.'), 'ण्‍');
+  assert.equal(typeCdacIsmString('>'), 'झ');
+  assert.equal(typeCdacIsmString('/'), 'ध्‍');
+  assert.equal(typeCdacIsmString('?'), 'घ्‍');
+  assert.equal(typeCdacIsmString('['), 'ख्‍');
+  assert.equal(typeCdacIsmString('{'), 'क्ष्‍');
   assert.equal(typeCdacIsmString('fd'), 'कि');
   assert.equal(typeCdacIsmString('fopkj'), 'विचार');
-  assert.equal(typeCdacIsmString('[jk'), 'खरा');
+  assert.equal(typeCdacIsmString('[kjk'), 'खरा');
+  assert.equal(typeCdacIsmString('[k'), 'ख');
+  assert.equal(typeCdacIsmString('.k'), 'ण');
+  assert.equal(typeCdacIsmString('/k'), 'ध');
+  assert.equal(typeCdacIsmString('?k'), 'घ');
+  assert.equal(typeCdacIsmString('{k'), 'क्ष');
   assert.equal(typeCdacIsmString('eGk'), 'मळा');
   assert.equal(typeCdacIsmString('vA'), 'ऑ');
   assert.equal(typeCdacIsmString('vW'), 'ॲ');
   assert.equal(typeCdacIsmString('~'), 'द्य');
   assert.equal(typeCdacIsmString('-'), 'ञ');
-  assert.equal(typeCdacIsmString('f.'), 'णि');
-  assert.equal(typeCdacIsmString('f/'), 'धि');
-  assert.equal(typeCdacIsmString('f?'), 'घि');
+  assert.equal(typeCdacIsmString('f[k'), 'खि');
+  assert.equal(typeCdacIsmString('f.k'), 'णि');
+  assert.equal(typeCdacIsmString('f/k'), 'धि');
+  assert.equal(typeCdacIsmString('f?k'), 'घि');
+  assert.equal(typeCdacIsmString('f{k'), 'क्षि');
+  assert.equal(typeCdacIsmString('f>'), 'झि');
+  assert.equal(evaluatePassage('बकऱ्या ध्यान क्षमा सक्षम खरा', typeCdacIsmString('cd$;k /;ku {kek l{ke [kjk'), 40, 1, 60).mistakes, 0);
   // Reph (र् via Shift+Z): both post-consonant (oZ = र्व, loZ = सर्व) and pre-consonant (Zo = र्व)
   assert.equal(typeCdacIsmString('oZ'), 'र्व');
   assert.equal(typeCdacIsmString('Zo'), 'र्व');
