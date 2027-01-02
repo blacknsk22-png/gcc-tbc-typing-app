@@ -6,58 +6,194 @@
   <title>GCC-TBC Typing Practice — Developer by SURAJ PRAJAPATI</title>
   <meta name="author" content="SURAJ PRAJAPATI" />
   <meta name="description" content="Samarth &amp; Sumit Computer Typing Institutes — GCC-TBC Speed Typing Practice Portal. Developer by SURAJ PRAJAPATI." />
-  <link rel="stylesheet" href="/css/style.css?v=29" />
+  <link rel="stylesheet" href="/css/style.css?v=30" />
 </head>
 <body>
-  <div class="page-wrap student-home-wrap student-home-v2">
-    <div class="card v2-shell-card">
-      <div class="card-header v2-header">
-        <div class="v2-header-left">
-          <img id="headerInstPhoto" class="institute-avatar-sm v2-inst-logo" style="display:none;" alt="Institute" />
-          <div class="v2-header-divider" id="headerDivider" style="display:none;"></div>
-          <div class="v2-header-text">
-            <h2 id="headerTitle">GCC-TBC → Typing Practice</h2>
-            <div class="subtitle v2-subtitle" id="headerSubtitle">
-              Student Portal — Login with your Student ID &amp; Password
-            </div>
-          </div>
+  <!-- Full-Screen Modern Login Page (No logo, No institute names, No MSCeIA) -->
+  <section id="studentLoginView" class="tp-login-page">
+    <!-- Top Flowing Royal Blue Wave -->
+    <svg class="tp-wave-top" viewBox="0 0 1440 130" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="tpWaveGradTop" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#062c96" />
+          <stop offset="45%" stop-color="#0e64e6" />
+          <stop offset="78%" stop-color="#38bdf8" />
+          <stop offset="100%" stop-color="#0b46c4" />
+        </linearGradient>
+      </defs>
+      <path d="M0,0 L1440,0 L1440,42 C1260,115 1040,12 820,40 C580,70 360,128 160,96 C80,82 30,68 0,58 Z" fill="url(#tpWaveGradTop)" />
+      <path d="M0,58 C120,108 320,126 560,64 C780,8 1040,22 1440,68 L1440,80 C1040,34 780,22 560,78 C320,138 120,120 0,72 Z" fill="#60a5fa" opacity="0.45" />
+    </svg>
+
+    <div class="tp-top-actions">
+      <a href="/admin" class="btn btn-sm tp-admin-pill">⚙ Admin Panel</a>
+    </div>
+
+    <div class="tp-login-stage">
+      <!-- Left Illustration & Tagline -->
+      <div class="tp-side-left">
+        <div class="tp-tagline">
+          <div class="tp-tag-blue">Build Your</div>
+          <div class="tp-tag-red">Typing Skills</div>
+          <div class="tp-tag-sub">for a Better Future...</div>
+          <svg class="tp-red-swoosh" viewBox="0 0 220 18" fill="none" aria-hidden="true">
+            <path d="M8 14 C65 2, 145 2, 212 9" stroke="#dc2626" stroke-width="4.5" stroke-linecap="round" />
+          </svg>
         </div>
-        <div class="header-right v2-header-right">
-          <span class="dev-badge v2-dev-badge"><span>Developer by</span><strong>SURAJ PRAJAPATI</strong></span>
-          <a href="/admin" class="btn btn-sm v2-admin-btn">⚙ Admin Panel</a>
+
+        <div class="tp-books-stack" aria-hidden="true">
+          <div class="tp-book tp-book-blue">Typing Practice</div>
+          <div class="tp-book tp-book-red">Skill Development</div>
+          <div class="tp-book tp-book-green">Online Learning</div>
         </div>
       </div>
 
-      <div class="card-body">
-        <!-- Strict Student Login Gate (No institute names shown before login) -->
-        <section id="studentLoginView">
-          <div class="login-card-centered">
-            <h3 style="margin:0 0 6px;text-align:center;">Student Login</h3>
-            <p style="color:var(--muted);font-size:13.5px;margin:0 0 14px;text-align:center;">
-              Apna Student ID aur Password enter karein. Login hote hi aapka Institute naam aur logo automatically dikhega.
-            </p>
+      <!-- Center Branding & Login Card -->
+      <div class="tp-center-col">
+        <div class="tp-brand-row">
+          <svg class="tp-kb-svg" viewBox="0 0 110 68" fill="none" aria-hidden="true">
+            <path d="M52 16 C72 2, 92 2, 102 10 C86 10, 72 16, 62 28" stroke="#dc2626" stroke-width="4" stroke-linecap="round" fill="none" />
+            <path d="M36 14 C56 0, 82 0, 96 7" stroke="#1d4ed8" stroke-width="3" stroke-linecap="round" fill="none" />
+            <rect x="6" y="20" width="84" height="38" rx="6" fill="#ffffff" stroke="#0b46c4" stroke-width="3.2" />
+            <g fill="#0b46c4">
+              <rect x="13" y="27" width="6" height="5" rx="1" /><rect x="22" y="27" width="6" height="5" rx="1" /><rect x="31" y="27" width="6" height="5" rx="1" /><rect x="40" y="27" width="6" height="5" rx="1" /><rect x="49" y="27" width="6" height="5" rx="1" /><rect x="58" y="27" width="6" height="5" rx="1" /><rect x="67" y="27" width="6" height="5" rx="1" /><rect x="76" y="27" width="6" height="5" rx="1" />
+              <rect x="13" y="35" width="8" height="5" rx="1" /><rect x="24" y="35" width="6" height="5" rx="1" /><rect x="33" y="35" width="6" height="5" rx="1" /><rect x="42" y="35" width="6" height="5" rx="1" /><rect x="51" y="35" width="6" height="5" rx="1" /><rect x="60" y="35" width="6" height="5" rx="1" /><rect x="69" y="35" width="13" height="5" rx="1" />
+              <rect x="16" y="43" width="10" height="5" rx="1" /><rect x="29" y="43" width="38" height="5" rx="1" /><rect x="70" y="43" width="10" height="5" rx="1" />
+            </g>
+            <path d="M18 62 L24 46 L29 48 L28 62 Z M78 62 L72 46 L67 48 L68 62 Z" fill="#dbeafe" stroke="#0b46c4" stroke-width="2" />
+          </svg>
+          <div class="tp-brand-title">
+            <span class="tp-title-red">Typing</span>
+            <span class="tp-title-blue">Practice</span>
+          </div>
+        </div>
 
-            <div id="studentLoginError" class="alert alert-error" style="display:none;"></div>
+        <div class="tp-sub-pill">GCC-TBC Learning Software</div>
+
+        <div class="tp-motto">
+          <span></span>
+          <strong>Learn &bull; Practice &bull; Excel</strong>
+          <span></span>
+        </div>
+
+        <div class="tp-login-box">
+          <div class="tp-login-box-hdr">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z" />
+            </svg>
+            <span>Login to Typing Practice</span>
+          </div>
+
+          <div class="tp-login-box-body">
+            <div id="studentLoginError" class="alert alert-error" style="display:none;margin-bottom:10px;font-size:13px;"></div>
 
             <form id="studentLoginForm">
-              <div class="form-group">
-                <label for="loginStudentId">Student ID</label>
-                <input id="loginStudentId" class="form-control" type="text" placeholder="Enter your Student ID" autocomplete="username" required />
-              </div>
-              <div class="form-group">
-                <label for="loginStudentPassword">Password</label>
-                <input id="loginStudentPassword" class="form-control" type="password" placeholder="Enter your password" autocomplete="current-password" required />
+              <div class="tp-input-group">
+                <div class="tp-input-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2c-3.33 0-10 1.67-10 5v3h20v-3c0-3.33-6.67-5-10-5z" />
+                  </svg>
+                </div>
+                <input id="loginStudentId" type="text" placeholder="Student ID" autocomplete="username" required />
               </div>
 
-              <button type="submit" id="studentLoginBtn" class="btn btn-primary" style="width:100%;margin-top:6px;">
-                Login &amp; Start Practice
-              </button>
+              <div class="tp-input-group">
+                <div class="tp-input-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9V6zm3 11c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z" />
+                  </svg>
+                </div>
+                <input id="loginStudentPassword" type="password" placeholder="Password" autocomplete="current-password" required />
+              </div>
+
+              <div class="tp-login-row">
+                <label class="tp-remember">
+                  <input type="checkbox" id="rememberStudentId" />
+                  <span>Remember me</span>
+                </label>
+                <button type="submit" id="studentLoginBtn" class="tp-login-btn">
+                  <span>LOGIN</span>
+                  <span class="tp-login-arrow" aria-hidden="true">&#10140;</span>
+                </button>
+              </div>
             </form>
-          </div>
-        </section>
 
-        <!-- Practice Stepper (Shown Only After Student Login) -->
-        <section id="practiceSetupView" style="display:none;">
+            <div class="tp-box-divider"></div>
+            <div class="tp-box-foot-title">Typing Practice Software.</div>
+            <div class="tp-box-foot-dev">DEVELOPER BY SURAJ PRAJAPATI</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Laptop Visual & Checklist -->
+      <div class="tp-side-right">
+        <div class="tp-laptop-card" aria-hidden="true">
+          <div class="tp-laptop-screen">
+            <svg class="tp-laptop-kb" viewBox="0 0 110 56" fill="none">
+              <rect x="8" y="6" width="94" height="44" rx="7" stroke="#ffffff" stroke-width="3.2" />
+              <g fill="#ffffff" opacity="0.95">
+                <rect x="16" y="14" width="7" height="6" rx="1" /><rect x="26" y="14" width="7" height="6" rx="1" /><rect x="36" y="14" width="7" height="6" rx="1" /><rect x="46" y="14" width="7" height="6" rx="1" /><rect x="56" y="14" width="7" height="6" rx="1" /><rect x="66" y="14" width="7" height="6" rx="1" /><rect x="76" y="14" width="7" height="6" rx="1" /><rect x="86" y="14" width="8" height="6" rx="1" />
+                <rect x="16" y="24" width="10" height="6" rx="1" /><rect x="29" y="24" width="7" height="6" rx="1" /><rect x="39" y="24" width="7" height="6" rx="1" /><rect x="49" y="24" width="7" height="6" rx="1" /><rect x="59" y="24" width="7" height="6" rx="1" /><rect x="69" y="24" width="7" height="6" rx="1" /><rect x="79" y="24" width="15" height="6" rx="1" />
+                <rect x="19" y="34" width="11" height="6" rx="1" /><rect x="33" y="34" width="44" height="6" rx="1" /><rect x="80" y="34" width="11" height="6" rx="1" />
+              </g>
+            </svg>
+            <div class="tp-laptop-text-top">Type Fast</div>
+            <div class="tp-laptop-text-bot">Achieve More...</div>
+          </div>
+          <div class="tp-laptop-base"></div>
+        </div>
+
+        <div class="tp-notepad" aria-hidden="true">
+          <div class="tp-notepad-rings">
+            <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <div class="tp-check-item"><b>&#10003;</b> Practice</div>
+          <div class="tp-check-item"><b>&#10003;</b> Improve</div>
+          <div class="tp-check-item"><b>&#10003;</b> Succeed</div>
+          <svg class="tp-note-underline" viewBox="0 0 130 12" fill="none">
+            <path d="M6 9 C42 2, 92 2, 124 6" stroke="#dc2626" stroke-width="3.5" stroke-linecap="round" />
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Royal Blue Wave Footer -->
+    <footer class="tp-wave-footer">
+      <svg class="tp-wave-bottom-svg" viewBox="0 0 1440 46" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0,26 C320,56 760,0 1120,24 C1280,34 1380,28 1440,18 L1440,46 L0,46 Z" fill="#06349e" />
+      </svg>
+      <div class="tp-footer-bar">
+        <span class="tp-footer-line"></span>
+        <span class="tp-footer-text">DEVELOPER BY SURAJ PRAJAPATI &mdash; TYPING PRACTICE SOFTWARE.</span>
+        <span class="tp-footer-line"></span>
+      </div>
+    </footer>
+  </section>
+
+  <!-- Authenticated Student Dashboard Shell (Shown Only After Login) -->
+  <div id="dashboardShell" style="display:none;">
+    <div class="page-wrap student-home-wrap student-home-v2">
+      <div class="card v2-shell-card">
+        <div class="card-header v2-header">
+          <div class="v2-header-left">
+            <img id="headerInstPhoto" class="institute-avatar-sm v2-inst-logo" style="display:none;" alt="Institute" />
+            <div class="v2-header-divider" id="headerDivider" style="display:none;"></div>
+            <div class="v2-header-text">
+              <h2 id="headerTitle">GCC-TBC → Typing Practice</h2>
+              <div class="subtitle v2-subtitle" id="headerSubtitle">
+                Student Portal — Login with your Student ID &amp; Password
+              </div>
+            </div>
+          </div>
+          <div class="header-right v2-header-right">
+            <span class="dev-badge v2-dev-badge"><span>Developer by</span><strong>SURAJ PRAJAPATI</strong></span>
+            <a href="/admin" class="btn btn-sm v2-admin-btn">⚙ Admin Panel</a>
+          </div>
+        </div>
+
+        <div class="card-body">
+          <!-- Practice Stepper (Shown Only After Student Login) -->
+          <section id="practiceSetupView">
           <div class="student-dashboard-grid">
             <aside class="student-sidebar">
               <div class="student-banner v2-profile-card">
@@ -207,10 +343,11 @@
     </div>
   </div>
 
-  <footer class="site-footer">
+  <footer class="site-footer" id="dashboardFooter">
     <span id="footerInstInfo"><strong>GCC-TBC Typing Practice Portal</strong></span>
-    <span>Developer by <strong>SURAJ PRAJAPATI</strong></span>
+    <span>DEVELOPER BY <strong>SURAJ PRAJAPATI</strong></span>
   </footer>
+  </div>
 
   <div id="receiptModal" class="modal-backdrop hidden">
     <div class="modal-box" style="max-width:760px;max-height:90vh;overflow-y:auto;">
@@ -226,6 +363,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/home.js?v=28"></script>
+  <script type="module" src="/js/home.js?v=29"></script>
 </body>
 </html>

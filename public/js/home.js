@@ -15,8 +15,10 @@ const maxSteps = 4;
 let currentStudent = null;
 
 const studentLoginView = document.getElementById('studentLoginView');
+const dashboardShell = document.getElementById('dashboardShell');
 const practiceSetupView = document.getElementById('practiceSetupView');
 const studentLoginError = document.getElementById('studentLoginError');
+const REMEMBER_STU_ID_KEY = 'gcctbc_remember_student_id';
 
 const stepper = document.getElementById('stepper');
 const progressBar = document.getElementById('progressBar');
@@ -276,6 +278,7 @@ function renderStudentExtras(student) {
 function showAuthenticatedUI(student) {
   currentStudent = student;
   studentLoginView.style.display = 'none';
+  if (dashboardShell) dashboardShell.style.display = 'block';
   practiceSetupView.style.display = 'block';
 
   document.getElementById('bannerStudentName').textContent = String(student.fullName || '').trim().toUpperCase();
@@ -333,7 +336,8 @@ function showAuthenticatedUI(student) {
 function showLoginUI() {
   stopDailyTimers();
   currentStudent = null;
-  studentLoginView.style.display = 'block';
+  studentLoginView.style.display = 'flex';
+  if (dashboardShell) dashboardShell.style.display = 'none';
   practiceSetupView.style.display = 'none';
   const hdrPhoto = document.getElementById('headerInstPhoto');
   if (hdrPhoto) {
@@ -349,19 +353,38 @@ function showLoginUI() {
   if (footerInst) {
     footerInst.innerHTML = '<strong>GCC-TBC Typing Practice Portal</strong>';
   }
+  try {
+    const savedId = localStorage.getItem(REMEMBER_STU_ID_KEY) || '';
+    const idInput = document.getElementById('loginStudentId');
+    const remCb = document.getElementById('rememberStudentId');
+    if (savedId && idInput) {
+      idInput.value = savedId;
+      if (remCb) remCb.checked = true;
+    }
+  } catch {
+    // ignore storage failures
+  }
 }
 
 document.getElementById('studentLoginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   studentLoginError.style.display = 'none';
   const btn = document.getElementById('studentLoginBtn');
+  const sidVal = document.getElementById('loginStudentId').value.trim();
+  const rememberChecked = document.getElementById('rememberStudentId')?.checked;
+  try {
+    if (rememberChecked && sidVal) localStorage.setItem(REMEMBER_STU_ID_KEY, sidVal);
+    else localStorage.removeItem(REMEMBER_STU_ID_KEY);
+  } catch {
+    // ignore storage failures
+  }
   btn.disabled = true;
-  btn.textContent = 'Signing In...';
+  btn.innerHTML = '<span>SIGNING IN...</span>';
   try {
     const res = await apiJson('/api/student/login', {
       method: 'POST',
       body: JSON.stringify({
-        studentId: document.getElementById('loginStudentId').value.trim(),
+        studentId: sidVal,
         password: document.getElementById('loginStudentPassword').value
       })
     });
@@ -372,7 +395,7 @@ document.getElementById('studentLoginForm').addEventListener('submit', async (e)
     studentLoginError.style.display = 'block';
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Login & Start Practice';
+    btn.innerHTML = '<span>LOGIN</span><span class="tp-login-arrow" aria-hidden="true">&#10140;</span>';
   }
 });
 
