@@ -976,6 +976,56 @@ const PASSAGE_GROUPS = [
 const PASSAGE_GROUP_MAP = new Map(PASSAGE_GROUPS.map((g) => [g.key, g]));
 let cachedGroupCounts = PASSAGE_GROUPS.map((g) => ({ ...g, count: 0 }));
 let cachedTotalPassagesCount = 0;
+const selectedPassageIds = new Set();
+let pendingDeletePassageIds = [];
+
+function updatePassageSelectionUi() {
+  const validIds = new Set(cachedPassages.map((p) => p.id));
+  for (const id of Array.from(selectedPassageIds)) {
+    if (!validIds.has(id)) selectedPassageIds.delete(id);
+  }
+  const count = selectedPassageIds.size;
+  const badge = document.getElementById('selectedPassagesBadge');
+  const bulkBtn = document.getElementById('bulkDeletePassagesBtn');
+  const selAllCb = document.getElementById('selectAllPassagesCb');
+  if (badge) badge.textContent = `Selected: ${count}`;
+  if (bulkBtn) {
+    bulkBtn.disabled = count === 0;
+    bulkBtn.textContent = `🗑 Bulk Delete Passages (${count})`;
+  }
+  if (selAllCb) {
+    selAllCb.disabled = cachedPassages.length === 0;
+    selAllCb.checked = cachedPassages.length > 0 && count === cachedPassages.length;
+    selAllCb.indeterminate = count > 0 && count < cachedPassages.length;
+  }
+}
+
+function openDeletePassagesConfirm(ids) {
+  const cleanIds = Array.from(new Set(ids.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n > 0)));
+  if (cleanIds.length === 0) return;
+  pendingDeletePassageIds = cleanIds;
+  const idSet = new Set(cleanIds);
+  const chosen = cachedPassages.filter((p) => idSet.has(p.id));
+  document.getElementById('delPassagesModalTitle').textContent = `Confirm Bulk Delete (${cleanIds.length} Passages)`;
+  const preview = chosen
+    .slice(0, 6)
+    .map((p) => `<li><strong>#${p.id} ${escapeHtml(p.title)}</strong> — ${escapeHtml(formatPassageGroupName(p.language, p.speed))} (${p.wordCount}w)</li>`)
+    .join('');
+  const more = chosen.length > 6 ? `<div style="font-size:12px;color:var(--muted);margin-top:4px;">...aur ${chosen.length - 6} aur passages.</div>` : '';
+  document.getElementById('delPassagesModalBody').innerHTML =
+    `<p style="margin-top:0;"><strong>${cleanIds.length} speed passage(s)</strong> permanently delete hone wale hain. Kya aap confirm karte hain?</p>` +
+    `<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:10px 12px;font-size:12px;">` +
+    `<ul style="margin:0;padding-left:18px;">${preview}</ul>${more}` +
+    `</div>` +
+    `<p style="margin-bottom:0;font-size:12px;color:#b42318;">Dhyan dein: Sirf chune hue passages hi delete honge. Delete hone ke baad group count apne aap update ho jayega.</p>`;
+  document.getElementById('confirmDeletePassagesBtn').textContent = `Confirm Delete (${cleanIds.length})`;
+  document.getElementById('deletePassagesConfirmModal').classList.remove('hidden');
+}
+
+function closeDeletePassagesConfirm() {
+  pendingDeletePassageIds = [];
+  document.getElementById('deletePassagesConfirmModal')?.classList.add('hidden');
+}
 
 function formatPassageGroupName(language, speed) {
   const found = PASSAGE_GROUP_MAP.get(`${language}-${speed}`);
@@ -1204,8 +1254,10 @@ async function loadPassages() {
     renderPassageFilterSummary(totalCount, filteredCount);
 
     const tbody = document.getElementById('passagesTableBody');
+    selectedPassageIds.clear();
+    updatePassageSelectionUi();
     if (cachedPassages.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted);">No passages match the selected filter.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--muted);">No passages match the selected filter.</td></tr>';
       return;
     }
 
@@ -1213,6 +1265,7 @@ async function loadPassages() {
       .map(
         (p) => `
         <tr>
+          <td><input type="checkbox" class="passage-row-cb" data-id="${p.id}" aria-label="Select passage ${p.id}" /></td>
           <td>#${p.id}</td>
           <td><strong>${escapeHtml(p.title)}</strong></td>
           <td><span class="badge badge-info">${escapeHtml(formatPassageGroupName(p.language, p.speed))}</span></td>
@@ -1749,6 +1802,53 @@ document.getElementById('saveImportedPassagesBtn')?.addEventListener('click', as
   } catch (err) {
     setImportProgress(false);
     showImportReport(`Import failed: ${escapeHtml(err.message)}`, 'error');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById('passagesTableBody')?.addEventListener('change', (e) => {
+  const cb = e.target.closest('.passage-row-cb');
+  if (!cb) return;
+  const id = Number(cb.dataset.id);
+  if (cb.checked) selectedPassageIds.add(id);
+  else selectedPassageIds.delete(id);
+  updatePassageSelectionUi();
+});
+
+document.getElementById('selectAllPassagesCb')?.addEventListener('change', (e) => {
+  const checked = e.target.checked;
+  selectedPassageIds.clear();
+  document.querySelectorAll('.passage-row-cb').forEach((cb) => {
+    cb.checked = checked;
+    if (checked) selectedPassageIds.add(Number(cb.dataset.id));
+  });
+  updatePassageSelectionUi();
+});
+
+document.getElementById('bulkDeletePassagesBtn')?.addEventListener('click', () => {
+  if (selectedPassageIds.size === 0) return;
+  openDeletePassagesConfirm(Array.from(selectedPassageIds));
+});
+
+document.getElementById('cancelDeletePassagesBtn')?.addEventListener('click', closeDeletePassagesConfirm);
+document.getElementById('closeDelPassagesModalBtn')?.addEventListener('click', closeDeletePassagesConfirm);
+
+document.getElementById('confirmDeletePassagesBtn')?.addEventListener('click', async () => {
+  if (pendingDeletePassageIds.length === 0) return;
+  const ids = [...pendingDeletePassageIds];
+  const btn = document.getElementById('confirmDeletePassagesBtn');
+  btn.disabled = true;
+  try {
+    const res = await apiJson('/api/admin/passages/bulk-delete', {
+      method: 'POST',
+      body: JSON.stringify({ ids })
+    });
+    showAlert(`${res.deletedCount ?? ids.length} speed passage(s) deleted successfully.`);
+    closeDeletePassagesConfirm();
+    await Promise.all([loadPassages(), loadCloudStatus()]);
+  } catch (err) {
+    showAlert(err.message, 'error');
   } finally {
     btn.disabled = false;
   }

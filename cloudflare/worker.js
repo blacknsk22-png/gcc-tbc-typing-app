@@ -1746,6 +1746,23 @@ export default {
           return jsonRes(201, { inserted, skippedDuplicates, errors });
         }
 
+        if (method === 'POST' && pathname === '/api/admin/passages/bulk-delete') {
+          const body = await readJsonBody(request);
+          const rawIds = Array.isArray(body.ids) ? body.ids : [];
+          const ids = Array.from(new Set(rawIds.map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0)));
+          if (ids.length === 0) {
+            return jsonRes(400, { error: 'Select at least one valid passage ID to delete.' });
+          }
+          let deletedCount = 0;
+          for (let i = 0; i < ids.length; i += 50) {
+            const chunk = ids.slice(i, i + 50);
+            const placeholders = chunk.map(() => '?').join(',');
+            const info = await db.prepare(`DELETE FROM passages WHERE id IN (${placeholders})`).bind(...chunk).run();
+            deletedCount += Number(info?.meta?.changes ?? info?.changes ?? 0);
+          }
+          return jsonRes(200, { ok: true, deletedCount });
+        }
+
         const adminPassageMatch = pathname.match(/^\/api\/admin\/passages\/(\d+)$/);
         if (adminPassageMatch) {
           const id = Number(adminPassageMatch[1]);

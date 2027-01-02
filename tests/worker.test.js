@@ -576,6 +576,35 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     assert.equal(wBulk.json.inserted, 1);
     assert.equal(wBulk.json.skippedDuplicates, 1);
     assert.equal((await callWorker(d1, `/api/admin/groups/${wGid}`, { method: 'DELETE', headers: { 'X-Admin-Token': adminToken } })).status, 400);
+
+    // Worker D1: bulk-delete passages
+    assert.equal(
+      (await callWorker(d1, '/api/admin/passages/bulk-delete', { method: 'POST', body: { ids: [1] } })).status,
+      401
+    );
+    assert.equal(
+      (await callWorker(d1, '/api/admin/passages/bulk-delete', { method: 'POST', headers: { 'X-Admin-Token': adminToken }, body: { ids: [] } })).status,
+      400
+    );
+    await callWorker(d1, '/api/admin/passages/bulk', {
+      method: 'POST',
+      headers: { 'X-Admin-Token': adminToken },
+      body: {
+        passages: [
+          { title: 'WBD1', language: 'hin', speed: 50, content: '\tबल्क डिलीट परीक्षण उतारा एक हिंदी युनिकोड।' },
+          { title: 'WBD2', language: 'hin', speed: 50, content: '\tबल्क डिलीट परीक्षण उतारा दो हिंदी युनिकोड।' }
+        ]
+      }
+    });
+    const wBdIds = (await callWorker(d1, '/api/admin/passages?q=WBD', { headers: { 'X-Admin-Token': adminToken } })).json.passages.map((p) => p.id);
+    assert.equal(wBdIds.length, 2);
+    const wBdDel = await callWorker(d1, '/api/admin/passages/bulk-delete', {
+      method: 'POST',
+      headers: { 'X-Admin-Token': adminToken },
+      body: { ids: wBdIds }
+    });
+    assert.equal(wBdDel.status, 200);
+    assert.equal(wBdDel.json.deletedCount, 2);
   } finally {
     sqlite.close();
   }

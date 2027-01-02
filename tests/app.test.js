@@ -1525,6 +1525,54 @@ test('Passage Management System: dynamic WPM groups CRUD, dashboard stats, Word 
     assert.equal(pRes.passages.length, 1);
     await fetch(`${app.baseUrl}/api/admin/passages/${pRes.passages[0].id}`, { method: 'DELETE', headers: { Cookie: adminCookie } });
     assert.equal((await fetch(`${app.baseUrl}/api/admin/groups/${gid}`, { method: 'DELETE', headers: { Cookie: adminCookie } })).status, 200);
+
+    // Bulk delete passages: security 401, empty 400, exact deletedCount & unselected preserved
+    const addBulkTest = await (
+      await fetch(`${app.baseUrl}/api/admin/passages/bulk`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+        body: JSON.stringify({
+          skipDuplicates: true,
+          passages: [
+            { title: 'BD One', language: 'eng', speed: 30, content: '\tBulk delete probe passage number one for verification.' },
+            { title: 'BD Two', language: 'eng', speed: 30, content: '\tBulk delete probe passage number two for verification.' },
+            { title: 'BD Keep', language: 'eng', speed: 30, content: '\tBulk delete keep passage number three untouched.' }
+          ]
+        })
+      })
+    ).json();
+    assert.equal(addBulkTest.inserted, 3);
+    const listBd = (await (await fetch(`${app.baseUrl}/api/admin/passages?q=Bulk%20delete%20`, { headers: { Cookie: adminCookie } })).json()).passages;
+    const bdIds = listBd.filter((p) => p.title !== 'BD Keep').map((p) => p.id);
+    assert.equal(bdIds.length, 2);
+
+    assert.equal(
+      (await fetch(`${app.baseUrl}/api/admin/passages/bulk-delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: bdIds })
+      })).status,
+      401
+    );
+    assert.equal(
+      (await fetch(`${app.baseUrl}/api/admin/passages/bulk-delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+        body: JSON.stringify({ ids: [] })
+      })).status,
+      400
+    );
+    const bdDelRes = await fetch(`${app.baseUrl}/api/admin/passages/bulk-delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ ids: [...bdIds, bdIds[0]] })
+    });
+    assert.equal(bdDelRes.status, 200);
+    assert.equal((await bdDelRes.json()).deletedCount, 2);
+
+    const afterBd = (await (await fetch(`${app.baseUrl}/api/admin/passages?q=Bulk%20delete%20`, { headers: { Cookie: adminCookie } })).json()).passages;
+    assert.equal(afterBd.length, 1);
+    assert.equal(afterBd[0].title, 'BD Keep');
   } finally {
     await app.close();
   }
