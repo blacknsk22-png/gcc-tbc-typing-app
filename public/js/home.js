@@ -31,6 +31,7 @@ const passageDropdownLegend = document.getElementById('passageDropdownLegend');
 const passageDropdownList = document.getElementById('passageDropdownList');
 const setupForm = document.getElementById('setupForm');
 let cachedPassageOptions = [];
+let passageHighlightEnabled = true;
 
 function getAllowedSubjects() {
   if (currentStudent && Array.isArray(currentStudent.subjects) && currentStudent.subjects.length > 0) {
@@ -466,11 +467,17 @@ function renderPassageDropdownOptions(filterText = '') {
   const failTotal = cachedPassageOptions.filter((p) => p.attemptStatus === 'FAIL').length;
   const pendingTotal = Math.max(0, cachedPassageOptions.length - passTotal - failTotal);
   if (passageDropdownLegend) {
-    passageDropdownLegend.innerHTML = `
-      <span class="ql-lg-pill ql-lg-pass">✓ Pass: ${passTotal}</span>
-      <span class="ql-lg-pill ql-lg-fail">✗ Fail: ${failTotal}</span>
-      <span class="ql-lg-pill ql-lg-new">Pending: ${pendingTotal}</span>
-    `;
+    if (passageHighlightEnabled) {
+      passageDropdownLegend.style.display = 'flex';
+      passageDropdownLegend.innerHTML = `
+        <span class="ql-lg-pill ql-lg-pass">✓ Pass: ${passTotal}</span>
+        <span class="ql-lg-pill ql-lg-fail">✗ Fail: ${failTotal}</span>
+        <span class="ql-lg-pill ql-lg-new">Pending: ${pendingTotal}</span>
+      `;
+    } else {
+      passageDropdownLegend.style.display = 'none';
+      passageDropdownLegend.innerHTML = '';
+    }
   }
 
   const items = cachedPassageOptions.filter((p) => {
@@ -487,7 +494,7 @@ function renderPassageDropdownOptions(filterText = '') {
   }
   for (const p of items) {
     const val = String(p.id);
-    const st = String(p.attemptStatus || '').toUpperCase();
+    const st = passageHighlightEnabled ? String(p.attemptStatus || '').toUpperCase() : '';
     const statusClass = st === 'PASS' ? 'ql-dd-pass' : st === 'FAIL' ? 'ql-dd-fail' : '';
     const prefix = st === 'PASS' ? '✓ ' : st === 'FAIL' ? '✗ ' : '';
     const baseLabel = `${p.title} (${p.wordCount} words)`;
@@ -543,6 +550,7 @@ async function loadPassagesForSelection() {
   renderPassageDropdownOptions('');
   try {
     const data = await apiJson(`/api/passages?language=${encodeURIComponent(lang)}&speed=${encodeURIComponent(speed)}`);
+    passageHighlightEnabled = data.highlightEnabled !== false;
     cachedPassageOptions = data.passages || [];
     if (countBadge) countBadge.textContent = `${cachedPassageOptions.length} passages`;
     renderPassageDropdownOptions(passageDropdownSearch?.value || '');

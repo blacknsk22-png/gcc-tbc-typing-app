@@ -960,7 +960,12 @@
                 <span id="testedTodayCountBadge" class="badge" style="background:#fef08a;color:#854d0e;border:1px solid #facc15;">Tested Today: 0</span>
                 <button type="button" id="clearTestedTodayBtn" class="btn btn-sm btn-ghost" style="display:none;padding:2px 8px;font-size:11px;" title="Aaj ke Tested highlight reset karein">Reset Highlight</button>
               </div>
-              <button type="button" id="bulkDeletePassagesBtn" class="btn btn-sm btn-danger" disabled>🗑 Bulk Delete Passages (0)</button>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <button type="button" id="toggleStuHighlightBtn" class="btn btn-sm btn-success" title="Student passage dropdown me green/red PASS/FAIL highlights ON ya OFF karein">🎨 Pass/Fail Highlight: ON</button>
+                <button type="button" id="resetStuHighlightsBtn" class="btn btn-sm btn-ghost" title="Sabhi students ke purane highlights saaf karein (Exam Results safe rahenge)">↺ Clear Highlights</button>
+                <button type="button" id="restoreStuHighlightsBtn" class="btn btn-sm btn-ghost" style="display:none;" title="Purane PASS/FAIL highlights wapas dikhayein">↩ Restore Past</button>
+                <button type="button" id="bulkDeletePassagesBtn" class="btn btn-sm btn-danger" disabled>🗑 Bulk Delete Passages (0)</button>
+              </div>
             </div>
 
             <div class="result-table-wrap">
@@ -1543,6 +1548,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin.js?v=34"></script>
+  <script type="module" src="/js/admin.js?v=35"></script>
 </body>
 </html>

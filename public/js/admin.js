@@ -313,7 +313,7 @@ async function checkAuth() {
     dashboardView.style.display = 'block';
     logoutBtn.style.display = 'inline-flex';
     document.getElementById('currentAdminUserLabel').textContent = me.username || 'admin';
-    await Promise.all([loadPortalStatus(), loadCloudStatus(), loadInstitutes(), loadStudents(), loadPassages(), loadNotifications()]);
+    await Promise.all([loadPortalStatus(), loadCloudStatus(), loadInstitutes(), loadStudents(), loadPassages(), loadNotifications(), loadPassageHighlightSettings()]);
     const editPid = Number(new URLSearchParams(window.location.search).get('editPassageId') || 0);
     if (Number.isInteger(editPid) && editPid > 0) {
       openPassageEditById(editPid);
@@ -1950,6 +1950,82 @@ document.getElementById('clearTestedTodayBtn')?.addEventListener('click', () => 
   }
   applyTestedTodayHighlightUi();
   showAlert('Aaj ke Tested passage highlights clear kar diye gaye.');
+});
+
+// --- Student Passage PASS/FAIL Highlight Controls (ON/OFF & Reset without deleting results) ---
+let stuHighlightState = { enabled: true, resetAt: '' };
+
+function renderPassageHighlightControls() {
+  const toggleBtn = document.getElementById('toggleStuHighlightBtn');
+  const restoreBtn = document.getElementById('restoreStuHighlightsBtn');
+  if (toggleBtn) {
+    if (stuHighlightState.enabled) {
+      toggleBtn.textContent = '🎨 Pass/Fail Highlight: ON';
+      toggleBtn.className = 'btn btn-sm btn-success';
+    } else {
+      toggleBtn.textContent = '🎨 Pass/Fail Highlight: OFF';
+      toggleBtn.className = 'btn btn-sm btn-ghost';
+    }
+  }
+  if (restoreBtn) {
+    restoreBtn.style.display = stuHighlightState.resetAt ? 'inline-flex' : 'none';
+  }
+}
+
+async function loadPassageHighlightSettings() {
+  try {
+    const res = await apiJson('/api/admin/passage-highlight-settings');
+    stuHighlightState = { enabled: res.enabled !== false, resetAt: String(res.resetAt || '') };
+    renderPassageHighlightControls();
+  } catch {
+    // ignore
+  }
+}
+
+document.getElementById('toggleStuHighlightBtn')?.addEventListener('click', async () => {
+  try {
+    const res = await apiJson('/api/admin/passage-highlight-settings', {
+      method: 'POST',
+      body: JSON.stringify({ enabled: !stuHighlightState.enabled })
+    });
+    stuHighlightState = { enabled: res.enabled !== false, resetAt: String(res.resetAt || '') };
+    renderPassageHighlightControls();
+    showAlert(
+      stuHighlightState.enabled
+        ? 'Student PASS/FAIL highlights ON kar diye gaye.'
+        : 'Student PASS/FAIL highlights OFF kar diye gaye (sabhi Exam Results safe hain).'
+    );
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+document.getElementById('resetStuHighlightsBtn')?.addEventListener('click', async () => {
+  try {
+    const res = await apiJson('/api/admin/passage-highlight-settings', {
+      method: 'POST',
+      body: JSON.stringify({ resetNow: true })
+    });
+    stuHighlightState = { enabled: res.enabled !== false, resetAt: String(res.resetAt || '') };
+    renderPassageHighlightControls();
+    showAlert('Sabhi students ke purane PASS/FAIL highlights clear ho gaye! (Exam Results 100% safe hain; ab naye tests highlight honge.)');
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+document.getElementById('restoreStuHighlightsBtn')?.addEventListener('click', async () => {
+  try {
+    const res = await apiJson('/api/admin/passage-highlight-settings', {
+      method: 'POST',
+      body: JSON.stringify({ restoreAll: true })
+    });
+    stuHighlightState = { enabled: res.enabled !== false, resetAt: String(res.resetAt || '') };
+    renderPassageHighlightControls();
+    showAlert('Sabhi students ke purane PASS/FAIL highlights wapas restore ho gaye.');
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
 });
 
 function openPassageEditById(passageId) {

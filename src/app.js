@@ -661,14 +661,28 @@ export function createApp({ dbPath } = {}) {
         if (isStrictStudent) {
           rows = rows.filter((p) => hasSubject(p.language, p.speed));
         }
+        const hlRows = db
+          .prepare(`SELECT key, value FROM settings WHERE key IN ('passage_status_highlight', 'passage_highlight_reset_at')`)
+          .all();
+        const hlMap = Object.fromEntries(hlRows.map((r) => [r.key, r.value]));
+        const highlightEnabled = (hlMap.passage_status_highlight ?? '1') !== '0';
+        const highlightResetAt = String(hlMap.passage_highlight_reset_at || '').trim();
+
         const statusByPid = new Map();
-        if (studentSession?.studentId) {
-          const attRows = db
-            .prepare(
-              `SELECT passage_id AS passageId, result_label AS resultLabel
-               FROM attempts WHERE UPPER(student_id) = UPPER(?) AND passage_id IS NOT NULL`
-            )
-            .all(studentSession.studentId);
+        if (highlightEnabled && studentSession?.studentId) {
+          const attRows = highlightResetAt
+            ? db
+                .prepare(
+                  `SELECT passage_id AS passageId, result_label AS resultLabel
+                   FROM attempts WHERE UPPER(student_id) = UPPER(?) AND passage_id IS NOT NULL AND created_at >= ?`
+                )
+                .all(studentSession.studentId, highlightResetAt)
+            : db
+                .prepare(
+                  `SELECT passage_id AS passageId, result_label AS resultLabel
+                   FROM attempts WHERE UPPER(student_id) = UPPER(?) AND passage_id IS NOT NULL`
+                )
+                .all(studentSession.studentId);
           for (const a of attRows) {
             const pid = Number(a.passageId);
             if (!pid) continue;
@@ -681,6 +695,7 @@ export function createApp({ dbPath } = {}) {
           }
         }
         return sendJson(res, 200, {
+          highlightEnabled,
           passages: rows.map((p) => {
             const st = statusByPid.get(Number(p.id));
             return {
@@ -923,6 +938,37 @@ export function createApp({ dbPath } = {}) {
           }
           writeServerAutoBackup();
           return sendJson(res, 200, getPortalStatus());
+        }
+
+        if (pathname === '/api/admin/passage-highlight-settings') {
+          const readHl = () => {
+            const hlRows = db
+              .prepare(`SELECT key, value FROM settings WHERE key IN ('passage_status_highlight', 'passage_highlight_reset_at')`)
+              .all();
+            const hlMap = Object.fromEntries(hlRows.map((r) => [r.key, r.value]));
+            return {
+              enabled: (hlMap.passage_status_highlight ?? '1') !== '0',
+              resetAt: String(hlMap.passage_highlight_reset_at || '').trim()
+            };
+          };
+          if (method === 'GET') return sendJson(res, 200, readHl());
+          if (method === 'POST') {
+            const body = await readJsonBody(req);
+            if (body.enabled !== undefined) {
+              db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('passage_status_highlight', ?)`).run(
+                body.enabled ? '1' : '0'
+              );
+            }
+            if (body.resetNow) {
+              db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('passage_highlight_reset_at', ?)`).run(
+                new Date().toISOString()
+              );
+            } else if (body.restoreAll) {
+              db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('passage_highlight_reset_at', '')`).run();
+            }
+            writeServerAutoBackup();
+            return sendJson(res, 200, readHl());
+          }
         }
 
         if (method === 'POST' && pathname === '/api/admin/change-password') {

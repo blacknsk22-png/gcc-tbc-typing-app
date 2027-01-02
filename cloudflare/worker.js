@@ -877,15 +877,32 @@ export default {
               .all()
           ).results || [];
         const filtered = rows.filter((p) => hasSubject(p.language, p.speed));
+        const hlRows =
+          (
+            await db
+              .prepare(`SELECT key, value FROM settings WHERE key IN ('passage_status_highlight', 'passage_highlight_reset_at')`)
+              .all()
+          ).results || [];
+        const hlMap = Object.fromEntries(hlRows.map((r) => [r.key, r.value]));
+        const highlightEnabled = (hlMap.passage_status_highlight ?? '1') !== '0';
+        const highlightResetAt = String(hlMap.passage_highlight_reset_at || '').trim();
+
         const statusByPid = new Map();
-        if (activeStudent?.studentId) {
-          const attRes = await db
-            .prepare(
-              `SELECT passage_id AS passageId, result_label AS resultLabel
-               FROM attempts WHERE UPPER(student_id) = UPPER(?) AND passage_id IS NOT NULL`
-            )
-            .bind(activeStudent.studentId)
-            .all();
+        if (highlightEnabled && activeStudent?.studentId) {
+          const attStmt = highlightResetAt
+            ? db
+                .prepare(
+                  `SELECT passage_id AS passageId, result_label AS resultLabel
+                   FROM attempts WHERE UPPER(student_id) = UPPER(?) AND passage_id IS NOT NULL AND created_at >= ?`
+                )
+                .bind(activeStudent.studentId, highlightResetAt)
+            : db
+                .prepare(
+                  `SELECT passage_id AS passageId, result_label AS resultLabel
+                   FROM attempts WHERE UPPER(student_id) = UPPER(?) AND passage_id IS NOT NULL`
+                )
+                .bind(activeStudent.studentId);
+          const attRes = await attStmt.all();
           for (const a of attRes.results || []) {
             const pid = Number(a.passageId);
             if (!pid) continue;
@@ -898,6 +915,7 @@ export default {
           }
         }
         return jsonRes(200, {
+          highlightEnabled,
           passages: filtered.map((p) => {
             const st = statusByPid.get(Number(p.id));
             return {
@@ -1108,6 +1126,43 @@ export default {
             await db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('offline_message', ?)`).bind(msg).run();
           }
           return jsonRes(200, await getPortalStatus(db));
+        }
+
+        if (pathname === '/api/admin/passage-highlight-settings') {
+          const readHl = async () => {
+            const hlRows =
+              (
+                await db
+                  .prepare(`SELECT key, value FROM settings WHERE key IN ('passage_status_highlight', 'passage_highlight_reset_at')`)
+                  .all()
+              ).results || [];
+            const hlMap = Object.fromEntries(hlRows.map((r) => [r.key, r.value]));
+            return {
+              enabled: (hlMap.passage_status_highlight ?? '1') !== '0',
+              resetAt: String(hlMap.passage_highlight_reset_at || '').trim()
+            };
+          };
+          if (method === 'GET') return jsonRes(200, await readHl());
+          if (method === 'POST') {
+            const body = await readJsonBody(request);
+            if (body.enabled !== undefined) {
+              await db
+                .prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('passage_status_highlight', ?)`)
+                .bind(body.enabled ? '1' : '0')
+                .run();
+            }
+            if (body.resetNow) {
+              await db
+                .prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('passage_highlight_reset_at', ?)`)
+                .bind(new Date().toISOString())
+                .run();
+            } else if (body.restoreAll) {
+              await db
+                .prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('passage_highlight_reset_at', '')`)
+                .run();
+            }
+            return jsonRes(200, await readHl());
+          }
         }
 
         if (method === 'POST' && pathname === '/api/admin/change-password') {
