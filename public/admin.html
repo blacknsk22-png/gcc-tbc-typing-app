@@ -1004,27 +1004,30 @@
 
             <!-- Structured Filter Panel -->
             <div id="passageFilterPanel" class="passage-filter-panel">
-              <!-- Row 1: Group Selection -->
+              <!-- Row 1: Quick Group Selection Pills -->
               <div class="passage-filter-row">
-                <span class="passage-filter-label">1. Group Selection (Group Wise Filter)</span>
+                <span class="passage-filter-label">1. Group Selection</span>
                 <div id="passageGroupPills" class="passage-group-pills"></div>
-                <select id="filterGroup" class="form-control" style="max-width:260px;margin-top:8px;" aria-label="Select Passage Group">
-                  <option value="">All Groups</option>
-                  <option value="eng-30">English 30 WPM</option>
-                  <option value="eng-40">English 40 WPM</option>
-                  <option value="eng-50">English 50 WPM</option>
-                  <option value="eng-60">English 60 WPM</option>
-                  <option value="mar-30">Marathi 30 WPM</option>
-                  <option value="mar-40">Marathi 40 WPM</option>
-                  <option value="hin-30">Hindi 30 WPM</option>
-                  <option value="hin-40">Hindi 40 WPM</option>
-                </select>
               </div>
 
-              <!-- Row 2: Language and WPM Speed Filter -->
-              <div class="form-row-2 passage-filter-row">
+              <!-- Row 2: Group, Language and WPM Speed Filters (All in ONE line) -->
+              <div class="form-row-3 passage-filter-row">
                 <div class="form-group" style="margin:0;">
-                  <label for="filterLang">2. Language Wise Filter</label>
+                  <label for="filterGroup">Group Wise Filter</label>
+                  <select id="filterGroup" class="form-control" aria-label="Select Passage Group">
+                    <option value="">All Groups</option>
+                    <option value="eng-30">English 30 WPM</option>
+                    <option value="eng-40">English 40 WPM</option>
+                    <option value="eng-50">English 50 WPM</option>
+                    <option value="eng-60">English 60 WPM</option>
+                    <option value="mar-30">Marathi 30 WPM</option>
+                    <option value="mar-40">Marathi 40 WPM</option>
+                    <option value="hin-30">Hindi 30 WPM</option>
+                    <option value="hin-40">Hindi 40 WPM</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label for="filterLang">Language Wise Filter</label>
                   <select id="filterLang" class="form-control">
                     <option value="">All Languages</option>
                     <option value="eng">English</option>
