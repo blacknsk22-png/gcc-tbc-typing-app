@@ -1204,12 +1204,62 @@ export default {
 
         if (method === 'GET' && pathname === '/api/admin/institutes') {
           const res = await db
-            .prepare(`SELECT id, name, address, photo_data AS photoData, updated_at AS updatedAt FROM institutes ORDER BY CASE id WHEN 'SAMARTH' THEN 1 WHEN 'SUMIT' THEN 2 ELSE 3 END`)
+            .prepare(
+              `SELECT i.id, i.name, i.address, i.photo_data AS photoData, i.updated_at AS updatedAt,
+                      (SELECT COUNT(*) FROM students s WHERE s.institute_id = i.id) AS studentCount
+               FROM institutes i
+               ORDER BY CASE i.id WHEN 'SAMARTH' THEN 1 WHEN 'SUMIT' THEN 2 ELSE 3 END, i.id ASC`
+            )
             .all();
           return jsonRes(200, { institutes: res.results || [] });
         }
 
+        if (method === 'POST' && pathname === '/api/admin/institutes') {
+          const body = await readJsonBody(request);
+          const id = String(body.id || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+          const name = String(body.name || '').trim();
+          const address = String(body.address || '').trim();
+          const photoData = body.photoData ? String(body.photoData) : '';
+          if (!id || id.length < 2 || id.length > 24) {
+            return jsonRes(400, { error: 'Institute Code/ID must be 2–24 characters (A-Z, 0-9, _ or -).' });
+          }
+          if (!name || !address) {
+            return jsonRes(400, { error: 'Institute Name and Address are required.' });
+          }
+          const dup = await db.prepare('SELECT id FROM institutes WHERE id = ?').bind(id).first();
+          if (dup) {
+            return jsonRes(409, { error: `Institute ID "${id}" already exists.` });
+          }
+          const now = new Date().toISOString();
+          await db
+            .prepare('INSERT INTO institutes (id, name, address, photo_data, updated_at) VALUES (?, ?, ?, ?, ?)')
+            .bind(id, name, address, photoData, now)
+            .run();
+          const institute = await db
+            .prepare(
+              `SELECT i.id, i.name, i.address, i.photo_data AS photoData, i.updated_at AS updatedAt, 0 AS studentCount
+               FROM institutes i WHERE i.id = ?`
+            )
+            .bind(id)
+            .first();
+          return jsonRes(201, { institute });
+        }
+
         const adminInstMatch = pathname.match(/^\/api\/admin\/institutes\/([A-Za-z0-9_-]+)$/);
+        if (method === 'DELETE' && adminInstMatch) {
+          const instId = adminInstMatch[1].toUpperCase();
+          const existing = await db.prepare('SELECT * FROM institutes WHERE id = ?').bind(instId).first();
+          if (!existing) return jsonRes(404, { error: 'Institute not found.' });
+          const stuCnt = await db.prepare('SELECT COUNT(*) AS cnt FROM students WHERE UPPER(institute_id) = ?').bind(instId).first();
+          if ((stuCnt?.cnt || 0) > 0) {
+            return jsonRes(409, {
+              error: `Cannot delete "${instId}" because ${stuCnt.cnt} student(s) are assigned to it. Pehle un students ka institute change ya delete karein.`
+            });
+          }
+          await db.prepare('DELETE FROM notifications WHERE UPPER(institute_id) = ?').bind(instId).run();
+          await db.prepare('DELETE FROM institutes WHERE id = ?').bind(instId).run();
+          return jsonRes(200, { ok: true, deletedId: instId });
+        }
         if (method === 'PUT' && adminInstMatch) {
           const instId = adminInstMatch[1].toUpperCase();
           const existing = await db.prepare('SELECT * FROM institutes WHERE id = ?').bind(instId).first();
@@ -1609,7 +1659,8 @@ export default {
           const title = String(body.title || '').trim();
           const message = String(body.message || '').trim();
           const isActive = body.isActive === undefined ? 1 : body.isActive ? 1 : 0;
-          if (!['ALL', 'SAMARTH', 'SUMIT'].includes(instituteId)) return jsonRes(400, { error: 'Invalid institute target.' });
+          const validInst = instituteId === 'ALL' || Boolean(await db.prepare('SELECT id FROM institutes WHERE id = ?').bind(instituteId).first());
+          if (!validInst) return jsonRes(400, { error: 'Invalid institute target.' });
           if (!title || !message) return jsonRes(400, { error: 'Notification title and message are required.' });
           const now = new Date().toISOString();
           const info = await db
@@ -1635,7 +1686,8 @@ export default {
             const title = String(body.title ?? existing.title).trim();
             const message = String(body.message ?? existing.message).trim();
             const isActive = body.isActive === undefined ? existing.is_active : body.isActive ? 1 : 0;
-            if (!['ALL', 'SAMARTH', 'SUMIT'].includes(instituteId)) return jsonRes(400, { error: 'Invalid institute target.' });
+            const validUpdInst = instituteId === 'ALL' || Boolean(await db.prepare('SELECT id FROM institutes WHERE id = ?').bind(instituteId).first());
+            if (!validUpdInst) return jsonRes(400, { error: 'Invalid institute target.' });
             if (!title || !message) return jsonRes(400, { error: 'Notification title and message are required.' });
             const now = new Date().toISOString();
             await db

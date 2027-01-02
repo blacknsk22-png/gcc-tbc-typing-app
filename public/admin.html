@@ -903,8 +903,36 @@
 
           <!-- Tab: Institutes & Photos -->
           <div id="institutesTab" class="tab-pane" style="display:none;">
-            <p style="color:var(--muted);font-size:14px;margin-top:0;">
-              Dono institutes ke naam, address aur alag-alag Photo/Logo yahan se set karein.
+            <div class="portlet" style="padding:16px;margin-bottom:16px;background:#f0f7ff;border:1.5px solid #93c5fd;">
+              <h4 style="margin:0 0 10px;color:#1e3a8a;">+ Add New Institute</h4>
+              <form id="addInstituteForm">
+                <div class="form-row-3">
+                  <div class="form-group">
+                    <label for="newInstId">Institute Code / ID (Unique)</label>
+                    <input id="newInstId" class="form-control" type="text" placeholder="e.g. MAULI or APEX01" maxlength="24" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="newInstName">Institute Full Name</label>
+                    <input id="newInstName" class="form-control" type="text" placeholder="e.g. Mauli Computer Typing Institute" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="newInstAddress">Institute Address / Contact</label>
+                    <input id="newInstAddress" class="form-control" type="text" placeholder="e.g. CIDCO, Nashik (9876543210)" required />
+                  </div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+                  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <img id="newInstPhotoPreview" class="institute-avatar" style="display:none;width:44px;height:44px;" alt="Preview" />
+                    <input id="newInstPhotoFile" type="file" accept="image/*" class="form-control" style="width:auto;padding:5px 8px;font-size:12.5px;" />
+                    <span style="font-size:12px;color:var(--muted);">Optional Photo / Logo</span>
+                  </div>
+                  <button type="submit" id="addInstSubmitBtn" class="btn btn-success">+ Add Institute</button>
+                </div>
+              </form>
+            </div>
+
+            <p style="color:var(--muted);font-size:13.5px;margin-top:0;">
+              Yahan se kisi bhi institute ka <strong>Naam, Address, Photo/Logo modify</strong> karein ya <strong>Delete</strong> karein. (Naye institute automatically Students, Notices, Fees, Attendance aur Results dropdowns me aa jayenge.)
             </p>
             <div id="institutesEditorGrid" class="form-row-2"></div>
           </div>
@@ -1695,6 +1723,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin.js?v=37"></script>
+  <script type="module" src="/js/admin.js?v=38"></script>
 </body>
 </html>

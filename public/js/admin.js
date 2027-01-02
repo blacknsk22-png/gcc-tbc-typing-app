@@ -1017,21 +1017,106 @@ document.getElementById('confirmExcelImportBtn').addEventListener('click', async
   }
 });
 
-// --- Institutes & Photo Upload ---
+// --- Institutes & Photo Upload (Add, Modify, Delete + Sync all Dropdowns) ---
+let newInstitutePhotoData = '';
+
+function syncAllInstituteDropdowns() {
+  const fillSelect = (id, { includeAll = false, allLabel = 'All Institutes', allValue = '' } = {}) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const prev = el.value;
+    const opts = [];
+    if (includeAll) {
+      opts.push(`<option value="${escapeHtml(allValue)}">${escapeHtml(allLabel)}</option>`);
+    }
+    for (const inst of cachedInstitutes) {
+      const label =
+        id === 'stuInstitute' || id === 'excelDefaultInst'
+          ? `${inst.name} (${inst.address})`
+          : inst.name;
+      opts.push(`<option value="${escapeHtml(inst.id)}">${escapeHtml(label)}</option>`);
+    }
+    el.innerHTML = opts.join('');
+    if (prev && Array.from(el.options).some((o) => o.value === prev)) {
+      el.value = prev;
+    }
+  };
+
+  fillSelect('stuInstitute');
+  fillSelect('excelDefaultInst');
+  fillSelect('filterStuInst', { includeAll: true, allLabel: 'All Institutes', allValue: '' });
+  fillSelect('filterFeeInst', { includeAll: true, allLabel: 'All Institutes', allValue: '' });
+  fillSelect('filterAttInst', { includeAll: true, allLabel: 'All Institutes', allValue: '' });
+  fillSelect('ltInstFilter', { includeAll: true, allLabel: 'All Institutes', allValue: '' });
+  fillSelect('filterResultsInst', { includeAll: true, allLabel: 'All Institutes', allValue: '' });
+  fillSelect('noticeInstitute', { includeAll: true, allLabel: 'All Institutes', allValue: 'ALL' });
+}
+
+document.getElementById('newInstPhotoFile')?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    newInstitutePhotoData = await compressImageToDataUrl(file);
+    const prev = document.getElementById('newInstPhotoPreview');
+    if (prev) {
+      prev.src = newInstitutePhotoData;
+      prev.style.display = 'inline-block';
+    }
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+document.getElementById('addInstituteForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('addInstSubmitBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const payload = {
+      id: document.getElementById('newInstId').value.trim().toUpperCase(),
+      name: document.getElementById('newInstName').value.trim(),
+      address: document.getElementById('newInstAddress').value.trim(),
+      photoData: newInstitutePhotoData
+    };
+    const res = await apiJson('/api/admin/institutes', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    document.getElementById('addInstituteForm').reset();
+    newInstitutePhotoData = '';
+    const prev = document.getElementById('newInstPhotoPreview');
+    if (prev) {
+      prev.style.display = 'none';
+      prev.removeAttribute('src');
+    }
+    await Promise.all([loadInstitutes(), loadCloudStatus()]);
+    showAlert(`New institute "${res.institute.name} (${res.institute.id})" added successfully!`);
+  } catch (err) {
+    showAlert(err.message, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
 async function loadInstitutes() {
   const data = await apiJson('/api/admin/institutes');
   cachedInstitutes = data.institutes || [];
+  syncAllInstituteDropdowns();
   const grid = document.getElementById('institutesEditorGrid');
   grid.innerHTML = cachedInstitutes
-    .map(
-      (inst) => `
+    .map((inst) => {
+      const stuCount = Number(inst.studentCount || 0);
+      return `
       <div class="portlet" style="padding:16px;" data-inst-card="${escapeHtml(inst.id)}">
-        <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
-          <img id="preview-${escapeHtml(inst.id)}" class="institute-avatar" src="${escapeHtml(inst.photoData)}" alt="${escapeHtml(inst.name)}" />
-          <div>
-            <strong>${escapeHtml(inst.id)}</strong>
-            <div style="font-size:12px;color:var(--muted);">Upload custom Photo / Logo</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <img id="preview-${escapeHtml(inst.id)}" class="institute-avatar" src="${escapeHtml(inst.photoData)}" alt="${escapeHtml(inst.name)}" />
+            <div>
+              <strong>${escapeHtml(inst.id)}</strong>
+              <div style="font-size:12px;color:var(--muted);">Upload custom Photo / Logo</div>
+            </div>
           </div>
+          <span class="badge ${stuCount > 0 ? 'badge-info' : 'badge-pass'}">${stuCount} ${stuCount === 1 ? 'Student' : 'Students'}</span>
         </div>
         <div class="form-group">
           <label>Institute Name</label>
@@ -1045,10 +1130,20 @@ async function loadInstitutes() {
           <label>Upload New Photo / Logo</label>
           <input type="file" accept="image/*" class="form-control inst-photo-file" data-inst="${escapeHtml(inst.id)}" />
         </div>
-        <button type="button" class="btn btn-primary save-inst-btn" data-inst="${escapeHtml(inst.id)}">Save ${escapeHtml(inst.id)} Details</button>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary save-inst-btn" data-inst="${escapeHtml(inst.id)}">Save ${escapeHtml(inst.id)} Details</button>
+          <button type="button" class="btn btn-sm btn-danger ask-del-inst-btn" data-inst="${escapeHtml(inst.id)}" data-count="${stuCount}">🗑 Delete</button>
+        </div>
+        <div class="del-inst-confirm" id="delInstConfirm-${escapeHtml(inst.id)}" style="display:none;margin-top:10px;padding:10px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;">
+          <div style="font-size:12.5px;font-weight:700;color:#991b1b;margin-bottom:6px;">"${escapeHtml(inst.name)}" (${escapeHtml(inst.id)}) delete karna hai?</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm btn-danger confirm-del-inst-btn" data-inst="${escapeHtml(inst.id)}">Yes, Delete</button>
+            <button type="button" class="btn btn-sm btn-ghost cancel-del-inst-btn" data-inst="${escapeHtml(inst.id)}">Cancel</button>
+          </div>
+        </div>
       </div>
-    `
-    )
+    `;
+    })
     .join('');
 }
 
@@ -1068,6 +1163,42 @@ document.getElementById('institutesEditorGrid').addEventListener('change', async
 });
 
 document.getElementById('institutesEditorGrid').addEventListener('click', async (e) => {
+  const askDelBtn = e.target.closest('.ask-del-inst-btn');
+  if (askDelBtn) {
+    const instId = askDelBtn.dataset.inst;
+    const cnt = Number(askDelBtn.dataset.count || 0);
+    if (cnt > 0) {
+      showAlert(`Cannot delete "${instId}" because ${cnt} student(s) are assigned to it. Pehle un students ka institute change ya delete karein.`, 'error');
+      return;
+    }
+    const bar = document.getElementById(`delInstConfirm-${instId}`);
+    if (bar) bar.style.display = 'block';
+    return;
+  }
+
+  const cancelDelBtn = e.target.closest('.cancel-del-inst-btn');
+  if (cancelDelBtn) {
+    const bar = document.getElementById(`delInstConfirm-${cancelDelBtn.dataset.inst}`);
+    if (bar) bar.style.display = 'none';
+    return;
+  }
+
+  const confirmDelBtn = e.target.closest('.confirm-del-inst-btn');
+  if (confirmDelBtn) {
+    const instId = confirmDelBtn.dataset.inst;
+    confirmDelBtn.disabled = true;
+    try {
+      await apiJson(`/api/admin/institutes/${encodeURIComponent(instId)}`, { method: 'DELETE' });
+      delete pendingInstitutePhotos[instId];
+      await Promise.all([loadInstitutes(), loadNotifications(), loadCloudStatus()]);
+      showAlert(`Institute "${instId}" deleted successfully!`);
+    } catch (err) {
+      showAlert(err.message, 'error');
+      confirmDelBtn.disabled = false;
+    }
+    return;
+  }
+
   const btn = e.target.closest('.save-inst-btn');
   if (!btn) return;
   const instId = btn.dataset.inst;
@@ -1084,7 +1215,7 @@ document.getElementById('institutesEditorGrid').addEventListener('click', async 
       body: JSON.stringify(payload)
     });
     delete pendingInstitutePhotos[instId];
-    await loadCloudStatus();
+    await Promise.all([loadInstitutes(), loadCloudStatus()]);
     showAlert(`${instId} Institute details & photo updated!`);
   } catch (err) {
     showAlert(err.message, 'error');

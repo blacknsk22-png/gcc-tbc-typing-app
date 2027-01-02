@@ -1025,14 +1025,65 @@ export function createApp({ dbPath } = {}) {
         if (method === 'GET' && pathname === '/api/admin/institutes') {
           const institutes = db
             .prepare(
-              `SELECT id, name, address, photo_data AS photoData, updated_at AS updatedAt
-               FROM institutes ORDER BY CASE id WHEN 'SAMARTH' THEN 1 WHEN 'SUMIT' THEN 2 ELSE 3 END`
+              `SELECT i.id, i.name, i.address, i.photo_data AS photoData, i.updated_at AS updatedAt,
+                      (SELECT COUNT(*) FROM students s WHERE s.institute_id = i.id) AS studentCount
+               FROM institutes i
+               ORDER BY CASE i.id WHEN 'SAMARTH' THEN 1 WHEN 'SUMIT' THEN 2 ELSE 3 END, i.id ASC`
             )
             .all();
           return sendJson(res, 200, { institutes });
         }
 
+        if (method === 'POST' && pathname === '/api/admin/institutes') {
+          const body = await readJsonBody(req);
+          const id = String(body.id || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+          const name = String(body.name || '').trim();
+          const address = String(body.address || '').trim();
+          const photoData = body.photoData ? String(body.photoData) : '';
+          if (!id || id.length < 2 || id.length > 24) {
+            return sendJson(res, 400, { error: 'Institute Code/ID must be 2–24 characters (A-Z, 0-9, _ or -).' });
+          }
+          if (!name || !address) {
+            return sendJson(res, 400, { error: 'Institute Name and Address are required.' });
+          }
+          const dup = db.prepare('SELECT id FROM institutes WHERE id = ?').get(id);
+          if (dup) {
+            return sendJson(res, 409, { error: `Institute ID "${id}" already exists.` });
+          }
+          const now = new Date().toISOString();
+          db.prepare('INSERT INTO institutes (id, name, address, photo_data, updated_at) VALUES (?, ?, ?, ?, ?)').run(
+            id,
+            name,
+            address,
+            photoData,
+            now
+          );
+          const institute = db
+            .prepare(
+              `SELECT i.id, i.name, i.address, i.photo_data AS photoData, i.updated_at AS updatedAt, 0 AS studentCount
+               FROM institutes i WHERE i.id = ?`
+            )
+            .get(id);
+          writeServerAutoBackup();
+          return sendJson(res, 201, { institute });
+        }
+
         const adminInstMatch = pathname.match(/^\/api\/admin\/institutes\/([A-Za-z0-9_-]+)$/);
+        if (method === 'DELETE' && adminInstMatch) {
+          const instId = adminInstMatch[1].toUpperCase();
+          const existing = db.prepare('SELECT * FROM institutes WHERE id = ?').get(instId);
+          if (!existing) return sendJson(res, 404, { error: 'Institute not found.' });
+          const stuCnt = db.prepare('SELECT COUNT(*) AS cnt FROM students WHERE UPPER(institute_id) = ?').get(instId);
+          if ((stuCnt?.cnt || 0) > 0) {
+            return sendJson(res, 409, {
+              error: `Cannot delete "${instId}" because ${stuCnt.cnt} student(s) are assigned to it. Pehle un students ka institute change ya delete karein.`
+            });
+          }
+          db.prepare('DELETE FROM notifications WHERE UPPER(institute_id) = ?').run(instId);
+          db.prepare('DELETE FROM institutes WHERE id = ?').run(instId);
+          writeServerAutoBackup();
+          return sendJson(res, 200, { ok: true, deletedId: instId });
+        }
         if (method === 'PUT' && adminInstMatch) {
           const instId = adminInstMatch[1].toUpperCase();
           const existing = db.prepare('SELECT * FROM institutes WHERE id = ?').get(instId);
@@ -1166,7 +1217,7 @@ export function createApp({ dbPath } = {}) {
           }
           const inst = db.prepare('SELECT id FROM institutes WHERE id = ?').get(instituteId);
           if (!inst) {
-            return sendJson(res, 400, { error: 'Valid Institute (SAMARTH or SUMIT) is required.' });
+            return sendJson(res, 400, { error: 'Valid Institute is required.' });
           }
           if (password.length < 4) {
             return sendJson(res, 400, { error: 'Password must be at least 4 characters.' });
