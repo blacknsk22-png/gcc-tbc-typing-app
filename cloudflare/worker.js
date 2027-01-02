@@ -143,7 +143,7 @@ const CREATE_TABLE_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, display_name TEXT NOT NULL, email TEXT NOT NULL DEFAULT '', otp_hash TEXT NOT NULL DEFAULT '', otp_expires_at INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, username TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS institutes (id TEXT PRIMARY KEY, name TEXT NOT NULL, address TEXT NOT NULL, photo_data TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS students (id INTEGER PRIMARY KEY AUTOINCREMENT, student_id TEXT UNIQUE NOT NULL, full_name TEXT NOT NULL, institute_id TEXT NOT NULL REFERENCES institutes(id), password_hash TEXT NOT NULL, subjects TEXT NOT NULL DEFAULT '["eng-30","eng-40","eng-50","eng-60","mar-30","mar-40","hin-30","hin-40"]', practice_minutes INTEGER NOT NULL DEFAULT 7, daily_access_minutes INTEGER NOT NULL DEFAULT 0, daily_used_seconds INTEGER NOT NULL DEFAULT 0, usage_date TEXT NOT NULL DEFAULT '', photo_data TEXT NOT NULL DEFAULT '', total_fees INTEGER NOT NULL DEFAULT 0, receipt_number TEXT NOT NULL DEFAULT '', receipt_date TEXT NOT NULL DEFAULT '', backspace_allowed INTEGER NOT NULL DEFAULT 1, is_handicap INTEGER NOT NULL DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS students (id INTEGER PRIMARY KEY AUTOINCREMENT, student_id TEXT UNIQUE NOT NULL, full_name TEXT NOT NULL, institute_id TEXT NOT NULL REFERENCES institutes(id), password_hash TEXT NOT NULL, subjects TEXT NOT NULL DEFAULT '["eng-30","eng-40","eng-50","eng-60","mar-30","mar-40","hin-30","hin-40"]', practice_minutes INTEGER NOT NULL DEFAULT 7, daily_access_minutes INTEGER NOT NULL DEFAULT 0, daily_used_seconds INTEGER NOT NULL DEFAULT 0, usage_date TEXT NOT NULL DEFAULT '', photo_data TEXT NOT NULL DEFAULT '', total_fees INTEGER NOT NULL DEFAULT 0, receipt_number TEXT NOT NULL DEFAULT '', receipt_date TEXT NOT NULL DEFAULT '', backspace_allowed INTEGER NOT NULL DEFAULT 0, is_handicap INTEGER NOT NULL DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS student_sessions (token TEXT PRIMARY KEY, student_id TEXT NOT NULL, institute_id TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS passages (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, language TEXT NOT NULL CHECK(language IN ('eng', 'mar', 'hin')), speed INTEGER NOT NULL CHECK(speed IN (30, 40, 50, 60)), content TEXT NOT NULL, word_count INTEGER NOT NULL DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, passage_id INTEGER, passage_title TEXT NOT NULL, student_id TEXT NOT NULL DEFAULT '', student_name TEXT NOT NULL DEFAULT 'Guest', institute TEXT NOT NULL DEFAULT 'GENERAL', language TEXT NOT NULL, speed INTEGER NOT NULL, timed TEXT NOT NULL, elapsed_seconds INTEGER NOT NULL DEFAULT 0, marks INTEGER NOT NULL, total_marks INTEGER NOT NULL DEFAULT 40, mistakes INTEGER NOT NULL DEFAULT 0, gross_wpm INTEGER NOT NULL DEFAULT 0, net_wpm INTEGER NOT NULL DEFAULT 0, accuracy INTEGER NOT NULL DEFAULT 0, result_label TEXT NOT NULL, typed_text TEXT NOT NULL, created_at TEXT NOT NULL)`,
@@ -1041,7 +1041,7 @@ export default {
           const practiceMinutes = examMinutesForHandicap(isHandicap);
           const rawDaily = Math.round(Number(body.dailyAccessMinutes ?? 0));
           const dailyAccessMinutes = Number.isFinite(rawDaily) && rawDaily > 0 ? Math.min(1440, rawDaily) : 0;
-          const backspaceAllowed = parseBackspaceAllowed(body.backspaceAllowed, 1);
+          const backspaceAllowed = parseBackspaceAllowed(body.backspaceAllowed, 0);
           const photoData = typeof body.photoData === 'string' ? body.photoData.trim() : '';
           const totalFees = Math.max(0, Math.round(Number(body.totalFees ?? 0) || 0));
           const initialPaidAmount = Math.max(0, Math.round(Number(body.initialPaidAmount ?? 0) || 0));
@@ -1100,7 +1100,7 @@ export default {
             const subjects = normalizeSubjects(raw.subjects);
             const rawDaily = Math.round(Number(raw.dailyAccessMinutes ?? 0));
             const dailyAccessMinutes = Number.isFinite(rawDaily) && rawDaily > 0 ? Math.min(1440, rawDaily) : 0;
-            const backspaceAllowed = parseBackspaceAllowed(raw.backspaceAllowed, 1);
+            const backspaceAllowed = parseBackspaceAllowed(raw.backspaceAllowed, 0);
             const isHandicap = parseHandicapStatus(raw.isHandicap, 0);
             const practiceMinutes = examMinutesForHandicap(isHandicap);
             const totalFees = Math.max(0, Math.round(Number(raw.totalFees ?? 0) || 0));

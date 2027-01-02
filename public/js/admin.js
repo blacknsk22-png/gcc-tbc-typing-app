@@ -8,13 +8,13 @@ import {
   compressImageToDataUrl,
   buildOfficialReceiptHtml,
   downloadOfficialReceiptHtml
-} from './common.js?v=17';
+} from './common.js?v=18';
 import {
   parseExcelBufferToRows,
   mapExcelRowsToStudents,
   buildSampleXlsxUint8Array,
   buildSampleCsvText
-} from './excel.js?v=17';
+} from './excel.js?v=18';
 
 const loginView = document.getElementById('loginView');
 const dashboardView = document.getElementById('dashboardView');
@@ -485,7 +485,7 @@ function resetStudentForm() {
   document.getElementById('stuInitialPaidGroup').style.display = 'block';
   document.getElementById('stuInitialModeGroup').style.display = 'block';
   document.getElementById('stuActive').checked = true;
-  document.getElementById('stuBackspaceAllowed').value = '1';
+  document.getElementById('stuBackspaceAllowed').value = '0';
   document.getElementById('stuHandicap').value = '0';
   setStudentPhotoPreview('');
   renderSubjectCheckboxes(['eng-30']);

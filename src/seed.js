@@ -105,7 +105,7 @@ export function countWords(text) {
   return clean ? clean.split(/\s+/).length : 0;
 }
 
-export function parseBackspaceAllowed(val, fallback = 1) {
+export function parseBackspaceAllowed(val, fallback = 0) {
   if (val === undefined || val === null || val === '') return fallback ? 1 : 0;
   if (typeof val === 'boolean') return val ? 1 : 0;
   if (typeof val === 'number') return val === 0 ? 0 : 1;

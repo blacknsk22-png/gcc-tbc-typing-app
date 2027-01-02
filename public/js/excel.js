@@ -365,7 +365,7 @@ export function mapExcelRowsToStudents(rows, defaults = {}) {
   const defaultPwd = String(defaults.password || '').trim();
   const defaultSubjects = Array.isArray(defaults.subjects) && defaults.subjects.length > 0 ? defaults.subjects : ['eng-30'];
   const defaultDaily = Number(defaults.dailyAccessMinutes) || 0;
-  const defaultBackspace = defaults.backspaceAllowed === undefined ? true : Boolean(defaults.backspaceAllowed);
+  const defaultBackspace = defaults.backspaceAllowed === undefined ? false : Boolean(defaults.backspaceAllowed);
   const defaultHandicap = Boolean(defaults.isHandicap);
 
   const items = [];
