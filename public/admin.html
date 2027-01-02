@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Admin Portal — Developer by SURAJ PRAJAPATI</title>
   <meta name="author" content="SURAJ PRAJAPATI" />
-  <link rel="stylesheet" href="/css/style.css?v=20" />
+  <link rel="stylesheet" href="/css/style.css?v=21" />
 </head>
 <body>
   <div class="page-wrap admin-page-wrap">
@@ -849,6 +849,8 @@
                   <span>Select All (Filtered)</span>
                 </label>
                 <span id="selectedPassagesBadge" class="badge badge-info">Selected: 0</span>
+                <span id="testedTodayCountBadge" class="badge" style="background:#fef08a;color:#854d0e;border:1px solid #facc15;">Tested Today: 0</span>
+                <button type="button" id="clearTestedTodayBtn" class="btn btn-sm btn-ghost" style="display:none;padding:2px 8px;font-size:11px;" title="Aaj ke Tested highlight reset karein">Reset Highlight</button>
               </div>
               <button type="button" id="bulkDeletePassagesBtn" class="btn btn-sm btn-danger" disabled>🗑 Bulk Delete Passages (0)</button>
             </div>
@@ -1427,6 +1429,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin.js?v=28"></script>
+  <script type="module" src="/js/admin.js?v=29"></script>
 </body>
 </html>

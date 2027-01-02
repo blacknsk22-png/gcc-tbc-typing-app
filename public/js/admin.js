@@ -981,6 +981,59 @@ let cachedTotalPassagesCount = 0;
 const selectedPassageIds = new Set();
 let pendingDeletePassageIds = [];
 
+// --- Tested-Today Passage Highlight (auto-resets every new IST day) ---
+const TESTED_KEY_PREFIX = 'gcctbc_tested_passages_';
+
+function getTodayIstKey() {
+  const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  return `${TESTED_KEY_PREFIX}${ymd}`;
+}
+
+function getTestedTodaySet() {
+  const todayKey = getTodayIstKey();
+  // Automatically clear older day keys so highlights always reset next day
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(TESTED_KEY_PREFIX) && k !== todayKey) {
+        localStorage.removeItem(k);
+      }
+    }
+    const raw = JSON.parse(localStorage.getItem(todayKey) || '[]');
+    return new Set(Array.isArray(raw) ? raw.map(Number).filter((n) => Number.isInteger(n) && n > 0) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function markPassageTestedToday(passageId) {
+  const id = Number(passageId);
+  if (!Number.isInteger(id) || id <= 0) return;
+  const set = getTestedTodaySet();
+  set.add(id);
+  try {
+    localStorage.setItem(getTodayIstKey(), JSON.stringify(Array.from(set)));
+  } catch {
+    // ignore storage quota errors
+  }
+  applyTestedTodayHighlightUi();
+}
+
+function applyTestedTodayHighlightUi() {
+  const tested = getTestedTodaySet();
+  const badge = document.getElementById('testedTodayCountBadge');
+  const clearBtn = document.getElementById('clearTestedTodayBtn');
+  if (badge) badge.textContent = `Tested Today: ${tested.size}`;
+  if (clearBtn) clearBtn.style.display = tested.size > 0 ? 'inline-flex' : 'none';
+  document.querySelectorAll('#passagesTableBody tr[data-pid]').forEach((tr) => {
+    const pid = Number(tr.dataset.pid);
+    const isTested = tested.has(pid);
+    tr.classList.toggle('passage-row-tested-today', isTested);
+    const tag = tr.querySelector('.tested-today-badge');
+    if (tag) tag.style.display = isTested ? 'inline-block' : 'none';
+  });
+}
+
 function updatePassageSelectionUi() {
   const validIds = new Set(cachedPassages.map((p) => p.id));
   for (const id of Array.from(selectedPassageIds)) {
@@ -1263,13 +1316,18 @@ async function loadPassages() {
       return;
     }
 
+    const testedSet = getTestedTodaySet();
     tbody.innerHTML = cachedPassages
-      .map(
-        (p) => `
-        <tr>
+      .map((p) => {
+        const isTested = testedSet.has(Number(p.id));
+        return `
+        <tr data-pid="${p.id}" class="${isTested ? 'passage-row-tested-today' : ''}">
           <td><input type="checkbox" class="passage-row-cb" data-id="${p.id}" aria-label="Select passage ${p.id}" /></td>
           <td>#${p.id}</td>
-          <td><strong>${escapeHtml(p.title)}</strong></td>
+          <td>
+            <strong>${escapeHtml(p.title)}</strong>
+            <span class="tested-today-badge" style="display:${isTested ? 'inline-block' : 'none'};">✓ Tested Today</span>
+          </td>
           <td><span class="badge badge-info">${escapeHtml(formatPassageGroupName(p.language, p.speed))}</span></td>
           <td>${escapeHtml(LANGUAGE_LABELS[p.language] || p.language)}</td>
           <td>${p.speed} WPM</td>
@@ -1281,15 +1339,16 @@ async function loadPassages() {
             </span>
           </td>
           <td style="white-space:nowrap;">
-            <a class="btn btn-sm btn-ghost" href="practice.html?language=${encodeURIComponent(p.language)}&amp;timed=yes&amp;speed=${p.speed}&amp;passageId=${p.id}" target="_blank">Test</a>
+            <a class="btn btn-sm btn-ghost test-passage-link" data-id="${p.id}" href="practice.html?language=${encodeURIComponent(p.language)}&amp;timed=yes&amp;speed=${p.speed}&amp;passageId=${p.id}" target="_blank">Test</a>
             <button type="button" class="btn btn-sm ${p.isActive ? 'btn-ghost' : 'btn-success'} toggle-passage-active-btn" data-id="${p.id}" data-active="${p.isActive ? '1' : '0'}">${p.isActive ? 'Disable' : 'Enable'}</button>
             <button type="button" class="btn btn-sm btn-primary edit-btn" data-id="${p.id}">Edit</button>
             <button type="button" class="btn btn-sm btn-danger delete-btn" data-id="${p.id}">Delete</button>
           </td>
         </tr>
-      `
-      )
+      `;
+      })
       .join('');
+    applyTestedTodayHighlightUi();
   } catch (err) {
     showAlert(err.message, 'error');
   }
@@ -1856,7 +1915,23 @@ document.getElementById('confirmDeletePassagesBtn')?.addEventListener('click', a
   }
 });
 
+document.getElementById('clearTestedTodayBtn')?.addEventListener('click', () => {
+  try {
+    localStorage.removeItem(getTodayIstKey());
+  } catch {
+    // ignore
+  }
+  applyTestedTodayHighlightUi();
+  showAlert('Aaj ke Tested passage highlights clear kar diye gaye.');
+});
+
 document.getElementById('passagesTableBody').addEventListener('click', async (e) => {
+  const testLink = e.target.closest('.test-passage-link');
+  if (testLink) {
+    markPassageTestedToday(Number(testLink.dataset.id));
+    return;
+  }
+
   const toggleActiveBtn = e.target.closest('.toggle-passage-active-btn');
   if (toggleActiveBtn) {
     const id = Number(toggleActiveBtn.dataset.id);
