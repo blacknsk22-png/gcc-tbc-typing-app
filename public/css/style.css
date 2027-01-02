@@ -1689,39 +1689,41 @@ tr.passage-row-tested-today td:first-child {
 }
 
 .v2-inst-logo {
-  width: 62px !important;
-  height: 62px !important;
+  width: 82px !important;
+  height: 82px !important;
   border-radius: 50%;
   object-fit: cover;
-  border: 3px solid #ffffff !important;
+  border: 3.5px solid #ffffff !important;
   background: #ffffff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.38);
   flex-shrink: 0;
 }
 
 .v2-header-divider {
-  width: 2px;
-  height: 46px;
-  background: rgba(255, 255, 255, 0.45);
+  width: 2.5px;
+  height: 60px;
+  background: rgba(255, 255, 255, 0.5);
   border-radius: 2px;
   flex-shrink: 0;
 }
 
 .v2-header-text h2 {
   margin: 0;
-  font-size: clamp(19px, 2.2vw, 28px);
-  font-weight: 800;
+  font-size: clamp(23px, 2.8vw, 35px);
+  font-weight: 900;
   color: #ffffff;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.28);
   letter-spacing: -0.2px;
+  line-height: 1.15;
 }
 
 .v2-subtitle {
   color: #fde047 !important;
-  font-weight: 700;
-  font-size: 13.5px !important;
-  margin-top: 2px;
+  font-weight: 800;
+  font-size: clamp(14.5px, 1.4vw, 17px) !important;
+  margin-top: 4px;
   opacity: 1 !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
 }
 
 .v2-header-right {
