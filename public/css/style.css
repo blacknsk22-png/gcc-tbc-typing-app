@@ -1771,11 +1771,27 @@ tr.passage-row-tested-today td:first-child {
   filter: brightness(1.06);
 }
 
+.student-home-v2 {
+  max-width: 1280px;
+  margin: 10px auto;
+}
+
+.student-home-v2 .card-body {
+  padding: 14px 16px;
+}
+
 .student-home-v2 .student-dashboard-grid {
   display: grid;
-  grid-template-columns: minmax(300px, 370px) minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: minmax(290px, 350px) minmax(0, 1fr);
+  gap: 14px;
   align-items: start;
+}
+
+.v2-right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
 }
 
 .v2-profile-card {
@@ -1982,7 +1998,7 @@ tr.passage-row-tested-today td:first-child {
   background: linear-gradient(180deg, #ffffff 0%, #f0f7ff 100%) !important;
   border: 1.5px solid #93c5fd !important;
   border-radius: 14px !important;
-  padding: 16px 20px !important;
+  padding: 12px 16px !important;
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.07);
 }
 
@@ -2000,11 +2016,11 @@ tr.passage-row-tested-today td:first-child {
 }
 
 .v2-progress-wrap {
-  height: 7px;
+  height: 6px;
   background: #cbd5e1;
   border-radius: 999px;
   overflow: hidden;
-  margin-bottom: 16px;
+  margin-bottom: 10px;
 }
 
 .v2-progress-wrap .progress-bar {
@@ -2014,18 +2030,19 @@ tr.passage-row-tested-today td:first-child {
 .v2-pane-banner {
   background: linear-gradient(90deg, #0b3aa4 0%, #1d5ed8 70%, #60a5fa 100%);
   color: #ffffff;
-  font-size: 19px;
+  font-size: 17.5px;
   font-weight: 800;
-  padding: 10px 16px;
+  padding: 8px 14px;
   border-radius: 10px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   box-shadow: 0 4px 10px rgba(11, 58, 164, 0.25);
 }
 
 .v2-pane-desc {
   color: #1e293b !important;
   font-weight: 600;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
+  font-size: 13px;
 }
 
 .v2-option-grid {
@@ -2064,7 +2081,7 @@ tr.passage-row-tested-today td:first-child {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-top: 20px;
+  margin-top: 12px;
 }
 
 .v2-next-btn {
@@ -2072,8 +2089,8 @@ tr.passage-row-tested-today td:first-child {
   color: #ffffff !important;
   border: 2px solid #fecaca !important;
   border-radius: 999px !important;
-  padding: 10px 30px !important;
-  font-size: 16px !important;
+  padding: 8px 26px !important;
+  font-size: 15px !important;
   font-weight: 800 !important;
   box-shadow: 0 6px 14px rgba(185, 28, 28, 0.35);
 }
@@ -2083,12 +2100,12 @@ tr.passage-row-tested-today td:first-child {
 }
 
 .v2-stats-strip {
-  margin-top: 18px !important;
-  padding: 10px 14px !important;
+  margin-top: 10px !important;
+  padding: 7px 12px !important;
   border-top: 1.5px solid #bfdbfe !important;
   background: #e0f2fe;
   border-radius: 10px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   color: #0f172a;
 }
@@ -2188,20 +2205,21 @@ tr.passage-row-tested-today td:first-child {
   border-radius: 999px;
 }
 
-/* Prominent Bottom Notification Board (Student Login Dashboard) */
+/* Prominent Notification Board (Visible Inside Windows Screen, Right Below Setup Wizard) */
 .v2-bottom-notices {
-  margin-top: 16px;
+  margin-top: 0;
   border: 2px solid #1d4ed8;
   border-radius: 14px;
   background: linear-gradient(180deg, #ffffff 0%, #f0f9ff 100%);
   box-shadow: 0 6px 18px rgba(11, 58, 164, 0.14);
   overflow: hidden;
+  width: 100%;
 }
 
 .v2-bottom-notices-header {
   background: linear-gradient(90deg, #0b3aa4 0%, #1d5ed8 70%, #2563eb 100%);
   color: #ffffff;
-  padding: 10px 16px;
+  padding: 8px 14px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -2210,7 +2228,7 @@ tr.passage-row-tested-today td:first-child {
 }
 
 .v2-bottom-notices-title {
-  font-size: 16px;
+  font-size: 14.5px;
   font-weight: 800;
   letter-spacing: 0.2px;
 }
@@ -2218,7 +2236,7 @@ tr.passage-row-tested-today td:first-child {
 .v2-bottom-notices-count {
   background: #facc15;
   color: #0f172a;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 800;
   padding: 2px 10px;
   border-radius: 999px;
@@ -2227,15 +2245,18 @@ tr.passage-row-tested-today td:first-child {
 .v2-bottom-notices-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px;
+  gap: 8px;
+  padding: 10px 12px;
+  max-height: 240px;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .v2-notice-item {
-  border-radius: 10px;
-  padding: 12px 14px;
+  border-radius: 9px;
+  padding: 9px 12px;
   border: 1.5px solid #cbd5e1;
-  border-left-width: 6px;
+  border-left-width: 5px;
   background: #ffffff;
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
 }
