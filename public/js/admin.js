@@ -301,6 +301,10 @@ async function checkAuth() {
     logoutBtn.style.display = 'inline-flex';
     document.getElementById('currentAdminUserLabel').textContent = me.username || 'admin';
     await Promise.all([loadPortalStatus(), loadCloudStatus(), loadInstitutes(), loadStudents(), loadPassages(), loadNotifications()]);
+    const editPid = Number(new URLSearchParams(window.location.search).get('editPassageId') || 0);
+    if (Number.isInteger(editPid) && editPid > 0) {
+      openPassageEditById(editPid);
+    }
   } catch {
     loginView.style.display = 'block';
     dashboardView.style.display = 'none';
@@ -1339,9 +1343,9 @@ async function loadPassages() {
             </span>
           </td>
           <td style="white-space:nowrap;">
-            <a class="btn btn-sm btn-ghost test-passage-link" data-id="${p.id}" href="practice.html?language=${encodeURIComponent(p.language)}&amp;timed=yes&amp;speed=${p.speed}&amp;passageId=${p.id}" target="_blank">Test</a>
+            <a class="btn btn-sm btn-ghost test-passage-link" data-id="${p.id}" href="practice.html?language=${encodeURIComponent(p.language)}&amp;timed=yes&amp;speed=${p.speed}&amp;passageId=${p.id}" target="_blank" rel="noopener">Test</a>
             <button type="button" class="btn btn-sm ${p.isActive ? 'btn-ghost' : 'btn-success'} toggle-passage-active-btn" data-id="${p.id}" data-active="${p.isActive ? '1' : '0'}">${p.isActive ? 'Disable' : 'Enable'}</button>
-            <button type="button" class="btn btn-sm btn-primary edit-btn" data-id="${p.id}">Edit</button>
+            <a class="btn btn-sm btn-primary edit-btn" data-id="${p.id}" href="admin.html?editPassageId=${p.id}" target="_blank" rel="noopener">Edit</a>
             <button type="button" class="btn btn-sm btn-danger delete-btn" data-id="${p.id}">Delete</button>
           </td>
         </tr>
@@ -1925,6 +1929,26 @@ document.getElementById('clearTestedTodayBtn')?.addEventListener('click', () => 
   showAlert('Aaj ke Tested passage highlights clear kar diye gaye.');
 });
 
+function openPassageEditById(passageId) {
+  const p = cachedPassages.find((item) => item.id === Number(passageId));
+  if (!p) {
+    showAlert(`Passage #${passageId} not found.`, 'error');
+    return;
+  }
+  document.getElementById('editPassageId').value = String(p.id);
+  document.getElementById('pTitle').value = p.title;
+  document.getElementById('pLang').value = p.language;
+  document.getElementById('pSpeed').value = String(p.speed);
+  document.getElementById('pContent').value = p.content;
+  document.getElementById('pActive').checked = Boolean(p.isActive);
+  document.getElementById('formModeHeading').textContent = `Edit Passage #${p.id}`;
+  document.getElementById('savePassageBtn').textContent = 'Update Passage';
+  document.getElementById('cancelEditBtn').style.display = 'inline-flex';
+  updateWordPreview();
+  switchTab('addTab');
+  document.title = `Edit Passage #${p.id} — Admin Portal`;
+}
+
 document.getElementById('passagesTableBody').addEventListener('click', async (e) => {
   const testLink = e.target.closest('.test-passage-link');
   if (testLink) {
@@ -1959,19 +1983,7 @@ document.getElementById('passagesTableBody').addEventListener('click', async (e)
 
   const editBtn = e.target.closest('.edit-btn');
   if (editBtn) {
-    const p = cachedPassages.find((item) => item.id === Number(editBtn.dataset.id));
-    if (!p) return;
-    document.getElementById('editPassageId').value = String(p.id);
-    document.getElementById('pTitle').value = p.title;
-    document.getElementById('pLang').value = p.language;
-    document.getElementById('pSpeed').value = String(p.speed);
-    document.getElementById('pContent').value = p.content;
-    document.getElementById('pActive').checked = Boolean(p.isActive);
-    document.getElementById('formModeHeading').textContent = `Edit Passage #${p.id}`;
-    document.getElementById('savePassageBtn').textContent = 'Update Passage';
-    document.getElementById('cancelEditBtn').style.display = 'inline-flex';
-    updateWordPreview();
-    switchTab('addTab');
+    // Allow native <a target="_blank"> to open Edit in a new tab
     return;
   }
 
