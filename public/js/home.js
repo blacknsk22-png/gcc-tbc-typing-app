@@ -452,17 +452,21 @@ function populateSpeeds() {
 async function loadPassagesForSelection() {
   const lang = selectedLanguage();
   const speed = speedSelect.value || '30';
-  passageSelect.innerHTML = '<option value="">Random Passage</option>';
+  const countBadge = document.getElementById('passageAvailCount');
+  passageSelect.innerHTML = '<option value="" selected>🎲 Random Passage</option>';
+  if (countBadge) countBadge.textContent = 'Loading...';
   try {
     const data = await apiJson(`/api/passages?language=${encodeURIComponent(lang)}&speed=${encodeURIComponent(speed)}`);
-    for (const p of data.passages || []) {
+    const list = data.passages || [];
+    for (const p of list) {
       const opt = document.createElement('option');
       opt.value = String(p.id);
       opt.textContent = `${p.title} (${p.wordCount} words)`;
       passageSelect.appendChild(opt);
     }
+    if (countBadge) countBadge.textContent = `${list.length} passages available`;
   } catch {
-    // fallback
+    if (countBadge) countBadge.textContent = '';
   }
 }
 
@@ -503,6 +507,10 @@ speedButtonsGrid?.addEventListener('click', (e) => {
 
 setupForm?.addEventListener('submit', (e) => {
   e.preventDefault();
+  startPractice();
+});
+
+passageSelect?.addEventListener('dblclick', () => {
   startPractice();
 });
 

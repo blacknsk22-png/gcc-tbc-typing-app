@@ -6,7 +6,7 @@
   <title>GCC-TBC Typing Practice — Developer by SURAJ PRAJAPATI</title>
   <meta name="author" content="SURAJ PRAJAPATI" />
   <meta name="description" content="Samarth &amp; Sumit Computer Typing Institutes — GCC-TBC Speed Typing Practice Portal. Developer by SURAJ PRAJAPATI." />
-  <link rel="stylesheet" href="/css/style.css?v=38" />
+  <link rel="stylesheet" href="/css/style.css?v=39" />
 </head>
 <body>
   <!-- Full-Screen Modern Login Page (No logo, No institute names, No MSCeIA) -->
@@ -281,16 +281,21 @@
                     </div>
                   </div>
 
-                  <div class="ql-launch-row">
-                    <div class="ql-group" style="flex:1;min-width:0;">
-                      <label class="ql-label" for="passageSelect">Passage</label>
-                      <select id="passageSelect" class="form-control v2-select">
+                  <div class="ql-launch-row ql-launch-stack">
+                    <div class="ql-group" style="width:100%;min-width:0;">
+                      <div class="ql-label-row">
+                        <label class="ql-label" for="passageSelect">Passage (Scroll ya double-click se chunein)</label>
+                        <span id="passageAvailCount" class="ql-avail-badge"></span>
+                      </div>
+                      <select id="passageSelect" size="6" class="form-control ql-passage-listbox">
                         <option value="">Random Passage</option>
                       </select>
                     </div>
-                    <button type="submit" class="btn ql-start-btn" id="startPracticeBtn">
-                      ▶ Start Practice
-                    </button>
+                    <div class="ql-start-bar">
+                      <button type="submit" class="btn ql-start-btn" id="startPracticeBtn">
+                        ▶ Start Practice
+                      </button>
+                    </div>
                   </div>
                 </form>
               </div>
@@ -328,6 +333,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/home.js?v=31"></script>
+  <script type="module" src="/js/home.js?v=32"></script>
 </body>
 </html>
