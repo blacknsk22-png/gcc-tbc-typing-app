@@ -447,6 +447,8 @@ async function loadStudents() {
       const activeSess = activeSessionMap.get(String(s.studentId || '').toUpperCase()) || null;
       const isLoggedIn = Boolean(activeSess);
       const devHint = activeSess?.deviceInfo ? ` (${activeSess.deviceInfo}${activeSess.ipAddress ? ' • ' + activeSess.ipAddress : ''})` : '';
+      const hlEnabled = s.highlightState ? s.highlightState.enabled !== false : true;
+      const hlResetAt = String(s.highlightState?.resetAt || '');
       return `
       <tr>
         <td class="stu-col-id"><strong>${escapeHtml(s.studentId)}</strong></td>
@@ -480,6 +482,9 @@ async function loadStudents() {
             <span class="badge ${s.isHandicap ? 'badge-fail' : 'badge-info'}">
               ${s.isHandicap ? 'Handicap: Yes (10m)' : 'Exam: 7m'}
             </span>
+            <span class="badge ${hlEnabled ? 'badge-pass' : 'badge-info'}">
+              HL: ${hlEnabled ? 'ON' : 'OFF'}${hlResetAt ? ' (Reset)' : ''}
+            </span>
           </div>
         </td>
         <td class="stu-col-actions">
@@ -497,6 +502,11 @@ async function loadStudents() {
             <button type="button" class="btn btn-sm ${s.isActive ? 'btn-ghost' : 'btn-success'} toggle-stu-btn" data-id="${s.id}" data-active="${s.isActive ? '1' : '0'}">
               ${s.isActive ? 'Block' : 'Unblock'}
             </button>
+            <button type="button" class="btn btn-sm ${hlEnabled ? 'btn-success' : 'btn-ghost'} toggle-stu-hl-btn" data-sid="${escapeHtml(s.studentId)}" data-hl="${hlEnabled ? '1' : '0'}" title="Sirf is student ka PASS/FAIL highlight ON/OFF karein">
+              ${hlEnabled ? '🎨 HL: ON' : '🎨 HL: OFF'}
+            </button>
+            <button type="button" class="btn btn-sm btn-ghost reset-stu-hl-btn" data-sid="${escapeHtml(s.studentId)}" title="Sirf is student ke purane highlights clear karein (Exam Results safe rahenge)">↺ Clear HL</button>
+            ${hlResetAt ? `<button type="button" class="btn btn-sm btn-ghost restore-stu-hl-btn" data-sid="${escapeHtml(s.studentId)}" title="Sirf is student ke purane highlights wapas dikhayein">↩ Restore HL</button>` : ''}
             ${Number(s.dailyUsedSeconds) > 0 && Number(s.dailyAccessMinutes) > 0 ? `<button type="button" class="btn btn-sm btn-ghost reset-time-btn" data-id="${s.id}" title="Aaj ka time reset karein">↻ Reset</button>` : ''}
           </div>
         </td>
@@ -631,6 +641,59 @@ document.getElementById('studentsTableBody').addEventListener('click', async (e)
   const feesBtn = e.target.closest('.fees-stu-btn');
   if (feesBtn) {
     openInstallmentModal(Number(feesBtn.dataset.id));
+    return;
+  }
+
+  const toggleStuHlBtn = e.target.closest('.toggle-stu-hl-btn');
+  if (toggleStuHlBtn) {
+    const sid = toggleStuHlBtn.dataset.sid;
+    const currentlyOn = toggleStuHlBtn.dataset.hl === '1';
+    try {
+      await apiJson(`/api/admin/students/${encodeURIComponent(sid)}/passage-highlight`, {
+        method: 'POST',
+        body: JSON.stringify({ enabled: !currentlyOn })
+      });
+      showAlert(
+        !currentlyOn
+          ? `Student ${sid} ke PASS/FAIL highlights ON kar diye gaye.`
+          : `Sirf student ${sid} ke PASS/FAIL highlights OFF kar diye gaye (baaki students par koi asar nahi).`
+      );
+      await loadStudents();
+    } catch (err) {
+      showAlert(err.message, 'error');
+    }
+    return;
+  }
+
+  const resetStuHlBtn = e.target.closest('.reset-stu-hl-btn');
+  if (resetStuHlBtn) {
+    const sid = resetStuHlBtn.dataset.sid;
+    try {
+      await apiJson(`/api/admin/students/${encodeURIComponent(sid)}/passage-highlight`, {
+        method: 'POST',
+        body: JSON.stringify({ resetNow: true })
+      });
+      showAlert(`Sirf student ${sid} ke purane PASS/FAIL highlights clear ho gaye! (Exam Results safe hain.)`);
+      await loadStudents();
+    } catch (err) {
+      showAlert(err.message, 'error');
+    }
+    return;
+  }
+
+  const restoreStuHlBtn = e.target.closest('.restore-stu-hl-btn');
+  if (restoreStuHlBtn) {
+    const sid = restoreStuHlBtn.dataset.sid;
+    try {
+      await apiJson(`/api/admin/students/${encodeURIComponent(sid)}/passage-highlight`, {
+        method: 'POST',
+        body: JSON.stringify({ restoreAll: true })
+      });
+      showAlert(`Student ${sid} ke purane PASS/FAIL highlights wapas restore ho gaye.`);
+      await loadStudents();
+    } catch (err) {
+      showAlert(err.message, 'error');
+    }
     return;
   }
 

@@ -662,11 +662,22 @@ export function createApp({ dbPath } = {}) {
           rows = rows.filter((p) => hasSubject(p.language, p.speed));
         }
         const hlRows = db
-          .prepare(`SELECT key, value FROM settings WHERE key IN ('passage_status_highlight', 'passage_highlight_reset_at')`)
+          .prepare(`SELECT key, value FROM settings WHERE key IN ('passage_status_highlight', 'passage_highlight_reset_at', 'passage_highlight_student_overrides')`)
           .all();
         const hlMap = Object.fromEntries(hlRows.map((r) => [r.key, r.value]));
-        const highlightEnabled = (hlMap.passage_status_highlight ?? '1') !== '0';
-        const highlightResetAt = String(hlMap.passage_highlight_reset_at || '').trim();
+        const globalHlEnabled = (hlMap.passage_status_highlight ?? '1') !== '0';
+        const globalHlResetAt = String(hlMap.passage_highlight_reset_at || '').trim();
+        let hlOverrides = {};
+        try {
+          const parsed = JSON.parse(hlMap.passage_highlight_student_overrides || '{}');
+          if (parsed && typeof parsed === 'object') hlOverrides = parsed;
+        } catch {
+          hlOverrides = {};
+        }
+        const stuKey = String(studentSession?.studentId || '').trim().toUpperCase();
+        const stuOv = stuKey && hlOverrides[stuKey] && typeof hlOverrides[stuKey] === 'object' ? hlOverrides[stuKey] : null;
+        const highlightEnabled = stuOv && stuOv.enabled !== undefined ? Boolean(stuOv.enabled) : globalHlEnabled;
+        const highlightResetAt = stuOv && stuOv.resetAt !== undefined ? String(stuOv.resetAt || '').trim() : globalHlResetAt;
 
         const statusByPid = new Map();
         if (highlightEnabled && studentSession?.studentId) {
@@ -1073,8 +1084,60 @@ export function createApp({ dbPath } = {}) {
                ORDER BY s.id DESC`
             )
             .all(...params);
-          const students = rawStudents.map((r) => syncAndFetchStudentRow(r.id)).filter(Boolean);
+          const hlRows = db
+            .prepare(`SELECT key, value FROM settings WHERE key IN ('passage_status_highlight', 'passage_highlight_reset_at', 'passage_highlight_student_overrides')`)
+            .all();
+          const hlMap = Object.fromEntries(hlRows.map((r) => [r.key, r.value]));
+          const globalHlEnabled = (hlMap.passage_status_highlight ?? '1') !== '0';
+          const globalHlResetAt = String(hlMap.passage_highlight_reset_at || '').trim();
+          let hlOverrides = {};
+          try {
+            const parsed = JSON.parse(hlMap.passage_highlight_student_overrides || '{}');
+            if (parsed && typeof parsed === 'object') hlOverrides = parsed;
+          } catch {
+            hlOverrides = {};
+          }
+          const students = rawStudents
+            .map((r) => syncAndFetchStudentRow(r.id))
+            .filter(Boolean)
+            .map((s) => {
+              const sk = String(s.studentId || '').trim().toUpperCase();
+              const ov = hlOverrides[sk] && typeof hlOverrides[sk] === 'object' ? hlOverrides[sk] : null;
+              return {
+                ...s,
+                highlightState: {
+                  enabled: ov && ov.enabled !== undefined ? Boolean(ov.enabled) : globalHlEnabled,
+                  resetAt: ov && ov.resetAt !== undefined ? String(ov.resetAt || '').trim() : globalHlResetAt,
+                  hasOverride: Boolean(ov)
+                }
+              };
+            });
           return sendJson(res, 200, { students });
+        }
+
+        const stuHlMatch = pathname.match(/^\/api\/admin\/students\/([^/]+)\/passage-highlight$/);
+        if (method === 'POST' && stuHlMatch) {
+          const targetSid = decodeURIComponent(stuHlMatch[1]).trim().toUpperCase();
+          if (!targetSid) return sendJson(res, 400, { error: 'Student ID required.' });
+          const body = await readJsonBody(req);
+          const hlRow = db.prepare(`SELECT value FROM settings WHERE key = 'passage_highlight_student_overrides'`).get();
+          let hlOverrides = {};
+          try {
+            const parsed = JSON.parse(hlRow?.value || '{}');
+            if (parsed && typeof parsed === 'object') hlOverrides = parsed;
+          } catch {
+            hlOverrides = {};
+          }
+          const prev = hlOverrides[targetSid] && typeof hlOverrides[targetSid] === 'object' ? { ...hlOverrides[targetSid] } : {};
+          if (body.enabled !== undefined) prev.enabled = Boolean(body.enabled);
+          if (body.resetNow) prev.resetAt = new Date().toISOString();
+          else if (body.restoreAll) prev.resetAt = '';
+          hlOverrides[targetSid] = prev;
+          db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('passage_highlight_student_overrides', ?)`).run(
+            JSON.stringify(hlOverrides)
+          );
+          writeServerAutoBackup();
+          return sendJson(res, 200, { ok: true, studentId: targetSid, override: prev });
         }
 
         if (method === 'POST' && pathname === '/api/admin/students') {
