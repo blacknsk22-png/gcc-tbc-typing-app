@@ -8,7 +8,7 @@ import {
   formatInr,
   buildOfficialReceiptHtml,
   downloadOfficialReceiptHtml
-} from './common.js?v=17';
+} from './common.js?v=19';
 
 let currentStep = 1;
 const maxSteps = 4;
@@ -106,20 +106,21 @@ function updateDailyBadgeText() {
 function startStudentDailyMonitor(student) {
   stopDailyTimers();
   const mins = Number(student.dailyAccessMinutes) || 0;
-  if (mins <= 0) return;
-  dailyRemainingLocal = Number(student.remainingSeconds ?? mins * 60);
-  updateDailyBadgeText();
+  if (mins > 0) {
+    dailyRemainingLocal = Number(student.remainingSeconds ?? mins * 60);
+    updateDailyBadgeText();
 
-  let lastTick = Date.now();
-  dailyClockTimer = setInterval(() => {
-    const now = Date.now();
-    const diffSec = Math.max(0, Math.floor((now - lastTick) / 1000));
-    lastTick = now;
-    if (document.visibilityState === 'visible' && dailyRemainingLocal > 0) {
-      dailyRemainingLocal = Math.max(0, dailyRemainingLocal - diffSec);
-      updateDailyBadgeText();
-    }
-  }, 1000);
+    let lastTick = Date.now();
+    dailyClockTimer = setInterval(() => {
+      const now = Date.now();
+      const diffSec = Math.max(0, Math.floor((now - lastTick) / 1000));
+      lastTick = now;
+      if (document.visibilityState === 'visible' && dailyRemainingLocal > 0) {
+        dailyRemainingLocal = Math.max(0, dailyRemainingLocal - diffSec);
+        updateDailyBadgeText();
+      }
+    }, 1000);
+  }
 
   let lastPingAt = Date.now();
   dailyHeartbeatTimer = setInterval(async () => {
@@ -134,7 +135,7 @@ function startStudentDailyMonitor(student) {
         method: 'POST',
         body: JSON.stringify({ deltaSeconds: delta })
       });
-      if (res.access && res.access.remainingSeconds !== null) {
+      if (mins > 0 && res.access && res.access.remainingSeconds !== null) {
         dailyRemainingLocal = Number(res.access.remainingSeconds);
         updateDailyBadgeText();
       }

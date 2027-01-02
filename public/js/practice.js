@@ -1,5 +1,5 @@
-import { LANGUAGE_LABELS, formatTime, escapeHtml, apiJson } from './common.js?v=17';
-import { RemingtonGailEngine, CdacIsmMarathiEngine, CDAC_KEYBOARD_ROWS } from './remington.js?v=17';
+import { LANGUAGE_LABELS, formatTime, escapeHtml, apiJson } from './common.js?v=19';
+import { RemingtonGailEngine, CdacIsmMarathiEngine, CDAC_KEYBOARD_ROWS } from './remington.js?v=19';
 
 let examMinutes = 7;
 let examSeconds = examMinutes * 60;
@@ -487,21 +487,21 @@ async function ensurePracticeAuth() {
       if (isDevanagari) {
         renderFloatingKeyboard();
       }
-      if (Number(s.dailyAccessMinutes) > 0) {
-        let lastPing = Date.now();
-        setInterval(async () => {
-          if (document.visibilityState !== 'visible') {
-            lastPing = Date.now();
-            return;
-          }
-          const delta = Math.max(1, Math.min(45, Math.round((Date.now() - lastPing) / 1000)));
+      let lastPing = Date.now();
+      setInterval(async () => {
+        if (document.visibilityState !== 'visible') {
           lastPing = Date.now();
-          try {
-            await apiJson('/api/student/ping', {
-              method: 'POST',
-              body: JSON.stringify({ deltaSeconds: delta })
-            });
-          } catch (err) {
+          return;
+        }
+        const delta = Math.max(1, Math.min(45, Math.round((Date.now() - lastPing) / 1000)));
+        lastPing = Date.now();
+        try {
+          await apiJson('/api/student/ping', {
+            method: 'POST',
+            body: JSON.stringify({ deltaSeconds: delta })
+          });
+        } catch (err) {
+          if (Number(s.dailyAccessMinutes) > 0) {
             clearInterval(examTimer);
             clearInterval(countdownTimer);
             typingTest.setAttribute('readonly', 'readonly');
@@ -511,8 +511,8 @@ async function ensurePracticeAuth() {
               submitPractice();
             }
           }
-        }, 30000);
-      }
+        }
+      }, 30000);
       const photo = document.getElementById('practiceInstPhoto');
       if (s.institutePhoto) {
         photo.src = s.institutePhoto;

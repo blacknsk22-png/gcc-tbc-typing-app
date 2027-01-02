@@ -159,6 +159,22 @@ export function initDb(dbPath) {
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS attendance_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      session_token TEXT UNIQUE NOT NULL,
+      student_id TEXT NOT NULL,
+      full_name TEXT NOT NULL,
+      institute_id TEXT NOT NULL,
+      login_date TEXT NOT NULL,
+      login_at TEXT NOT NULL,
+      last_active_at TEXT NOT NULL,
+      logout_at TEXT NOT NULL DEFAULT '',
+      duration_seconds INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'ACTIVE'
+    );
+    CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance_logs(login_date);
+    CREATE INDEX IF NOT EXISTS idx_attendance_student ON attendance_logs(student_id);
   `);
 
   // Safe column migrations if upgrading an existing typing.db file

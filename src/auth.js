@@ -147,12 +147,17 @@ export function getStudentSession(db, req) {
   };
 }
 
-export function deleteStudentSession(db, req) {
+export function getStudentToken(req) {
   const cookies = parseCookies(req.headers.cookie || '');
-  const token = cookies[STUDENT_COOKIE];
+  return cookies[STUDENT_COOKIE] || '';
+}
+
+export function deleteStudentSession(db, req) {
+  const token = getStudentToken(req);
   if (token) {
     db.prepare('DELETE FROM student_sessions WHERE token = ?').run(token);
   }
+  return token;
 }
 
 export function buildStudentCookie(token, maxAgeSec = 60 * 60 * 24 * 7) {

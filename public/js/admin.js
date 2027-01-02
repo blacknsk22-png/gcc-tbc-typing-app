@@ -8,13 +8,13 @@ import {
   compressImageToDataUrl,
   buildOfficialReceiptHtml,
   downloadOfficialReceiptHtml
-} from './common.js?v=18';
+} from './common.js?v=19';
 import {
   parseExcelBufferToRows,
   mapExcelRowsToStudents,
   buildSampleXlsxUint8Array,
   buildSampleCsvText
-} from './excel.js?v=18';
+} from './excel.js?v=19';
 
 const loginView = document.getElementById('loginView');
 const dashboardView = document.getElementById('dashboardView');
@@ -27,6 +27,10 @@ let cachedPassages = [];
 let cachedStudents = [];
 let cachedInstitutes = [];
 let cachedNotifications = [];
+let cachedAttendanceRecords = [];
+let cachedAttendanceTotals = [];
+let lastAttendanceReportHtml = '';
+let lastAttendanceReportFile = 'attendance-report';
 let currentStudentPhotoData = '';
 let activeInstallmentStudentId = null;
 let activeReceiptStudent = null;
@@ -52,6 +56,10 @@ function switchTab(tabId) {
   if (tabId === 'resultsTab') loadResults();
   if (tabId === 'institutesTab') loadInstitutes();
   if (tabId === 'feesTab') renderFeesReport();
+  if (tabId === 'attendanceTab') {
+    populateAttendanceStudentDropdown();
+    loadAttendance();
+  }
   if (tabId === 'noticesTab') loadNotifications();
 }
 
@@ -379,6 +387,7 @@ async function loadStudents() {
   cachedStudents = data.students || [];
   document.getElementById('studentCountBadge').textContent = String(cachedStudents.length);
   renderFeesReport();
+  populateAttendanceStudentDropdown();
 
   const tbody = document.getElementById('studentsTableBody');
   if (cachedStudents.length === 0) {
@@ -1403,6 +1412,397 @@ document.getElementById('feesTableBody').addEventListener('click', (e) => {
     const s = cachedStudents.find((item) => item.id === Number(receiptBtn.dataset.id));
     if (s) openReceiptModalForStudent(s);
   }
+});
+
+// --- Student Automatic Attendance Management & Reports (Excel XLSX / PDF) ---
+function formatAttDuration(totalSeconds) {
+  const sec = Math.max(0, Math.round(Number(totalSeconds) || 0));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+  return `${m}m ${String(s).padStart(2, '0')}s`;
+}
+
+function formatAttTime(isoStr) {
+  if (!isoStr) return '-';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return '-';
+  return d.toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true
+  });
+}
+
+function formatAttDateDisplay(ymd) {
+  if (!ymd) return '-';
+  const parts = String(ymd).split('-');
+  if (parts.length !== 3) return ymd;
+  return `${parts[2]}-${parts[1]}-${parts[0]}`;
+}
+
+function getTodayIstYmd() {
+  return new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+}
+
+function populateAttendanceStudentDropdown() {
+  const sel = document.getElementById('filterAttStudent');
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML =
+    '<option value="">All Students</option>' +
+    cachedStudents
+      .map((s) => `<option value="${escapeHtml(s.studentId)}">${escapeHtml(s.fullName)} (${escapeHtml(s.studentId)})</option>`)
+      .join('');
+  if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
+}
+
+async function loadAttendance() {
+  const params = new URLSearchParams();
+  const q = (document.getElementById('filterAttQuery')?.value || '').trim();
+  const studentId = document.getElementById('filterAttStudent')?.value || '';
+  const instituteId = document.getElementById('filterAttInst')?.value || '';
+  const fromDate = document.getElementById('filterAttFromDate')?.value || '';
+  const toDate = document.getElementById('filterAttToDate')?.value || '';
+  const month = document.getElementById('filterAttMonth')?.value || '';
+  if (q) params.set('q', q);
+  if (studentId) params.set('studentId', studentId);
+  if (instituteId) params.set('instituteId', instituteId);
+  if (month) {
+    params.set('month', month);
+  } else {
+    if (fromDate) params.set('fromDate', fromDate);
+    if (toDate) params.set('toDate', toDate);
+  }
+
+  try {
+    const data = await apiJson(`/api/admin/attendance?${params.toString()}`);
+    cachedAttendanceRecords = data.records || [];
+    cachedAttendanceTotals = data.studentTotals || [];
+    const sum = data.summary || {};
+
+    document.getElementById('kpiAttSessions').textContent = String(sum.totalSessions || 0);
+    document.getElementById('kpiAttStudents').textContent = String(sum.uniqueStudents || 0);
+    document.getElementById('kpiAttActive').textContent = String(sum.activeNow || 0);
+    document.getElementById('kpiAttDuration').textContent = formatAttDuration(sum.totalDurationSeconds || 0);
+
+    const recBody = document.getElementById('attendanceRecordsBody');
+    if (cachedAttendanceRecords.length === 0) {
+      recBody.innerHTML =
+        '<tr><td colspan="7" style="text-align:center;color:var(--muted);">No attendance records found for the selected filter.</td></tr>';
+    } else {
+      recBody.innerHTML = cachedAttendanceRecords
+        .map((r) => {
+          const statusBadge =
+            r.status === 'ACTIVE'
+              ? '<span class="badge badge-pass">ACTIVE</span>'
+              : r.status === 'AUTO_CLOSED'
+              ? '<span class="badge badge-fail">AUTO CLOSED</span>'
+              : '<span class="badge badge-info">LOGGED OUT</span>';
+          return `
+            <tr>
+              <td><strong>${escapeHtml(r.fullName)}</strong><div style="font-size:11px;color:var(--muted);">${escapeHtml(r.studentId)}</div></td>
+              <td><span class="badge badge-info">${escapeHtml(r.instituteId)}</span></td>
+              <td>${escapeHtml(formatAttDateDisplay(r.loginDate))}</td>
+              <td>${escapeHtml(formatAttTime(r.loginAt))}</td>
+              <td>${r.logoutAt ? escapeHtml(formatAttTime(r.logoutAt)) : '<span style="color:#15803d;font-weight:600;">Active Now</span>'}</td>
+              <td><strong>${escapeHtml(formatAttDuration(r.durationSeconds))}</strong></td>
+              <td>${statusBadge}</td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    const sumBody = document.getElementById('attendanceSummaryBody');
+    if (cachedAttendanceTotals.length === 0) {
+      sumBody.innerHTML =
+        '<tr><td colspan="8" style="text-align:center;color:var(--muted);">No student summary available yet.</td></tr>';
+    } else {
+      sumBody.innerHTML = cachedAttendanceTotals
+        .map(
+          (st) => `
+          <tr>
+            <td><strong>${escapeHtml(st.fullName)}</strong></td>
+            <td><code>${escapeHtml(st.studentId)}</code></td>
+            <td><span class="badge badge-info">${escapeHtml(st.instituteId)}</span></td>
+            <td><strong>${st.daysPresent}</strong></td>
+            <td>${st.sessionCount}</td>
+            <td><strong>${escapeHtml(formatAttDuration(st.totalDurationSeconds))}</strong></td>
+            <td style="font-size:12px;">${st.lastLoginAt ? escapeHtml(`${formatAttDateDisplay(st.lastLoginAt.slice(0, 10))} ${formatAttTime(st.lastLoginAt)}`) : '-'}</td>
+            <td style="white-space:nowrap;">
+              <button type="button" class="btn btn-sm btn-success att-stu-xlsx-btn" data-sid="${escapeHtml(st.studentId)}">Excel</button>
+              <button type="button" class="btn btn-sm btn-primary att-stu-pdf-btn" data-sid="${escapeHtml(st.studentId)}">PDF</button>
+            </td>
+          </tr>
+        `
+        )
+        .join('');
+    }
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+}
+
+function buildAttendanceReportDataset(reportType, overrideStudentId = '') {
+  const todayIst = getTodayIstYmd();
+  const selStudent = overrideStudentId || document.getElementById('filterAttStudent')?.value || '';
+  const fromDate = document.getElementById('filterAttFromDate')?.value || '';
+  const toDate = document.getElementById('filterAttToDate')?.value || '';
+  const monthVal = document.getElementById('filterAttMonth')?.value || todayIst.slice(0, 7);
+
+  let records = [...cachedAttendanceRecords];
+  let title = 'All Students Attendance Report';
+  let subtitle = 'Complete Login & Logout Attendance Log';
+  let fileSlug = `attendance-all-${todayIst}`;
+
+  if (reportType === 'individual') {
+    if (selStudent) {
+      records = records.filter((r) => String(r.studentId).toUpperCase() === selStudent.toUpperCase());
+      const name = records[0]?.fullName || cachedStudents.find((s) => s.studentId === selStudent)?.fullName || selStudent;
+      title = `Individual Attendance Report — ${name} (${selStudent})`;
+      fileSlug = `attendance-${selStudent.toLowerCase()}-${todayIst}`;
+    } else {
+      title = 'Individual Student Attendance Report';
+    }
+    subtitle = 'Student-specific login, logout & total software usage';
+  } else if (reportType === 'daily') {
+    const targetDay = fromDate || todayIst;
+    records = records.filter((r) => r.loginDate === targetDay);
+    title = `Daily Attendance Report — ${formatAttDateDisplay(targetDay)}`;
+    subtitle = `Date: ${formatAttDateDisplay(targetDay)}`;
+    fileSlug = `attendance-daily-${targetDay}`;
+  } else if (reportType === 'monthly') {
+    records = records.filter((r) => String(r.loginDate || '').startsWith(monthVal));
+    title = `Monthly Attendance Report — ${monthVal}`;
+    subtitle = `Month: ${monthVal}`;
+    fileSlug = `attendance-monthly-${monthVal}`;
+  } else if (reportType === 'datewise') {
+    if (fromDate) records = records.filter((r) => r.loginDate >= fromDate);
+    if (toDate) records = records.filter((r) => r.loginDate <= toDate);
+    const rangeLabel = `${fromDate ? formatAttDateDisplay(fromDate) : 'Start'} to ${toDate ? formatAttDateDisplay(toDate) : 'Today'}`;
+    title = `Date-wise Attendance Report (${rangeLabel})`;
+    subtitle = `Date Range: ${rangeLabel}`;
+    fileSlug = `attendance-datewise-${fromDate || 'start'}-to-${toDate || todayIst}`;
+  }
+
+  const totalSec = records.reduce((acc, r) => acc + (Number(r.durationSeconds) || 0), 0);
+  const uniqStu = new Set(records.map((r) => r.studentId)).size;
+  const uniqDays = new Set(records.map((r) => r.loginDate)).size;
+
+  const rows = [
+    ['Student Name', 'Student ID', 'Institute', 'Login Date', 'Login Time', 'Logout Time', 'Total Time Spent', 'Status']
+  ];
+  for (const r of records) {
+    rows.push([
+      r.fullName || '',
+      r.studentId || '',
+      r.instituteId || '',
+      formatAttDateDisplay(r.loginDate),
+      formatAttTime(r.loginAt),
+      r.logoutAt ? formatAttTime(r.logoutAt) : 'Active Now',
+      formatAttDuration(r.durationSeconds),
+      r.status || 'ACTIVE'
+    ]);
+  }
+  rows.push(['', '', '', '', '', 'TOTAL TIME', formatAttDuration(totalSec), `${records.length} Sessions`]);
+
+  return { title, subtitle, fileSlug, records, rows, totalSec, uniqStu, uniqDays };
+}
+
+function downloadAttendanceXlsx(reportType, overrideStudentId = '') {
+  if (reportType === 'individual' && !overrideStudentId && !document.getElementById('filterAttStudent').value) {
+    showAlert('Individual Student report ke liye pehle student select karein (ya table mein student ke Excel button par click karein).', 'error');
+    return;
+  }
+  const ds = buildAttendanceReportDataset(reportType, overrideStudentId);
+  if (ds.records.length === 0) {
+    showAlert('Is filter ke liye koi attendance record nahi mila.', 'error');
+    return;
+  }
+  const bytes = buildSampleXlsxUint8Array(ds.rows);
+  const blob = new Blob([bytes], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${ds.fileSlug}.xlsx`;
+  a.click();
+  showAlert(`Excel report "${ds.fileSlug}.xlsx" downloaded!`);
+}
+
+function buildAttendancePdfHtmlDocument(ds) {
+  const trs = ds.records
+    .map(
+      (r, idx) => `
+      <tr>
+        <td>${idx + 1}</td>
+        <td><strong>${escapeHtml(r.fullName)}</strong></td>
+        <td>${escapeHtml(r.studentId)}</td>
+        <td>${escapeHtml(r.instituteId)}</td>
+        <td>${escapeHtml(formatAttDateDisplay(r.loginDate))}</td>
+        <td>${escapeHtml(formatAttTime(r.loginAt))}</td>
+        <td>${r.logoutAt ? escapeHtml(formatAttTime(r.logoutAt)) : 'Active Now'}</td>
+        <td><strong>${escapeHtml(formatAttDuration(r.durationSeconds))}</strong></td>
+        <td>${escapeHtml(r.status || 'ACTIVE')}</td>
+      </tr>`
+    )
+    .join('');
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(ds.title)}</title>
+  <style>
+    body { font-family: Arial, sans-serif; color: #1f2937; margin: 20px; }
+    .hdr { border-bottom: 2px solid #1d4ed8; padding-bottom: 10px; margin-bottom: 14px; }
+    .hdr h2 { margin: 0 0 4px; color: #1e3a8a; font-size: 20px; }
+    .hdr p { margin: 2px 0; font-size: 12px; color: #475569; }
+    .kpis { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+    .kpi { background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 12px; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+    th { background: #1e3a8a; color: #ffffff; }
+    tr:nth-child(even) { background: #f8fafc; }
+    .ftr { margin-top: 14px; font-size: 11px; color: #64748b; display: flex; justify-content: space-between; }
+    @media print { body { margin: 10mm; } }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <h2>${escapeHtml(ds.title)}</h2>
+    <p><strong>Samarth Computer Typing Institute</strong> (Ashoknagar, Satpur, Nashik) &amp; <strong>Sumit Computer Typing Institute</strong> (Pawan Nagar, Nashik)</p>
+    <p>${escapeHtml(ds.subtitle)} &nbsp;|&nbsp; Generated: ${escapeHtml(new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))}</p>
+  </div>
+  <div class="kpis">
+    <div class="kpi">Total Sessions: <strong>${ds.records.length}</strong></div>
+    <div class="kpi">Unique Students: <strong>${ds.uniqStu}</strong></div>
+    <div class="kpi">Total Days: <strong>${ds.uniqDays}</strong></div>
+    <div class="kpi">Total Time Spent: <strong>${escapeHtml(formatAttDuration(ds.totalSec))}</strong></div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Student Name</th>
+        <th>Student ID</th>
+        <th>Institute</th>
+        <th>Login Date</th>
+        <th>Login Time</th>
+        <th>Logout Time</th>
+        <th>Total Time</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>${trs}</tbody>
+  </table>
+  <div class="ftr">
+    <span>Developer by <strong>SURAJ PRAJAPATI</strong></span>
+    <span>GCC-TBC Typing Speed Practice Portal</span>
+  </div>
+</body>
+</html>`;
+}
+
+function openAttendancePdfModal(reportType, overrideStudentId = '') {
+  if (reportType === 'individual' && !overrideStudentId && !document.getElementById('filterAttStudent').value) {
+    showAlert('Individual Student report ke liye pehle student select karein (ya table mein student ke PDF button par click karein).', 'error');
+    return;
+  }
+  const ds = buildAttendanceReportDataset(reportType, overrideStudentId);
+  if (ds.records.length === 0) {
+    showAlert('Is filter ke liye koi attendance record nahi mila.', 'error');
+    return;
+  }
+  lastAttendanceReportFile = ds.fileSlug;
+  lastAttendanceReportHtml = buildAttendancePdfHtmlDocument(ds);
+  const body = document.getElementById('attendancePdfBody');
+  const docBody = lastAttendanceReportHtml.match(/<body[^>]*>([\s\S]*?)<\/body>/i)?.[1] || '';
+  const docStyle = lastAttendanceReportHtml.match(/<style[^>]*>([\s\S]*?)<\/style>/i)?.[1] || '';
+  body.innerHTML = `<style>${docStyle}</style><div class="att-preview">${docBody}</div>`;
+  document.getElementById('attendancePdfModal').classList.remove('hidden');
+}
+
+['filterAttQuery', 'filterAttStudent', 'filterAttInst', 'filterAttFromDate', 'filterAttToDate', 'filterAttMonth'].forEach((id) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener(id === 'filterAttQuery' ? 'input' : 'change', () => {
+    if (id === 'filterAttMonth' && el.value) {
+      document.getElementById('filterAttFromDate').value = '';
+      document.getElementById('filterAttToDate').value = '';
+    }
+    if ((id === 'filterAttFromDate' || id === 'filterAttToDate') && el.value) {
+      document.getElementById('filterAttMonth').value = '';
+    }
+    loadAttendance();
+  });
+});
+
+document.getElementById('refreshAttBtn')?.addEventListener('click', loadAttendance);
+document.getElementById('clearAttFiltersBtn')?.addEventListener('click', () => {
+  document.getElementById('filterAttQuery').value = '';
+  document.getElementById('filterAttStudent').value = '';
+  document.getElementById('filterAttInst').value = '';
+  document.getElementById('filterAttFromDate').value = '';
+  document.getElementById('filterAttToDate').value = '';
+  document.getElementById('filterAttMonth').value = '';
+  loadAttendance();
+});
+
+document.getElementById('downloadAttXlsxBtn')?.addEventListener('click', () => {
+  downloadAttendanceXlsx(document.getElementById('attReportType').value);
+});
+document.getElementById('downloadAttPdfBtn')?.addEventListener('click', () => {
+  openAttendancePdfModal(document.getElementById('attReportType').value);
+});
+
+document.getElementById('attendanceSummaryBody')?.addEventListener('click', (e) => {
+  const xlsxBtn = e.target.closest('.att-stu-xlsx-btn');
+  if (xlsxBtn) {
+    downloadAttendanceXlsx('individual', xlsxBtn.dataset.sid);
+    return;
+  }
+  const pdfBtn = e.target.closest('.att-stu-pdf-btn');
+  if (pdfBtn) {
+    openAttendancePdfModal('individual', pdfBtn.dataset.sid);
+  }
+});
+
+document.getElementById('closeAttPdfModalBtn')?.addEventListener('click', () => {
+  document.getElementById('attendancePdfModal').classList.add('hidden');
+});
+
+document.getElementById('downloadAttHtmlBtn')?.addEventListener('click', () => {
+  if (!lastAttendanceReportHtml) return;
+  const blob = new Blob([lastAttendanceReportHtml], { type: 'text/html;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${lastAttendanceReportFile}.html`;
+  a.click();
+});
+
+document.getElementById('printAttPdfBtn')?.addEventListener('click', () => {
+  if (!lastAttendanceReportHtml) return;
+  const iframe = document.createElement('iframe');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  document.body.appendChild(iframe);
+  const doc = iframe.contentWindow.document;
+  doc.open();
+  doc.write(lastAttendanceReportHtml);
+  doc.close();
+  setTimeout(() => {
+    iframe.contentWindow.focus();
+    iframe.contentWindow.print();
+    setTimeout(() => iframe.remove(), 1500);
+  }, 150);
 });
 
 // --- Class Notifications CRUD ---

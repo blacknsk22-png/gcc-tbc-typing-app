@@ -12,7 +12,8 @@ import {
   computeFeeSummary,
   parseBackspaceAllowed,
   parseHandicapStatus,
-  examMinutesForHandicap
+  examMinutesForHandicap,
+  summarizeAttendanceRecords
 } from './seed.js';
 import { evaluatePassage } from './diff.js';
 import {
@@ -25,6 +26,7 @@ import {
   clearSessionCookie,
   createStudentSession,
   getStudentSession,
+  getStudentToken,
   deleteStudentSession,
   buildStudentCookie,
   clearStudentCookie
@@ -234,6 +236,15 @@ export function createApp({ dbPath } = {}) {
          FROM passages ORDER BY id ASC`
       )
       .all();
+    const attendanceLogs = db
+      .prepare(
+        `SELECT id, session_token AS sessionToken, student_id AS studentId, full_name AS fullName,
+                institute_id AS instituteId, login_date AS loginDate, login_at AS loginAt,
+                last_active_at AS lastActiveAt, logout_at AS logoutAt,
+                duration_seconds AS durationSeconds, status
+         FROM attendance_logs ORDER BY id ASC`
+      )
+      .all();
     return {
       format: 'gcctbc-typing-backup-v1',
       exportedAt: new Date().toISOString(),
@@ -242,6 +253,7 @@ export function createApp({ dbPath } = {}) {
       institutes,
       students,
       notifications,
+      attendanceLogs,
       passages
     };
   }
@@ -397,6 +409,12 @@ export function createApp({ dbPath } = {}) {
         const isHandicap = Number(student.isHandicap ?? 0) !== 0;
         const practiceMinutes = examMinutesForHandicap(isHandicap);
         const session = createStudentSession(db, student.studentId, student.instituteId);
+        const nowIso = new Date().toISOString();
+        const todayIst = getIstDateStr();
+        db.prepare(
+          `INSERT INTO attendance_logs (session_token, student_id, full_name, institute_id, login_date, login_at, last_active_at, logout_at, duration_seconds, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, '', 0, 'ACTIVE')`
+        ).run(session.token, student.studentId, student.fullName, student.instituteId, todayIst, nowIso, nowIso);
         return sendJson(
           res,
           200,
@@ -424,7 +442,21 @@ export function createApp({ dbPath } = {}) {
       }
 
       if (method === 'POST' && pathname === '/api/student/logout') {
-        deleteStudentSession(db, req);
+        const token = deleteStudentSession(db, req);
+        if (token) {
+          const attRow = db
+            .prepare('SELECT id, login_at AS loginAt, duration_seconds AS durationSeconds FROM attendance_logs WHERE session_token = ?')
+            .get(token);
+          if (attRow) {
+            const nowMs = Date.now();
+            const nowIso = new Date(nowMs).toISOString();
+            const elapsed = Math.max(0, Math.min(86400, Math.round((nowMs - Date.parse(attRow.loginAt || nowIso)) / 1000)));
+            const dur = Math.max(Number(attRow.durationSeconds) || 0, elapsed);
+            db.prepare(
+              `UPDATE attendance_logs SET logout_at = ?, last_active_at = ?, duration_seconds = ?, status = 'LOGGED_OUT' WHERE id = ?`
+            ).run(nowIso, nowIso, dur, attRow.id);
+          }
+        }
         return sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearStudentCookie() });
       }
 
@@ -434,7 +466,13 @@ export function createApp({ dbPath } = {}) {
           return sendJson(res, 401, { authenticated: false });
         }
         if (student.limitReached) {
-          deleteStudentSession(db, req);
+          const token = deleteStudentSession(db, req);
+          if (token) {
+            const nowIso = new Date().toISOString();
+            db.prepare(
+              `UPDATE attendance_logs SET logout_at = ?, last_active_at = ?, status = 'AUTO_CLOSED' WHERE session_token = ? AND logout_at = ''`
+            ).run(nowIso, nowIso, token);
+          }
           return sendJson(res, 403, {
             authenticated: false,
             dailyLimitReached: true,
@@ -451,7 +489,22 @@ export function createApp({ dbPath } = {}) {
         }
         const body = await readJsonBody(req);
         const delta = Math.max(0, Math.min(45, Math.round(Number(body.deltaSeconds || 0))));
-        const todayIst = getIstDateStr();
+        const nowMs = Date.now();
+        const nowIso = new Date(nowMs).toISOString();
+        const todayIst = getIstDateStr(nowMs);
+        const stuToken = getStudentToken(req);
+        if (stuToken) {
+          const attRow = db
+            .prepare('SELECT id, login_at AS loginAt, duration_seconds AS durationSeconds FROM attendance_logs WHERE session_token = ?')
+            .get(stuToken);
+          if (attRow) {
+            const elapsed = Math.max(0, Math.min(86400, Math.round((nowMs - Date.parse(attRow.loginAt || nowIso)) / 1000)));
+            const nextDur = Math.max((Number(attRow.durationSeconds) || 0) + delta, elapsed);
+            db.prepare(
+              `UPDATE attendance_logs SET last_active_at = ?, duration_seconds = ? WHERE id = ?`
+            ).run(nowIso, Math.min(86400, nextDur), attRow.id);
+          }
+        }
         const nextUsed = student.usageDate === todayIst ? student.dailyUsedSeconds + delta : delta;
         if (delta > 0 || student.usageDate !== todayIst) {
           db.prepare('UPDATE students SET daily_used_seconds = ?, usage_date = ? WHERE student_id = ?').run(
@@ -466,7 +519,12 @@ export function createApp({ dbPath } = {}) {
           usageDate: todayIst
         });
         if (access.limitReached) {
-          deleteStudentSession(db, req);
+          const token = deleteStudentSession(db, req);
+          if (token) {
+            db.prepare(
+              `UPDATE attendance_logs SET logout_at = ?, last_active_at = ?, status = 'AUTO_CLOSED' WHERE session_token = ? AND logout_at = ''`
+            ).run(nowIso, nowIso, token);
+          }
           return sendJson(res, 403, {
             error: `Aaj ka aapka ${formatDailyHoursLabel(access.dailyAccessMinutes)} online practice time poora ho gaya hai. Kal wapas login karein ya Admin SURAJ PRAJAPATI se time badhwayein.`,
             dailyLimitReached: true,
@@ -1540,6 +1598,31 @@ export function createApp({ dbPath } = {}) {
               }
             }
 
+            if (Array.isArray(backupObj.attendanceLogs)) {
+              if (mode === 'replace') db.prepare('DELETE FROM attendance_logs').run();
+              const upAtt = db.prepare(
+                `INSERT OR IGNORE INTO attendance_logs (session_token, student_id, full_name, institute_id, login_date, login_at, last_active_at, logout_at, duration_seconds, status)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              );
+              for (const a of backupObj.attendanceLogs) {
+                const tok = String(a?.sessionToken || '').trim();
+                const sid = String(a?.studentId || '').trim().toUpperCase();
+                if (!tok || !sid) continue;
+                upAtt.run(
+                  tok,
+                  sid,
+                  String(a.fullName || sid),
+                  String(a.instituteId || '').toUpperCase(),
+                  String(a.loginDate || ''),
+                  String(a.loginAt || now),
+                  String(a.lastActiveAt || a.loginAt || now),
+                  String(a.logoutAt || ''),
+                  Math.max(0, Math.round(Number(a.durationSeconds || 0))),
+                  String(a.status || (a.logoutAt ? 'LOGGED_OUT' : 'ACTIVE'))
+                );
+              }
+            }
+
             if (rawPortal) {
               const pOnline = rawPortal.manualOnline !== undefined ? rawPortal.manualOnline : rawPortal.online;
               db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('portal_online', ?)`).run(
@@ -1574,6 +1657,55 @@ export function createApp({ dbPath } = {}) {
               institutes: restoredInstitutes
             }
           });
+        }
+
+        if (method === 'GET' && pathname === '/api/admin/attendance') {
+          const q = (urlObj.searchParams.get('q') || '').trim().toLowerCase();
+          const studentId = (urlObj.searchParams.get('studentId') || '').trim().toUpperCase();
+          const instituteId = (urlObj.searchParams.get('instituteId') || '').trim().toUpperCase();
+          const fromDate = (urlObj.searchParams.get('fromDate') || '').trim();
+          const toDate = (urlObj.searchParams.get('toDate') || '').trim();
+          const month = (urlObj.searchParams.get('month') || '').trim();
+          const clauses = ['1 = 1'];
+          const params = [];
+          if (studentId) {
+            clauses.push('UPPER(student_id) = ?');
+            params.push(studentId);
+          }
+          if (instituteId) {
+            clauses.push('UPPER(institute_id) = ?');
+            params.push(instituteId);
+          }
+          if (q) {
+            clauses.push('(LOWER(student_id) LIKE ? OR LOWER(full_name) LIKE ?)');
+            params.push(`%${q}%`, `%${q}%`);
+          }
+          if (month && /^\d{4}-\d{2}$/.test(month)) {
+            clauses.push('login_date LIKE ?');
+            params.push(`${month}-%`);
+          } else {
+            if (fromDate) {
+              clauses.push('login_date >= ?');
+              params.push(fromDate);
+            }
+            if (toDate) {
+              clauses.push('login_date <= ?');
+              params.push(toDate);
+            }
+          }
+          const records = db
+            .prepare(
+              `SELECT id, student_id AS studentId, full_name AS fullName, institute_id AS instituteId,
+                      login_date AS loginDate, login_at AS loginAt, last_active_at AS lastActiveAt,
+                      logout_at AS logoutAt, duration_seconds AS durationSeconds, status
+               FROM attendance_logs
+               WHERE ${clauses.join(' AND ')}
+               ORDER BY login_at DESC, id DESC
+               LIMIT 2000`
+            )
+            .all(...params);
+          const { summary, studentTotals } = summarizeAttendanceRecords(records);
+          return sendJson(res, 200, { records, summary, studentTotals });
         }
 
         if (method === 'GET' && pathname === '/api/admin/attempts') {

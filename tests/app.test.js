@@ -886,3 +886,71 @@ test('Bulk create students from Excel (.xlsx and .csv) with fees, subjects, and 
     await app.close();
   }
 });
+
+test('Automatic student attendance tracking records login, heartbeat usage, logout, multiple daily sessions, filters & backup/restore', async () => {
+  const app = await startTestServer();
+  try {
+    const adminLogin = await fetch(`${app.baseUrl}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'Surajnsk' })
+    });
+    const adminCookie = adminLogin.headers.get('set-cookie').split(';')[0];
+
+    // Session 1: login -> ping (30s) -> logout
+    const login1 = await fetch(`${app.baseUrl}/api/student/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instituteId: 'SAMARTH', studentId: 'SAMARTH101', password: '123456' })
+    });
+    assert.equal(login1.status, 200);
+    const cookie1 = login1.headers.get('set-cookie').split(';')[0];
+
+    const ping1 = await fetch(`${app.baseUrl}/api/student/ping`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie1 },
+      body: JSON.stringify({ deltaSeconds: 30 })
+    });
+    assert.equal(ping1.status, 200);
+
+    const logout1 = await fetch(`${app.baseUrl}/api/student/logout`, {
+      method: 'POST',
+      headers: { Cookie: cookie1 }
+    });
+    assert.equal(logout1.status, 200);
+
+    // Session 2 on same day stays ACTIVE
+    const login2 = await fetch(`${app.baseUrl}/api/student/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instituteId: 'SAMARTH', studentId: 'SAMARTH101', password: '123456' })
+    });
+    assert.equal(login2.status, 200);
+
+    const attRes = await fetch(`${app.baseUrl}/api/admin/attendance?studentId=SAMARTH101`, {
+      headers: { Cookie: adminCookie }
+    });
+    assert.equal(attRes.status, 200);
+    const att = await attRes.json();
+    assert.equal(att.records.length, 2);
+    assert.equal(att.summary.totalSessions, 2);
+    assert.equal(att.summary.uniqueStudents, 1);
+    assert.equal(att.summary.activeNow, 1);
+    assert.ok(att.records.some((r) => r.status === 'LOGGED_OUT' && r.logoutAt && r.durationSeconds >= 30));
+    assert.ok(att.records.some((r) => r.status === 'ACTIVE' && !r.logoutAt));
+
+    // Backup & Restore preserves attendance logs
+    const backup = await (await fetch(`${app.baseUrl}/api/admin/backup`, { headers: { Cookie: adminCookie } })).json();
+    assert.ok(Array.isArray(backup.attendanceLogs) && backup.attendanceLogs.length === 2);
+    const restore = await fetch(`${app.baseUrl}/api/admin/restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ mode: 'replace', backup })
+    });
+    assert.equal(restore.status, 200);
+    const afterRestore = await (await fetch(`${app.baseUrl}/api/admin/attendance`, { headers: { Cookie: adminCookie } })).json();
+    assert.equal(afterRestore.records.length, 2);
+  } finally {
+    await app.close();
+  }
+});

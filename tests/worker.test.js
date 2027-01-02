@@ -313,6 +313,30 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     assert.equal(bulkLogin.json.student.fees.feeStatus, 'PAID');
     assert.match(bulkLogin.json.student.fees.receiptNumber, /^SAMARTH-\d{4}$/);
 
+    // 10. Worker D1 Automatic Attendance Tracking (login -> ping -> logout + multi-session + filters)
+    const bulkToken = bulkLogin.json.studentToken;
+    const wPing = await callWorker(d1, '/api/student/ping', {
+      method: 'POST',
+      headers: { 'X-Student-Token': bulkToken },
+      body: { deltaSeconds: 25 }
+    });
+    assert.equal(wPing.status, 200);
+    const wLogout = await callWorker(d1, '/api/student/logout', {
+      method: 'POST',
+      headers: { 'X-Student-Token': bulkToken }
+    });
+    assert.equal(wLogout.status, 200);
+
+    const wAtt = await callWorker(d1, '/api/admin/attendance?studentId=BULKX01', {
+      headers: { 'X-Admin-Token': adminToken }
+    });
+    assert.equal(wAtt.status, 200);
+    assert.equal(wAtt.json.records.length, 1);
+    assert.equal(wAtt.json.records[0].status, 'LOGGED_OUT');
+    assert.ok(wAtt.json.records[0].logoutAt);
+    assert.ok(wAtt.json.records[0].durationSeconds >= 25);
+    assert.equal(wAtt.json.studentTotals.length, 1);
+
     // Verify 50/150-passage packs are seeded in Worker D1 across English 30/40/50/60, Marathi 30/40, and Hindi 30/40
     for (const check of [
       { language: 'eng', speed: 30, words: 210, min: 150 },

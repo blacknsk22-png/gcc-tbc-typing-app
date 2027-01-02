@@ -80,6 +80,7 @@
             <button type="button" class="tab-btn active" data-tab="studentsTab">Students (<span id="studentCountBadge">0</span>)</button>
             <button type="button" class="tab-btn" data-tab="excelStudentsTab">📊 Excel Bulk Students</button>
             <button type="button" class="tab-btn" data-tab="feesTab">Fees &amp; Receipts</button>
+            <button type="button" class="tab-btn" data-tab="attendanceTab">📅 Attendance</button>
             <button type="button" class="tab-btn" data-tab="noticesTab">Notifications</button>
             <button type="button" class="tab-btn" data-tab="institutesTab">Institutes &amp; Photos</button>
             <button type="button" class="tab-btn" data-tab="passagesTab">Passages (<span id="passageCountBadge">0</span>)</button>
@@ -380,6 +381,128 @@
                   </tr>
                 </thead>
                 <tbody id="feesTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Tab: Student Attendance Management -->
+          <div id="attendanceTab" class="tab-pane" style="display:none;">
+            <div class="fee-kpi-grid" id="attKpiGrid">
+              <div class="fee-kpi-card">
+                <div class="fee-kpi-label">Total Login Sessions</div>
+                <div class="fee-kpi-value" id="kpiAttSessions">0</div>
+              </div>
+              <div class="fee-kpi-card">
+                <div class="fee-kpi-label">Unique Students Present</div>
+                <div class="fee-kpi-value" id="kpiAttStudents" style="color:#1d4ed8;">0</div>
+              </div>
+              <div class="fee-kpi-card">
+                <div class="fee-kpi-label">Active Logged-In Now</div>
+                <div class="fee-kpi-value" id="kpiAttActive" style="color:#15803d;">0</div>
+              </div>
+              <div class="fee-kpi-card">
+                <div class="fee-kpi-label">Total Time Spent</div>
+                <div class="fee-kpi-value" id="kpiAttDuration" style="color:#b45309;">0m 00s</div>
+              </div>
+            </div>
+
+            <div class="portlet" style="padding:14px 16px;margin-bottom:14px;background:#f8fbff;">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+                <h4 style="margin:0;">📅 Student Attendance Filters &amp; Reports</h4>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" id="refreshAttBtn" class="btn btn-sm btn-ghost">↻ Refresh</button>
+                  <button type="button" id="clearAttFiltersBtn" class="btn btn-sm btn-ghost">Clear Filters</button>
+                </div>
+              </div>
+
+              <div class="form-row-3" style="margin-bottom:10px;">
+                <div class="form-group" style="margin:0;">
+                  <label for="filterAttQuery">Search Student Name / ID</label>
+                  <input id="filterAttQuery" class="form-control" type="text" placeholder="e.g. Rahul or SAMARTH101" />
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label for="filterAttStudent">Individual Student</label>
+                  <select id="filterAttStudent" class="form-control">
+                    <option value="">All Students</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label for="filterAttInst">Institute</label>
+                  <select id="filterAttInst" class="form-control">
+                    <option value="">All Institutes</option>
+                    <option value="SAMARTH">Samarth Computer Typing Institute</option>
+                    <option value="SUMIT">Sumit Computer Typing Institute</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-row-3" style="margin-bottom:12px;align-items:end;">
+                <div class="form-group" style="margin:0;">
+                  <label for="filterAttFromDate">From Date</label>
+                  <input id="filterAttFromDate" class="form-control" type="date" />
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label for="filterAttToDate">To Date</label>
+                  <input id="filterAttToDate" class="form-control" type="date" />
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label for="filterAttMonth">Monthly Attendance (Optional)</label>
+                  <input id="filterAttMonth" class="form-control" type="month" />
+                </div>
+              </div>
+
+              <div style="display:flex;justify-content:space-between;align-items:end;flex-wrap:wrap;gap:10px;border-top:1px solid var(--border);padding-top:10px;">
+                <div class="form-group" style="margin:0;min-width:260px;">
+                  <label for="attReportType">Download Report Type</label>
+                  <select id="attReportType" class="form-control">
+                    <option value="all">All Students Attendance Report</option>
+                    <option value="individual">Individual Student Attendance Report</option>
+                    <option value="daily">Daily Attendance Report</option>
+                    <option value="monthly">Monthly Attendance Report</option>
+                    <option value="datewise">Date-wise Attendance Report</option>
+                  </select>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" id="downloadAttXlsxBtn" class="btn btn-success">⬇ Download Excel (.xlsx)</button>
+                  <button type="button" id="downloadAttPdfBtn" class="btn btn-primary">📄 Download PDF Report</button>
+                </div>
+              </div>
+            </div>
+
+            <h4 style="margin:14px 0 8px;">Daily Login &amp; Logout Records</h4>
+            <div class="result-table-wrap" style="margin-bottom:18px;">
+              <table class="table table-left" style="font-size:13px;">
+                <thead>
+                  <tr>
+                    <th>Student Name / ID</th>
+                    <th>Institute</th>
+                    <th>Login Date</th>
+                    <th>Login Time</th>
+                    <th>Logout Time</th>
+                    <th>Total Time Spent</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="attendanceRecordsBody"></tbody>
+              </table>
+            </div>
+
+            <h4 style="margin:14px 0 8px;">Student-wise Attendance Summary</h4>
+            <div class="result-table-wrap">
+              <table class="table table-left" style="font-size:13px;">
+                <thead>
+                  <tr>
+                    <th>Student Name</th>
+                    <th>Student ID</th>
+                    <th>Institute</th>
+                    <th>Days Present</th>
+                    <th>Sessions</th>
+                    <th>Total Time Spent</th>
+                    <th>Last Login</th>
+                    <th>Download</th>
+                  </tr>
+                </thead>
+                <tbody id="attendanceSummaryBody"></tbody>
               </table>
             </div>
           </div>
@@ -806,6 +929,21 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin.js?v=18"></script>
+  <!-- Attendance PDF Report Modal -->
+  <div id="attendancePdfModal" class="modal-backdrop hidden">
+    <div class="modal-box" style="max-width:860px;max-height:92vh;overflow-y:auto;">
+      <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+        <h3 style="margin:0;">Student Attendance Report (PDF / Print)</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="printAttPdfBtn" class="btn btn-sm btn-primary">🖨 Print / Save as PDF</button>
+          <button type="button" id="downloadAttHtmlBtn" class="btn btn-sm btn-success">⬇ Save Report File</button>
+          <button type="button" id="closeAttPdfModalBtn" class="btn btn-sm btn-ghost">✕ Close</button>
+        </div>
+      </div>
+      <div id="attendancePdfBody"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/admin.js?v=19"></script>
 </body>
 </html>

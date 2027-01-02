@@ -129,6 +129,74 @@ export function examMinutesForHandicap(isHandicap) {
   return isHandicap ? 10 : 7;
 }
 
+export function formatAttendanceDuration(totalSeconds) {
+  const sec = Math.max(0, Math.round(Number(totalSeconds) || 0));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+  return `${m}m ${String(s).padStart(2, '0')}s`;
+}
+
+export function summarizeAttendanceRecords(records = []) {
+  const studentMap = new Map();
+  const dateSet = new Set();
+  let totalDurationSeconds = 0;
+  let activeNow = 0;
+
+  for (const r of records) {
+    const dur = Math.max(0, Math.round(Number(r.durationSeconds) || 0));
+    totalDurationSeconds += dur;
+    if (r.loginDate) dateSet.add(r.loginDate);
+    if (r.status === 'ACTIVE') activeNow++;
+
+    const sid = String(r.studentId || '').toUpperCase();
+    if (!sid) continue;
+    let agg = studentMap.get(sid);
+    if (!agg) {
+      agg = {
+        studentId: sid,
+        fullName: r.fullName || sid,
+        instituteId: r.instituteId || '',
+        dates: new Set(),
+        sessionCount: 0,
+        totalDurationSeconds: 0,
+        lastLoginAt: r.loginAt || ''
+      };
+      studentMap.set(sid, agg);
+    }
+    if (r.loginDate) agg.dates.add(r.loginDate);
+    agg.sessionCount++;
+    agg.totalDurationSeconds += dur;
+    if (r.loginAt && (!agg.lastLoginAt || r.loginAt > agg.lastLoginAt)) {
+      agg.lastLoginAt = r.loginAt;
+    }
+  }
+
+  const studentTotals = Array.from(studentMap.values())
+    .map((agg) => ({
+      studentId: agg.studentId,
+      fullName: agg.fullName,
+      instituteId: agg.instituteId,
+      daysPresent: agg.dates.size,
+      sessionCount: agg.sessionCount,
+      totalDurationSeconds: agg.totalDurationSeconds,
+      lastLoginAt: agg.lastLoginAt
+    }))
+    .sort((a, b) => b.totalDurationSeconds - a.totalDurationSeconds || a.studentId.localeCompare(b.studentId));
+
+  return {
+    summary: {
+      totalSessions: records.length,
+      uniqueStudents: studentMap.size,
+      totalDays: dateSet.size,
+      totalDurationSeconds,
+      activeNow
+    },
+    studentTotals
+  };
+}
+
 export function getIstDateStr(nowMs = Date.now()) {
   return new Date(nowMs + 19800000).toISOString().slice(0, 10);
 }
