@@ -464,7 +464,7 @@ async function getActiveStudentNotifications(db, instituteId) {
       `SELECT id, institute_id AS instituteId, title, message, created_at AS createdAt, updated_at AS updatedAt
        FROM notifications
        WHERE is_active = 1 AND (institute_id = 'ALL' OR institute_id = ?)
-       ORDER BY id DESC LIMIT 10`
+       ORDER BY id DESC`
     )
     .bind(instituteId)
     .all();
@@ -829,7 +829,8 @@ export default {
             access
           });
         }
-        return jsonRes(200, { ok: true, access });
+        const notifications = await getActiveStudentNotifications(db, stu.instituteId);
+        return jsonRes(200, { ok: true, access, notifications });
       }
 
       // --- Student Protected Practice APIs ---

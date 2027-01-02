@@ -610,7 +610,8 @@ export function createApp({ dbPath } = {}) {
             access
           });
         }
-        return sendJson(res, 200, { ok: true, access });
+        const notifications = getActiveStudentNotifications(student.instituteId);
+        return sendJson(res, 200, { ok: true, access, notifications });
       }
 
       // Require authenticated Student (or Admin testing) for practice & attempt endpoints

@@ -282,6 +282,51 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     assert.equal(feeStuLogin.json.student.fees.receiptNumber, instComplete.json.student.fees.receiptNumber);
     assert.ok(feeStuLogin.json.student.notifications.some((n) => n.title === 'Samarth Notice'));
 
+    // Verify >10 active notifications ALL persist (no silent LIMIT 10 drop) & sync via /api/student/ping until deleted
+    const extraNoticeIds = [];
+    for (let i = 1; i <= 11; i++) {
+      const r = await callWorker(d1, '/api/admin/notifications', {
+        method: 'POST',
+        headers: { 'X-Admin-Token': adminToken },
+        body: { instituteId: 'SAMARTH', title: `Persistent #${i}`, message: `Body ${i}` }
+      });
+      assert.equal(r.status, 201);
+      extraNoticeIds.push(r.json.notification.id);
+    }
+    const sumitOnlyNotice = await callWorker(d1, '/api/admin/notifications', {
+      method: 'POST',
+      headers: { 'X-Admin-Token': adminToken },
+      body: { instituteId: 'SUMIT', title: 'Sumit Secret', message: 'Hidden from Samarth' }
+    });
+    assert.equal(sumitOnlyNotice.status, 201);
+
+    const pingWithNotices = await callWorker(d1, '/api/student/ping', {
+      method: 'POST',
+      headers: { 'X-Student-Token': feeStuLogin.json.studentToken },
+      body: { deltaSeconds: 5 }
+    });
+    assert.equal(pingWithNotices.status, 200);
+    assert.ok(pingWithNotices.json.notifications.length >= 12);
+    assert.ok(pingWithNotices.json.notifications.some((n) => n.title === 'Samarth Notice'));
+    assert.ok(pingWithNotices.json.notifications.some((n) => n.title === 'Persistent #1'));
+    assert.ok(!pingWithNotices.json.notifications.some((n) => n.title === 'Sumit Secret'));
+
+    // Delete 1 notice -> only that notice stops showing on live ping
+    const delFirst = await callWorker(d1, `/api/admin/notifications/${extraNoticeIds[0]}`, {
+      method: 'DELETE',
+      headers: { 'X-Admin-Token': adminToken }
+    });
+    assert.equal(delFirst.status, 200);
+    const pingAfterDel = await callWorker(d1, '/api/student/ping', {
+      method: 'POST',
+      headers: { 'X-Student-Token': feeStuLogin.json.studentToken },
+      body: { deltaSeconds: 5 }
+    });
+    assert.equal(pingAfterDel.status, 200);
+    assert.ok(!pingAfterDel.json.notifications.some((n) => n.title === 'Persistent #1'));
+    assert.ok(pingAfterDel.json.notifications.some((n) => n.title === 'Samarth Notice'));
+    assert.ok(pingAfterDel.json.notifications.some((n) => n.title === 'Persistent #11'));
+
     // 9. Worker D1 Bulk Excel Student Import
     const bulkStuRes = await callWorker(d1, '/api/admin/students/bulk', {
       method: 'POST',
