@@ -276,6 +276,56 @@ export function computeDailyAccessState(stu, nowMs = Date.now()) {
   };
 }
 
+export const STALE_SESSION_TIMEOUT_MS = 180 * 1000; // 3 min without heartbeat -> auto-disconnected
+
+export const ALREADY_LOGGED_IN_ERROR =
+  'This Student ID is Already Logged In on Another PC. Please Logout from the Previous PC Before Logging In Again.\n' +
+  'यह Student ID पहले से किसी दूसरे कंप्यूटर पर लॉगिन है। कृपया दूसरे कंप्यूटर से लॉगिन करने से पहले पहले वाले कंप्यूटर से लॉगआउट करें।';
+
+export const DAILY_TIME_EXPIRED_ERROR =
+  'Your Daily Login Time Has Expired! You Have Used Your Allowed Time for Today. Please Login Again Tomorrow.\n' +
+  'आज के लिए आपका निर्धारित समय पूरा हो चुका है। अब आप इस Student ID से कल ही दोबारा लॉगिन कर सकेंगे।';
+
+export function parseDeviceInfo(userAgent = '') {
+  const ua = String(userAgent || '');
+  if (!ua) return 'Unknown Device';
+  let os = 'Desktop';
+  if (/windows nt 10\.0/i.test(ua)) os = 'Windows 10/11';
+  else if (/windows/i.test(ua)) os = 'Windows';
+  else if (/android/i.test(ua)) os = 'Android';
+  else if (/iphone|ipad|ipod/i.test(ua)) os = 'iOS';
+  else if (/mac os x|macintosh/i.test(ua)) os = 'macOS';
+  else if (/cros/i.test(ua)) os = 'ChromeOS';
+  else if (/linux/i.test(ua)) os = 'Linux';
+
+  let browser = 'Browser';
+  if (/edg\//i.test(ua)) browser = 'Edge';
+  else if (/opr\/|opera/i.test(ua)) browser = 'Opera';
+  else if (/chrome\//i.test(ua) && !/edg\//i.test(ua)) browser = /mobile/i.test(ua) ? 'Mobile Chrome' : 'Chrome';
+  else if (/firefox\//i.test(ua)) browser = 'Firefox';
+  else if (/safari\//i.test(ua) && !/chrome\//i.test(ua)) browser = 'Safari';
+  else if (/curl/i.test(ua)) browser = 'CLI';
+  else if (/node|undici/i.test(ua)) browser = 'Node Client';
+
+  return `${os} • ${browser}`;
+}
+
+export function extractClientIp(getHeaderFn, fallbackIp = '') {
+  const safeGet = (name) => {
+    try {
+      return String(getHeaderFn(name) || '').trim();
+    } catch {
+      return '';
+    }
+  };
+  const cfIp = safeGet('cf-connecting-ip');
+  const xff = safeGet('x-forwarded-for');
+  const xReal = safeGet('x-real-ip');
+  let raw = cfIp || (xff ? xff.split(',')[0].trim() : '') || xReal || String(fallbackIp || '').trim();
+  if (raw.startsWith('::ffff:')) raw = raw.slice(7);
+  return raw;
+}
+
 export const DEFAULT_SAMARTH_PHOTO =
   'data:image/svg+xml;utf8,' +
   encodeURIComponent(

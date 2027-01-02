@@ -31,6 +31,11 @@ import {
   parseHandicapStatus,
   examMinutesForHandicap,
   summarizeAttendanceRecords,
+  STALE_SESSION_TIMEOUT_MS,
+  ALREADY_LOGGED_IN_ERROR,
+  DAILY_TIME_EXPIRED_ERROR,
+  parseDeviceInfo,
+  extractClientIp,
   DEFAULT_SAMARTH_PHOTO,
   DEFAULT_SUMIT_PHOTO
 } from '../src/seed.js';
@@ -145,8 +150,8 @@ const CREATE_TABLE_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, username TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS institutes (id TEXT PRIMARY KEY, name TEXT NOT NULL, address TEXT NOT NULL, photo_data TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS students (id INTEGER PRIMARY KEY AUTOINCREMENT, student_id TEXT UNIQUE NOT NULL, full_name TEXT NOT NULL, institute_id TEXT NOT NULL REFERENCES institutes(id), password_hash TEXT NOT NULL, subjects TEXT NOT NULL DEFAULT '["eng-30","eng-40","eng-50","eng-60","mar-30","mar-40","hin-30","hin-40"]', practice_minutes INTEGER NOT NULL DEFAULT 7, daily_access_minutes INTEGER NOT NULL DEFAULT 0, daily_used_seconds INTEGER NOT NULL DEFAULT 0, usage_date TEXT NOT NULL DEFAULT '', photo_data TEXT NOT NULL DEFAULT '', total_fees INTEGER NOT NULL DEFAULT 0, receipt_number TEXT NOT NULL DEFAULT '', receipt_date TEXT NOT NULL DEFAULT '', backspace_allowed INTEGER NOT NULL DEFAULT 0, is_handicap INTEGER NOT NULL DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS student_sessions (token TEXT PRIMARY KEY, student_id TEXT NOT NULL, institute_id TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS attendance_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, session_token TEXT UNIQUE NOT NULL, student_id TEXT NOT NULL, full_name TEXT NOT NULL, institute_id TEXT NOT NULL, login_date TEXT NOT NULL, login_at TEXT NOT NULL, last_active_at TEXT NOT NULL, logout_at TEXT NOT NULL DEFAULT '', duration_seconds INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'ACTIVE')`,
+  `CREATE TABLE IF NOT EXISTS student_sessions (token TEXT PRIMARY KEY, student_id TEXT NOT NULL, institute_id TEXT NOT NULL, expires_at INTEGER NOT NULL, ip_address TEXT NOT NULL DEFAULT '', device_info TEXT NOT NULL DEFAULT '', last_seen_at INTEGER NOT NULL DEFAULT 0, login_at TEXT NOT NULL DEFAULT '')`,
+  `CREATE TABLE IF NOT EXISTS attendance_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, session_token TEXT UNIQUE NOT NULL, student_id TEXT NOT NULL, full_name TEXT NOT NULL, institute_id TEXT NOT NULL, login_date TEXT NOT NULL, login_at TEXT NOT NULL, last_active_at TEXT NOT NULL, logout_at TEXT NOT NULL DEFAULT '', duration_seconds INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'ACTIVE', ip_address TEXT NOT NULL DEFAULT '', device_info TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance_logs(login_date)`,
   `CREATE INDEX IF NOT EXISTS idx_attendance_student ON attendance_logs(student_id)`,
   `CREATE TABLE IF NOT EXISTS passages (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, language TEXT NOT NULL CHECK(language IN ('eng', 'mar', 'hin')), speed INTEGER NOT NULL CHECK(speed IN (30, 40, 50, 60)), content TEXT NOT NULL, word_count INTEGER NOT NULL DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
@@ -194,6 +199,18 @@ async function ensureDbReady(db, env) {
   if (!stuCols.has('is_handicap')) {
     await db.prepare(`ALTER TABLE students ADD COLUMN is_handicap INTEGER NOT NULL DEFAULT 0`).run();
   }
+
+  const sessColRes = (await db.prepare(`PRAGMA table_info(student_sessions)`).all()).results || [];
+  const sessCols = new Set(sessColRes.map((c) => c.name));
+  if (!sessCols.has('ip_address')) await db.prepare(`ALTER TABLE student_sessions ADD COLUMN ip_address TEXT NOT NULL DEFAULT ''`).run();
+  if (!sessCols.has('device_info')) await db.prepare(`ALTER TABLE student_sessions ADD COLUMN device_info TEXT NOT NULL DEFAULT ''`).run();
+  if (!sessCols.has('last_seen_at')) await db.prepare(`ALTER TABLE student_sessions ADD COLUMN last_seen_at INTEGER NOT NULL DEFAULT 0`).run();
+  if (!sessCols.has('login_at')) await db.prepare(`ALTER TABLE student_sessions ADD COLUMN login_at TEXT NOT NULL DEFAULT ''`).run();
+
+  const attColRes = (await db.prepare(`PRAGMA table_info(attendance_logs)`).all()).results || [];
+  const attCols = new Set(attColRes.map((c) => c.name));
+  if (!attCols.has('ip_address')) await db.prepare(`ALTER TABLE attendance_logs ADD COLUMN ip_address TEXT NOT NULL DEFAULT ''`).run();
+  if (!attCols.has('device_info')) await db.prepare(`ALTER TABLE attendance_logs ADD COLUMN device_info TEXT NOT NULL DEFAULT ''`).run();
 
   const instColRes = (await db.prepare(`PRAGMA table_info(fee_installments)`).all()).results || [];
   const instCols = new Set(instColRes.map((c) => c.name));
@@ -584,30 +601,100 @@ export default {
           return jsonRes(403, { error: 'This student ID is blocked by Admin. Contact SURAJ PRAJAPATI.' });
         }
 
+        const cleanupStaleSessions = async (studentIdFilter = null) => {
+          const nowMs = Date.now();
+          const res = studentIdFilter
+            ? await db
+                .prepare(
+                  `SELECT token, student_id AS studentId, expires_at AS expiresAt, last_seen_at AS lastSeenAt, login_at AS loginAt
+                   FROM student_sessions WHERE UPPER(student_id) = ?`
+                )
+                .bind(String(studentIdFilter).trim().toUpperCase())
+                .all()
+            : await db
+                .prepare(
+                  `SELECT token, student_id AS studentId, expires_at AS expiresAt, last_seen_at AS lastSeenAt, login_at AS loginAt
+                   FROM student_sessions`
+                )
+                .all();
+          for (const row of res.results || []) {
+            const att = await db
+              .prepare('SELECT id, login_at AS loginAt, last_active_at AS lastActiveAt, duration_seconds AS durationSeconds, logout_at AS logoutAt FROM attendance_logs WHERE session_token = ?')
+              .bind(row.token)
+              .first();
+            let lastSeenMs = Number(row.lastSeenAt || 0);
+            if (!lastSeenMs && att?.lastActiveAt) {
+              const p = Date.parse(att.lastActiveAt);
+              if (Number.isFinite(p)) lastSeenMs = p;
+            }
+            if (!lastSeenMs && row.loginAt) {
+              const p = Date.parse(row.loginAt);
+              if (Number.isFinite(p)) lastSeenMs = p;
+            }
+            const expired = Number(row.expiresAt || 0) < nowMs;
+            const stale = lastSeenMs > 0 && nowMs - lastSeenMs > STALE_SESSION_TIMEOUT_MS;
+            if (expired || stale) {
+              await db.prepare('DELETE FROM student_sessions WHERE token = ?').bind(row.token).run();
+              if (att && !att.logoutAt) {
+                const closeIso = lastSeenMs > 0 ? new Date(lastSeenMs).toISOString() : new Date(nowMs).toISOString();
+                const loginMs = Date.parse(att.loginAt || closeIso);
+                const elapsed = Number.isFinite(loginMs)
+                  ? Math.max(0, Math.min(86400, Math.round((Date.parse(closeIso) - loginMs) / 1000)))
+                  : 0;
+                const dur = Math.max(Number(att.durationSeconds) || 0, elapsed);
+                await db
+                  .prepare(`UPDATE attendance_logs SET logout_at = ?, last_active_at = ?, duration_seconds = ?, status = 'DISCONNECTED' WHERE id = ?`)
+                  .bind(closeIso, closeIso, dur, att.id)
+                  .run();
+              }
+            }
+          }
+        };
+
         const access = computeDailyAccessState(student);
         if (access.limitReached) {
+          await cleanupStaleSessions(student.studentId);
           return jsonRes(403, {
-            error: `Aaj ka aapka ${formatDailyHoursLabel(access.dailyAccessMinutes)} online practice time poora ho gaya hai. Kal wapas login karein ya Admin SURAJ PRAJAPATI se time badhwayein.`,
+            error: DAILY_TIME_EXPIRED_ERROR,
             dailyLimitReached: true,
             access
           });
         }
 
-        const token = randomHex(24);
-        const expiresAt = Date.now() + SESSION_TTL_MS;
-        await db
-          .prepare('INSERT INTO student_sessions (token, student_id, institute_id, expires_at) VALUES (?, ?, ?, ?)')
-          .bind(token, student.studentId, student.instituteId, expiresAt)
-          .run();
+        await cleanupStaleSessions(student.studentId);
+        const existingActive = await db
+          .prepare('SELECT token, ip_address AS ipAddress, device_info AS deviceInfo, login_at AS loginAt FROM student_sessions WHERE UPPER(student_id) = ? LIMIT 1')
+          .bind(student.studentId.toUpperCase())
+          .first();
+        if (existingActive) {
+          return jsonRes(409, {
+            error: ALREADY_LOGGED_IN_ERROR,
+            alreadyLoggedIn: true,
+            activeDevice: existingActive.deviceInfo || 'Another PC'
+          });
+        }
 
-        const nowIso = new Date().toISOString();
-        const todayIst = getIstDateStr();
+        const ipAddress = extractClientIp((name) => request.headers.get(name), '');
+        const deviceInfo = parseDeviceInfo(request.headers.get('user-agent') || '');
+        const token = randomHex(24);
+        const nowMs = Date.now();
+        const nowIso = new Date(nowMs).toISOString();
+        const todayIst = getIstDateStr(nowMs);
+        const expiresAt = nowMs + SESSION_TTL_MS;
         await db
           .prepare(
-            `INSERT INTO attendance_logs (session_token, student_id, full_name, institute_id, login_date, login_at, last_active_at, logout_at, duration_seconds, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, '', 0, 'ACTIVE')`
+            `INSERT INTO student_sessions (token, student_id, institute_id, expires_at, ip_address, device_info, last_seen_at, login_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
           )
-          .bind(token, student.studentId, student.fullName, student.instituteId, todayIst, nowIso, nowIso)
+          .bind(token, student.studentId, student.instituteId, expiresAt, ipAddress, deviceInfo, nowMs, nowIso)
+          .run();
+
+        await db
+          .prepare(
+            `INSERT INTO attendance_logs (session_token, student_id, full_name, institute_id, login_date, login_at, last_active_at, logout_at, duration_seconds, status, ip_address, device_info)
+             VALUES (?, ?, ?, ?, ?, ?, ?, '', 0, 'ACTIVE', ?, ?)`
+          )
+          .bind(token, student.studentId, student.fullName, student.instituteId, todayIst, nowIso, nowIso, ipAddress, deviceInfo)
           .run();
 
         const synced = await syncAndFetchStudentRow(db, student.id);
@@ -660,20 +747,23 @@ export default {
       if (method === 'GET' && pathname === '/api/student/me') {
         const stu = await getStudentSession(db, request);
         if (!stu) return jsonRes(401, { authenticated: false });
+        const stuToken = request.headers.get('X-Student-Token') || '';
+        if (stuToken) {
+          await db.prepare('UPDATE student_sessions SET last_seen_at = ? WHERE token = ?').bind(Date.now(), stuToken).run();
+        }
         if (stu.limitReached) {
-          const token = request.headers.get('X-Student-Token') || '';
-          if (token) {
-            await db.prepare('DELETE FROM student_sessions WHERE token = ?').bind(token).run();
+          if (stuToken) {
+            await db.prepare('DELETE FROM student_sessions WHERE token = ?').bind(stuToken).run();
             const nowIso = new Date().toISOString();
             await db
               .prepare(`UPDATE attendance_logs SET logout_at = ?, last_active_at = ?, status = 'AUTO_CLOSED' WHERE session_token = ? AND logout_at = ''`)
-              .bind(nowIso, nowIso, token)
+              .bind(nowIso, nowIso, stuToken)
               .run();
           }
           return jsonRes(403, {
             authenticated: false,
             dailyLimitReached: true,
-            error: `Aaj ka aapka ${formatDailyHoursLabel(stu.dailyAccessMinutes)} online practice time poora ho gaya hai. Kal wapas login karein ya Admin SURAJ PRAJAPATI se time badhwayein.`
+            error: DAILY_TIME_EXPIRED_ERROR
           });
         }
         return jsonRes(200, { authenticated: true, student: stu });
@@ -681,7 +771,7 @@ export default {
 
       if (method === 'POST' && pathname === '/api/student/ping') {
         const stu = await getStudentSession(db, request);
-        if (!stu) return jsonRes(401, { error: 'Student login required.', loginRequired: true });
+        if (!stu) return jsonRes(401, { error: 'Student login required or logged out by Admin.', loginRequired: true });
         const body = await readJsonBody(request);
         const delta = Math.max(0, Math.min(45, Math.round(Number(body.deltaSeconds || 0))));
         const nowMs = Date.now();
@@ -689,6 +779,7 @@ export default {
         const todayIst = getIstDateStr(nowMs);
         const stuToken = request.headers.get('X-Student-Token') || '';
         if (stuToken) {
+          await db.prepare('UPDATE student_sessions SET last_seen_at = ? WHERE token = ?').bind(nowMs, stuToken).run();
           const attRow = await db
             .prepare('SELECT id, login_at AS loginAt, duration_seconds AS durationSeconds FROM attendance_logs WHERE session_token = ?')
             .bind(stuToken)
@@ -723,7 +814,7 @@ export default {
               .run();
           }
           return jsonRes(403, {
-            error: `Aaj ka aapka ${formatDailyHoursLabel(access.dailyAccessMinutes)} online practice time poora ho gaya hai. Kal wapas login karein ya Admin SURAJ PRAJAPATI se time badhwayein.`,
+            error: DAILY_TIME_EXPIRED_ERROR,
             dailyLimitReached: true,
             access
           });
@@ -1805,7 +1896,8 @@ export default {
                 .prepare(
                   `SELECT id, student_id AS studentId, full_name AS fullName, institute_id AS instituteId,
                           login_date AS loginDate, login_at AS loginAt, last_active_at AS lastActiveAt,
-                          logout_at AS logoutAt, duration_seconds AS durationSeconds, status
+                          logout_at AS logoutAt, duration_seconds AS durationSeconds, status,
+                          ip_address AS ipAddress, device_info AS deviceInfo
                    FROM attendance_logs
                    WHERE ${clauses.join(' AND ')}
                    ORDER BY login_at DESC, id DESC
@@ -1816,6 +1908,168 @@ export default {
             ).results || [];
           const { summary, studentTotals } = summarizeAttendanceRecords(rows);
           return jsonRes(200, { records: rows, summary, studentTotals });
+        }
+
+        if (method === 'GET' && pathname === '/api/admin/sessions') {
+          const nowMs = Date.now();
+          const allSess =
+            (
+              await db
+                .prepare(
+                  `SELECT token, student_id AS studentId, institute_id AS instituteId, expires_at AS expiresAt,
+                          ip_address AS ipAddress, device_info AS deviceInfo, last_seen_at AS lastSeenAt, login_at AS loginAt
+                   FROM student_sessions`
+                )
+                .all()
+            ).results || [];
+          const activeByStudent = new Map();
+          for (const row of allSess) {
+            const att = await db
+              .prepare('SELECT id, login_at AS loginAt, last_active_at AS lastActiveAt, duration_seconds AS durationSeconds, logout_at AS logoutAt FROM attendance_logs WHERE session_token = ?')
+              .bind(row.token)
+              .first();
+            let lastSeenMs = Number(row.lastSeenAt || 0);
+            if (!lastSeenMs && att?.lastActiveAt) {
+              const p = Date.parse(att.lastActiveAt);
+              if (Number.isFinite(p)) lastSeenMs = p;
+            }
+            if (!lastSeenMs && row.loginAt) {
+              const p = Date.parse(row.loginAt);
+              if (Number.isFinite(p)) lastSeenMs = p;
+            }
+            const expired = Number(row.expiresAt || 0) < nowMs;
+            const stale = lastSeenMs > 0 && nowMs - lastSeenMs > STALE_SESSION_TIMEOUT_MS;
+            if (expired || stale) {
+              await db.prepare('DELETE FROM student_sessions WHERE token = ?').bind(row.token).run();
+              if (att && !att.logoutAt) {
+                const closeIso = lastSeenMs > 0 ? new Date(lastSeenMs).toISOString() : new Date(nowMs).toISOString();
+                const loginMs = Date.parse(att.loginAt || closeIso);
+                const elapsed = Number.isFinite(loginMs)
+                  ? Math.max(0, Math.min(86400, Math.round((Date.parse(closeIso) - loginMs) / 1000)))
+                  : 0;
+                const dur = Math.max(Number(att.durationSeconds) || 0, elapsed);
+                await db
+                  .prepare(`UPDATE attendance_logs SET logout_at = ?, last_active_at = ?, duration_seconds = ?, status = 'DISCONNECTED' WHERE id = ?`)
+                  .bind(closeIso, closeIso, dur, att.id)
+                  .run();
+              }
+              continue;
+            }
+            activeByStudent.set(row.studentId.toUpperCase(), {
+              studentId: row.studentId,
+              instituteId: row.instituteId,
+              loginAt: row.loginAt || att?.loginAt || '',
+              loginDate: (row.loginAt || att?.loginAt) ? getIstDateStr(Date.parse(row.loginAt || att.loginAt)) : getIstDateStr(nowMs),
+              lastActiveAt: lastSeenMs > 0 ? new Date(lastSeenMs).toISOString() : row.loginAt || '',
+              ipAddress: row.ipAddress || '',
+              deviceInfo: row.deviceInfo || 'Unknown Device',
+              durationSeconds: Number(att?.durationSeconds || 0)
+            });
+          }
+
+          const allStudents =
+            (
+              await db
+                .prepare(
+                  `SELECT id, student_id AS studentId, full_name AS fullName, institute_id AS instituteId,
+                          daily_access_minutes AS dailyAccessMinutes, daily_used_seconds AS dailyUsedSeconds,
+                          usage_date AS usageDate, is_active AS isActive
+                   FROM students ORDER BY id DESC`
+                )
+                .all()
+            ).results || [];
+          const latestAttRows =
+            (
+              await db
+                .prepare(
+                  `SELECT a.student_id AS studentId, a.login_date AS loginDate, a.login_at AS loginAt,
+                          a.last_active_at AS lastActiveAt, a.logout_at AS logoutAt, a.duration_seconds AS durationSeconds,
+                          a.status, a.ip_address AS ipAddress, a.device_info AS deviceInfo
+                   FROM attendance_logs a
+                   INNER JOIN (
+                     SELECT student_id, MAX(id) AS maxId FROM attendance_logs GROUP BY student_id
+                   ) latest ON a.id = latest.maxId`
+                )
+                .all()
+            ).results || [];
+          const lastAttMap = new Map(latestAttRows.map((r) => [r.studentId.toUpperCase(), r]));
+
+          let activeNow = 0;
+          let expiredToday = 0;
+          let unlimitedCount = 0;
+          const students = allStudents.map((s) => {
+            const access = computeDailyAccessState(s, nowMs);
+            const key = s.studentId.toUpperCase();
+            const activeSession = activeByStudent.get(key) || null;
+            const lastSession = lastAttMap.get(key) || null;
+            const isLoggedIn = Boolean(activeSession);
+            if (isLoggedIn) activeNow++;
+            if (access.limitReached) expiredToday++;
+            if (access.dailyAccessMinutes === 0) unlimitedCount++;
+            let dailyLoginStatus = 'AVAILABLE';
+            if (!s.isActive) dailyLoginStatus = 'BLOCKED';
+            else if (access.limitReached) dailyLoginStatus = 'TIME_EXPIRED';
+            else if (isLoggedIn) dailyLoginStatus = 'LOGGED_IN';
+            else if (access.dailyAccessMinutes === 0) dailyLoginStatus = 'UNLIMITED';
+            return {
+              id: s.id,
+              studentId: s.studentId,
+              fullName: s.fullName,
+              instituteId: s.instituteId,
+              isActive: Boolean(s.isActive),
+              isLoggedIn,
+              dailyLoginStatus,
+              activeSession,
+              lastSession,
+              ...access
+            };
+          });
+
+          return jsonRes(200, {
+            students,
+            activeSessions: Array.from(activeByStudent.values()),
+            summary: {
+              totalStudents: students.length,
+              activeNow,
+              expiredToday,
+              unlimitedCount,
+              offlineCount: Math.max(0, students.length - activeNow)
+            },
+            serverTimeIso: new Date(nowMs).toISOString(),
+            serverDateIst: getIstDateStr(nowMs)
+          });
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/sessions/force-logout') {
+          const body = await readJsonBody(request);
+          const studentId = String(body.studentId || '').trim().toUpperCase();
+          if (!studentId) {
+            return jsonRes(400, { error: 'Student ID is required.' });
+          }
+          const delInfo = await db.prepare('DELETE FROM student_sessions WHERE UPPER(student_id) = ?').bind(studentId).run();
+          const nowMs = Date.now();
+          const nowIso = new Date(nowMs).toISOString();
+          const openLogs =
+            (
+              await db
+                .prepare(`SELECT id, login_at AS loginAt, duration_seconds AS durationSeconds FROM attendance_logs WHERE UPPER(student_id) = ? AND logout_at = ''`)
+                .bind(studentId)
+                .all()
+            ).results || [];
+          for (const log of openLogs) {
+            const loginMs = Date.parse(log.loginAt || nowIso);
+            const elapsed = Number.isFinite(loginMs) ? Math.max(0, Math.min(86400, Math.round((nowMs - loginMs) / 1000))) : 0;
+            const dur = Math.max(Number(log.durationSeconds) || 0, elapsed);
+            await db
+              .prepare(`UPDATE attendance_logs SET logout_at = ?, last_active_at = ?, duration_seconds = ?, status = 'FORCE_LOGOUT' WHERE id = ?`)
+              .bind(nowIso, nowIso, dur, log.id)
+              .run();
+          }
+          return jsonRes(200, {
+            ok: true,
+            studentId,
+            closedCount: Math.max(Number(delInfo?.meta?.changes ?? delInfo?.changes ?? 0), openLogs.length)
+          });
         }
 
         if (method === 'GET' && pathname === '/api/admin/attempts') {

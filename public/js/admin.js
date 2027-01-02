@@ -60,6 +60,7 @@ function switchTab(tabId) {
     populateAttendanceStudentDropdown();
     loadAttendance();
   }
+  if (tabId === 'loginTimeTab') loadLoginTimeTab();
   if (tabId === 'noticesTab') loadNotifications();
 }
 
@@ -2386,6 +2387,217 @@ document.getElementById('clearResultsFiltersBtn')?.addEventListener('click', () 
   document.getElementById('filterResultsFromDate').value = '';
   document.getElementById('filterResultsToDate').value = '';
   loadResults();
+});
+
+// --- Student Login & Time Management (Single PC Lock + Force Logout) ---
+let cachedLoginTimeRows = [];
+
+function fmtSecondsCompact(sec) {
+  if (sec === null || sec === undefined) return 'Unlimited';
+  const s = Math.max(0, Math.round(Number(sec) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (h > 0) return `${h}h ${m}m`;
+  if (m > 0) return `${m}m ${rem}s`;
+  return `${rem}s`;
+}
+
+function fmtIstTimeOnly(isoStr) {
+  if (!isoStr) return '—';
+  const ms = Date.parse(isoStr);
+  if (!Number.isFinite(ms)) return '—';
+  return new Date(ms).toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true
+  });
+}
+
+function fmtIstDateOnly(isoStr, fallbackDate = '') {
+  if (isoStr) {
+    const ms = Date.parse(isoStr);
+    if (Number.isFinite(ms)) {
+      return new Date(ms).toLocaleDateString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric'
+      });
+    }
+  }
+  return fallbackDate || '—';
+}
+
+function renderLoginTimeTable() {
+  const tbody = document.getElementById('loginTimeTableBody');
+  if (!tbody) return;
+  const q = (document.getElementById('ltSearchInput')?.value || '').trim().toLowerCase();
+  const inst = document.getElementById('ltInstFilter')?.value || '';
+  const st = document.getElementById('ltStatusFilter')?.value || '';
+
+  const filtered = cachedLoginTimeRows.filter((r) => {
+    if (inst && String(r.instituteId).toUpperCase() !== inst) return false;
+    if (st) {
+      if (st === 'LOGGED_IN' && !r.isLoggedIn) return false;
+      else if (st === 'TIME_EXPIRED' && !r.limitReached) return false;
+      else if (st === 'AVAILABLE' && (r.isLoggedIn || r.limitReached || !r.isActive)) return false;
+      else if (st === 'UNLIMITED' && r.dailyAccessMinutes !== 0) return false;
+      else if (st === 'BLOCKED' && r.isActive) return false;
+    }
+    if (q) {
+      const hay = [
+        r.fullName,
+        r.studentId,
+        r.activeSession?.ipAddress,
+        r.activeSession?.deviceInfo,
+        r.lastSession?.ipAddress,
+        r.lastSession?.deviceInfo
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="12" style="text-align:center;color:var(--muted);">No matching student sessions found.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered
+    .map((r) => {
+      const sess = r.activeSession || r.lastSession || null;
+      const loginDate = sess ? fmtIstDateOnly(sess.loginAt, sess.loginDate) : '—';
+      const loginTime = sess?.loginAt ? fmtIstTimeOnly(sess.loginAt) : '—';
+      const logoutTime = r.isLoggedIn ? '<span class="badge badge-pass">Active Now</span>' : sess?.logoutAt ? fmtIstTimeOnly(sess.logoutAt) : '—';
+      const device = sess?.deviceInfo || '—';
+      const ip = sess?.ipAddress || '—';
+      const allowedTxt = r.dailyAccessMinutes > 0 ? `${Math.floor(r.dailyAccessMinutes / 60) > 0 ? `${Math.floor(r.dailyAccessMinutes / 60)}h ` : ''}${r.dailyAccessMinutes % 60 > 0 ? `${r.dailyAccessMinutes % 60}m` : ''}`.trim() : 'Full Day';
+      const usedTxt = fmtSecondsCompact(r.dailyUsedSeconds);
+      const remTxt = r.dailyAccessMinutes > 0 ? fmtSecondsCompact(r.remainingSeconds) : 'Unlimited';
+
+      let statusBadge = '<span class="badge badge-info">Offline</span>';
+      if (!r.isActive) statusBadge = '<span class="badge badge-fail">Blocked</span>';
+      else if (r.isLoggedIn) statusBadge = '<span class="badge badge-pass">Logged In</span>';
+
+      let dailyBadge = '<span class="badge badge-info">Available</span>';
+      if (!r.isActive) dailyBadge = '<span class="badge badge-fail">Blocked</span>';
+      else if (r.limitReached) dailyBadge = '<span class="badge badge-fail">Expired (Locked till tomorrow)</span>';
+      else if (r.dailyAccessMinutes === 0) dailyBadge = '<span class="badge badge-pass">Unlimited</span>';
+      else if (r.isLoggedIn) dailyBadge = '<span class="badge badge-pass">Active</span>';
+
+      return `
+        <tr>
+          <td><strong>${escapeHtml(r.fullName)}</strong><br /><small style="color:var(--muted)">${escapeHtml(r.studentId)} (${escapeHtml(r.instituteId)})</small></td>
+          <td>${statusBadge}</td>
+          <td style="white-space:nowrap;">${escapeHtml(loginDate)}</td>
+          <td style="white-space:nowrap;">${escapeHtml(loginTime)}</td>
+          <td style="white-space:nowrap;">${logoutTime}</td>
+          <td style="font-size:12px;">${escapeHtml(device)}</td>
+          <td style="font-size:12px;font-family:monospace;">${escapeHtml(ip)}</td>
+          <td style="white-space:nowrap;"><strong>${escapeHtml(allowedTxt)}</strong></td>
+          <td style="white-space:nowrap;">${escapeHtml(usedTxt)}</td>
+          <td style="white-space:nowrap;"><strong>${escapeHtml(remTxt)}</strong></td>
+          <td>${dailyBadge}</td>
+          <td style="white-space:nowrap;">
+            ${r.isLoggedIn ? `<button type="button" class="btn btn-sm btn-danger lt-force-logout-btn" data-sid="${escapeHtml(r.studentId)}">Force Logout</button>` : ''}
+            <button type="button" class="btn btn-sm btn-primary lt-edit-time-btn" data-dbid="${r.id}" data-sid="${escapeHtml(r.studentId)}" data-mins="${r.dailyAccessMinutes}">Time</button>
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+async function loadLoginTimeTab() {
+  try {
+    const data = await apiJson('/api/admin/sessions');
+    cachedLoginTimeRows = data.students || [];
+    const sum = data.summary || {};
+    const setTxt = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(v ?? 0);
+    };
+    setTxt('ltTotalStudents', sum.totalStudents);
+    setTxt('ltActiveNow', sum.activeNow);
+    setTxt('ltExpiredToday', sum.expiredToday);
+    setTxt('ltUnlimitedCount', sum.unlimitedCount);
+    const clockEl = document.getElementById('ltServerClockBadge');
+    if (clockEl && data.serverTimeIso) {
+      clockEl.textContent = `Server IST: ${fmtIstDateOnly(data.serverTimeIso, data.serverDateIst)} ${fmtIstTimeOnly(data.serverTimeIso)}`;
+    }
+    renderLoginTimeTable();
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+}
+
+document.getElementById('refreshLoginTimeBtn')?.addEventListener('click', loadLoginTimeTab);
+['ltSearchInput', 'ltInstFilter', 'ltStatusFilter'].forEach((id) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener(id === 'ltSearchInput' ? 'input' : 'change', renderLoginTimeTable);
+});
+
+document.getElementById('loginTimeTableBody')?.addEventListener('click', async (e) => {
+  const forceBtn = e.target.closest('.lt-force-logout-btn');
+  if (forceBtn) {
+    const sid = forceBtn.dataset.sid;
+    forceBtn.disabled = true;
+    try {
+      await apiJson('/api/admin/sessions/force-logout', {
+        method: 'POST',
+        body: JSON.stringify({ studentId: sid })
+      });
+      showAlert(`Student ${sid} has been force logged out. Ab woh dusre PC par login kar sakte hain.`);
+      await loadLoginTimeTab();
+    } catch (err) {
+      showAlert(err.message, 'error');
+      forceBtn.disabled = false;
+    }
+    return;
+  }
+
+  const timeBtn = e.target.closest('.lt-edit-time-btn');
+  if (timeBtn) {
+    document.getElementById('quickTimeStudentDbId').value = timeBtn.dataset.dbid || '';
+    document.getElementById('quickTimeModalTitle').textContent = `Daily Login Time — ${timeBtn.dataset.sid}`;
+    const sel = document.getElementById('quickTimeMinutesSelect');
+    const mins = String(timeBtn.dataset.mins || '0');
+    sel.value = Array.from(sel.options).some((o) => o.value === mins) ? mins : '0';
+    document.getElementById('quickTimeResetCb').checked = false;
+    document.getElementById('quickTimeModal').classList.remove('hidden');
+  }
+});
+
+function closeQuickTimeModal() {
+  document.getElementById('quickTimeModal')?.classList.add('hidden');
+}
+document.getElementById('closeQuickTimeModalBtn')?.addEventListener('click', closeQuickTimeModal);
+document.getElementById('cancelQuickTimeBtn')?.addEventListener('click', closeQuickTimeModal);
+
+document.getElementById('quickTimeForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const dbId = document.getElementById('quickTimeStudentDbId').value;
+  if (!dbId) return;
+  try {
+    await apiJson(`/api/admin/students/${dbId}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        dailyAccessMinutes: Number(document.getElementById('quickTimeMinutesSelect').value || 0),
+        resetDailyUsage: document.getElementById('quickTimeResetCb').checked
+      })
+    });
+    showAlert('Daily login time updated successfully.');
+    closeQuickTimeModal();
+    await Promise.all([loadLoginTimeTab(), loadStudents()]);
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
 });
 
 // --- Change Admin Password ---

@@ -520,6 +520,35 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     assert.equal(wTabGet.json.evaluation.tabSpaceMistakes, 2);
     assert.equal(wTabGet.json.evaluation.paragraphTabChecks[0].penalty, 1);
     assert.equal(wTabGet.json.evaluation.paragraphTabChecks[1].penalty, 1);
+
+    // 14. Worker D1: Single PC Login Restriction, Admin Sessions & Force Logout
+    const wPc2Blocked = await callWorker(d1, '/api/student/login', {
+      method: 'POST',
+      headers: { 'CF-Connecting-IP': '10.20.30.40', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/126.0' },
+      body: { instituteId: 'SUMIT', studentId: 'WDEL02', password: 'pass123' }
+    });
+    assert.equal(wPc2Blocked.status, 409);
+    assert.equal(wPc2Blocked.json.alreadyLoggedIn, true);
+    assert.match(wPc2Blocked.json.error, /Already Logged In on Another PC/);
+
+    const wSess = await callWorker(d1, '/api/admin/sessions', { headers: { 'X-Admin-Token': adminToken } });
+    assert.equal(wSess.status, 200);
+    assert.ok(wSess.json.students.some((s) => s.studentId === 'WDEL02' && s.isLoggedIn));
+
+    const wForce = await callWorker(d1, '/api/admin/sessions/force-logout', {
+      method: 'POST',
+      headers: { 'X-Admin-Token': adminToken },
+      body: { studentId: 'WDEL02' }
+    });
+    assert.equal(wForce.status, 200);
+    assert.equal((await callWorker(d1, '/api/student/me', { headers: { 'X-Student-Token': wStu2Token } })).status, 401);
+
+    const wPc2Ok = await callWorker(d1, '/api/student/login', {
+      method: 'POST',
+      headers: { 'CF-Connecting-IP': '10.20.30.40', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/126.0' },
+      body: { instituteId: 'SUMIT', studentId: 'WDEL02', password: 'pass123' }
+    });
+    assert.equal(wPc2Ok.status, 200);
   } finally {
     sqlite.close();
   }

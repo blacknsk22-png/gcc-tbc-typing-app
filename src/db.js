@@ -99,7 +99,11 @@ export function initDb(dbPath) {
       token TEXT PRIMARY KEY,
       student_id TEXT NOT NULL,
       institute_id TEXT NOT NULL,
-      expires_at INTEGER NOT NULL
+      expires_at INTEGER NOT NULL,
+      ip_address TEXT NOT NULL DEFAULT '',
+      device_info TEXT NOT NULL DEFAULT '',
+      last_seen_at INTEGER NOT NULL DEFAULT 0,
+      login_at TEXT NOT NULL DEFAULT ''
     );
 
     CREATE TABLE IF NOT EXISTS passages (
@@ -171,7 +175,9 @@ export function initDb(dbPath) {
       last_active_at TEXT NOT NULL,
       logout_at TEXT NOT NULL DEFAULT '',
       duration_seconds INTEGER NOT NULL DEFAULT 0,
-      status TEXT NOT NULL DEFAULT 'ACTIVE'
+      status TEXT NOT NULL DEFAULT 'ACTIVE',
+      ip_address TEXT NOT NULL DEFAULT '',
+      device_info TEXT NOT NULL DEFAULT ''
     );
     CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance_logs(login_date);
     CREATE INDEX IF NOT EXISTS idx_attendance_student ON attendance_logs(student_id);
@@ -222,6 +228,16 @@ export function initDb(dbPath) {
   if (!studentCols.includes('is_handicap')) {
     db.exec(`ALTER TABLE students ADD COLUMN is_handicap INTEGER NOT NULL DEFAULT 0`);
   }
+
+  const sessCols = db.prepare(`PRAGMA table_info(student_sessions)`).all().map((c) => c.name);
+  if (!sessCols.includes('ip_address')) db.exec(`ALTER TABLE student_sessions ADD COLUMN ip_address TEXT NOT NULL DEFAULT ''`);
+  if (!sessCols.includes('device_info')) db.exec(`ALTER TABLE student_sessions ADD COLUMN device_info TEXT NOT NULL DEFAULT ''`);
+  if (!sessCols.includes('last_seen_at')) db.exec(`ALTER TABLE student_sessions ADD COLUMN last_seen_at INTEGER NOT NULL DEFAULT 0`);
+  if (!sessCols.includes('login_at')) db.exec(`ALTER TABLE student_sessions ADD COLUMN login_at TEXT NOT NULL DEFAULT ''`);
+
+  const attCols = db.prepare(`PRAGMA table_info(attendance_logs)`).all().map((c) => c.name);
+  if (!attCols.includes('ip_address')) db.exec(`ALTER TABLE attendance_logs ADD COLUMN ip_address TEXT NOT NULL DEFAULT ''`);
+  if (!attCols.includes('device_info')) db.exec(`ALTER TABLE attendance_logs ADD COLUMN device_info TEXT NOT NULL DEFAULT ''`);
 
   db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('receipt_seq', '0')`).run();
 

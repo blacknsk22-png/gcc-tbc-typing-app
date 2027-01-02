@@ -501,13 +501,17 @@ async function ensurePracticeAuth() {
             body: JSON.stringify({ deltaSeconds: delta })
           });
         } catch (err) {
-          if (Number(s.dailyAccessMinutes) > 0) {
+          const isAuthLost = err?.status === 401 || /logged out|login required/i.test(String(err?.message || ''));
+          if (Number(s.dailyAccessMinutes) > 0 || err?.status === 403 || isAuthLost) {
             clearInterval(examTimer);
             clearInterval(countdownTimer);
             typingTest.setAttribute('readonly', 'readonly');
-            errorBox.textContent = err.message || 'Aaj ka online practice time poora ho gaya hai.';
+            errorBox.style.whiteSpace = 'pre-line';
+            errorBox.textContent =
+              err.message ||
+              'Your Daily Login Time Has Expired! You Have Used Your Allowed Time for Today. Please Login Again Tomorrow.';
             errorBox.style.display = 'block';
-            if (examStarted && !submitted && currentPassage) {
+            if (examStarted && !submitted && currentPassage && !isAuthLost) {
               submitPractice();
             }
           }

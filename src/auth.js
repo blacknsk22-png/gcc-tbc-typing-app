@@ -77,13 +77,18 @@ export function clearSessionCookie() {
   return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 }
 
-export function createStudentSession(db, studentId, instituteId) {
+export function createStudentSession(db, studentId, instituteId, meta = {}) {
   const token = crypto.randomBytes(32).toString('hex');
-  const expiresAt = Date.now() + SESSION_TTL_MS;
+  const nowMs = Date.now();
+  const expiresAt = nowMs + SESSION_TTL_MS;
+  const ipAddress = String(meta.ipAddress || '');
+  const deviceInfo = String(meta.deviceInfo || '');
+  const loginAt = String(meta.loginAt || new Date(nowMs).toISOString());
   db.prepare(
-    'INSERT INTO student_sessions (token, student_id, institute_id, expires_at) VALUES (?, ?, ?, ?)'
-  ).run(token, studentId, instituteId, expiresAt);
-  return { token, expiresAt };
+    `INSERT INTO student_sessions (token, student_id, institute_id, expires_at, ip_address, device_info, last_seen_at, login_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(token, studentId, instituteId, expiresAt, ipAddress, deviceInfo, nowMs, loginAt);
+  return { token, expiresAt, loginAt, ipAddress, deviceInfo, lastSeenAt: nowMs };
 }
 
 export function getStudentSession(db, req) {
@@ -92,7 +97,9 @@ export function getStudentSession(db, req) {
   if (!token) return null;
 
   const row = db
-    .prepare('SELECT token, student_id, institute_id, expires_at FROM student_sessions WHERE token = ?')
+    .prepare(
+      'SELECT token, student_id, institute_id, expires_at, ip_address, device_info, last_seen_at, login_at FROM student_sessions WHERE token = ?'
+    )
     .get(token);
   if (!row) return null;
 

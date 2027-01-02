@@ -745,7 +745,9 @@ test('Student optional photo, 5-installment fees, auto receipt generation & clas
     assert.equal(photoUpdate.status, 200);
     assert.equal((await photoUpdate.json()).student.photoData, 'data:image/jpeg;base64,TESTPHOTO');
 
-    // Re-login confirms receipt & photo appear on Student portal too
+    // Logout first session (Single PC Login Restriction), then re-login confirms receipt & photo appear on Student portal too
+    const stu1Cookie = stuLogin1.headers.get('set-cookie').split(';')[0];
+    await fetch(`${app.baseUrl}/api/student/logout`, { method: 'POST', headers: { Cookie: stu1Cookie } });
     const stuLogin2 = await fetch(`${app.baseUrl}/api/student/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1274,4 +1276,126 @@ test('evaluatePassage enforces mandatory Tab key and Space marking rules (max 1 
   assert.equal(missingAndWord.wordMistakes, 1);
   assert.equal(missingAndWord.mistakes, 4);
   assert.equal(missingAndWord.marks, 36);
+});
+
+test('Single PC Login Restriction, Force Logout, Device/IP Tracking & Daily Time Expiry Auto-Logout', async () => {
+  const app = await startTestServer();
+  try {
+    const adminLogin = await fetch(`${app.baseUrl}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'Surajnsk' })
+    });
+    const adminCookie = adminLogin.headers.get('set-cookie').split(';')[0];
+
+    // Create student with 1-minute (60s) daily limit
+    const createRes = await fetch(`${app.baseUrl}/api/admin/students`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({
+        instituteId: 'SAMARTH',
+        studentId: 'SINGLEPC1',
+        fullName: 'Single PC Student',
+        password: 'pass123',
+        subjects: ['eng-30'],
+        dailyAccessMinutes: 1
+      })
+    });
+    assert.equal(createRes.status, 201);
+
+    // 1. Login from PC 1
+    const pc1Login = await fetch(`${app.baseUrl}/api/student/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0',
+        'X-Forwarded-For': '103.10.20.30'
+      },
+      body: JSON.stringify({ instituteId: 'SAMARTH', studentId: 'SINGLEPC1', password: 'pass123' })
+    });
+    assert.equal(pc1Login.status, 200);
+    const pc1Cookie = pc1Login.headers.get('set-cookie').split(';')[0];
+
+    // 2. Attempt login from PC 2 while PC 1 is active -> blocked with 409 & exact EN+HI message
+    const pc2Blocked = await fetch(`${app.baseUrl}/api/student/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) Firefox/128.0',
+        'X-Forwarded-For': '103.10.20.99'
+      },
+      body: JSON.stringify({ instituteId: 'SAMARTH', studentId: 'SINGLEPC1', password: 'pass123' })
+    });
+    assert.equal(pc2Blocked.status, 409);
+    const pc2Json = await pc2Blocked.json();
+    assert.equal(pc2Json.alreadyLoggedIn, true);
+    assert.match(pc2Json.error, /Already Logged In on Another PC/);
+    assert.match(pc2Json.error, /पहले से किसी दूसरे कंप्यूटर पर लॉगिन है/);
+
+    // 3. Admin Login & Time Management tab shows active session with IP & Device details
+    const sessRes = await fetch(`${app.baseUrl}/api/admin/sessions`, { headers: { Cookie: adminCookie } });
+    assert.equal(sessRes.status, 200);
+    const sessJson = await sessRes.json();
+    const stuRow = sessJson.students.find((s) => s.studentId === 'SINGLEPC1');
+    assert.ok(stuRow);
+    assert.equal(stuRow.isLoggedIn, true);
+    assert.equal(stuRow.dailyLoginStatus, 'LOGGED_IN');
+    assert.equal(stuRow.activeSession.ipAddress, '103.10.20.30');
+    assert.match(stuRow.activeSession.deviceInfo, /Windows 10\/11.*Chrome/);
+
+    // 4. Admin Force Logout kicks PC 1 and allows PC 2 to login
+    const forceRes = await fetch(`${app.baseUrl}/api/admin/sessions/force-logout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ studentId: 'SINGLEPC1' })
+    });
+    assert.equal(forceRes.status, 200);
+    assert.equal((await fetch(`${app.baseUrl}/api/student/me`, { headers: { Cookie: pc1Cookie } })).status, 401);
+
+    const pc2Login = await fetch(`${app.baseUrl}/api/student/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '103.10.20.99' },
+      body: JSON.stringify({ instituteId: 'SAMARTH', studentId: 'SINGLEPC1', password: 'pass123' })
+    });
+    assert.equal(pc2Login.status, 200);
+    const pc2Cookie = pc2Login.headers.get('set-cookie').split(';')[0];
+
+    // 5. Daily Time Limit expiry triggers automatic logout + exact EN+HI message + blocks same-day re-login
+    const ping1 = await fetch(`${app.baseUrl}/api/student/ping`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: pc2Cookie },
+      body: JSON.stringify({ deltaSeconds: 45 })
+    });
+    assert.equal(ping1.status, 200);
+
+    const ping2 = await fetch(`${app.baseUrl}/api/student/ping`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: pc2Cookie },
+      body: JSON.stringify({ deltaSeconds: 20 })
+    });
+    assert.equal(ping2.status, 403);
+    const ping2Json = await ping2.json();
+    assert.equal(ping2Json.dailyLimitReached, true);
+    assert.match(ping2Json.error, /Your Daily Login Time Has Expired/);
+    assert.match(ping2Json.error, /आज के लिए आपका निर्धारित समय पूरा हो चुका है/);
+
+    // Session is destroyed & same-day re-login blocked
+    assert.equal((await fetch(`${app.baseUrl}/api/student/me`, { headers: { Cookie: pc2Cookie } })).status, 401);
+    const retryToday = await fetch(`${app.baseUrl}/api/student/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instituteId: 'SAMARTH', studentId: 'SINGLEPC1', password: 'pass123' })
+    });
+    assert.equal(retryToday.status, 403);
+    const retryJson = await retryToday.json();
+    assert.match(retryJson.error, /Your Daily Login Time Has Expired/);
+    assert.match(retryJson.error, /कल ही दोबारा लॉगिन कर सकेंगे/);
+
+    // Admin Attendance log records FORCE_LOGOUT and AUTO_CLOSED with IP/device
+    const att = await (await fetch(`${app.baseUrl}/api/admin/attendance?studentId=SINGLEPC1`, { headers: { Cookie: adminCookie } })).json();
+    assert.ok(att.records.some((r) => r.status === 'FORCE_LOGOUT' && r.ipAddress === '103.10.20.30'));
+    assert.ok(att.records.some((r) => r.status === 'AUTO_CLOSED' && r.ipAddress === '103.10.20.99'));
+  } finally {
+    await app.close();
+  }
 });
