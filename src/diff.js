@@ -239,12 +239,12 @@ function annotateDiffHtmlParagraphs(diffHtml, paragraphTabChecks) {
  * - PASS if marks > 16 (i.e., 17 or above out of 40)
  */
 export function evaluatePassage(questionText, answerText, totalMarks = 40, deduct = 1, elapsedSeconds = 0) {
-  const qNormRaw = String(questionText ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/^\n+|\n+$/g, '');
+  const qNormRaw = String(questionText ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/^\n+/, '').replace(/[ \t\n]+$/, '');
   const aNormRaw = String(answerText ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/^\n+/, '').replace(/[ \t\n]+$/, '');
   const qNorm = qNormRaw.trim();
   const aNorm = aNormRaw.trim();
 
-  const diff = diffWordsWithSpace(qNorm, aNorm);
+  const diff = diffWordsWithSpace(qNormRaw, aNormRaw);
   let wordMistakes = 0;
   let html = '';
   let lastWasDel = false;

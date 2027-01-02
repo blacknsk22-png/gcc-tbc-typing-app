@@ -1215,6 +1215,9 @@ test('evaluatePassage enforces mandatory Tab key and Space marking rules (max 1 
   assert.equal(ok.marks, 40);
   assert.equal(ok.paragraphTabChecks.length, 3);
   assert.ok(ok.paragraphTabChecks.every((c) => c.valid && c.penalty === 0));
+  assert.ok(ok.diffHtml.startsWith('\t'), 'diffHtml should preserve leading paragraph Tab on Para 1');
+  assert.ok(ok.diffHtml.includes('\n\tSecond paragraph'), 'diffHtml should preserve paragraph Tab on Para 2');
+  assert.ok(ok.diffHtml.includes('\n\tThird paragraph'), 'diffHtml should preserve paragraph Tab on Para 3');
 
   // 2. Missing Tab key on paragraph 2 only -> 1 mark deducted
   const missP2 = evaluatePassage(

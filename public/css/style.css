@@ -652,6 +652,8 @@ a:hover {
   border-radius: 8px;
   background: #fcfdff;
   white-space: pre-wrap;
+  tab-size: 8;
+  -moz-tab-size: 8;
   text-align: justify;
   font-size: 15px;
   line-height: 1.65;
