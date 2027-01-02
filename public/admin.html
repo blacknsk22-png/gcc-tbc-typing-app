@@ -234,6 +234,7 @@
             <button type="button" class="tab-btn tab-c-green" data-tab="addTab">➕ Add / Edit Passage</button>
             <button type="button" class="tab-btn tab-c-slate" data-tab="bulkTab">☁ Backup, Restore &amp; Cloud</button>
             <button type="button" class="tab-btn tab-c-fuchsia" data-tab="resultsTab">🏆 Student Results</button>
+            <button type="button" class="tab-btn tab-c-teal" data-tab="emailAdminTab">✉ Email Practice (<span id="emailCountBadge">0</span>)</button>
             <button type="button" class="tab-btn tab-c-red" data-tab="settingsTab">🔑 Change Password</button>
           </div>
 
@@ -1488,6 +1489,107 @@
               </form>
             </div>
           </div>
+
+          <!-- Tab: Email Practice Manager -->
+          <div id="emailAdminTab" class="tab-pane" style="display:none;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+              <h3 style="margin:0;">✉ Email Practice Questions &amp; Results</h3>
+              <a href="email.html" target="_blank" class="btn btn-sm btn-primary">↗ Open Email Practice Page</a>
+            </div>
+            <div id="adminEmailMsg" class="alert" style="display:none;margin-bottom:12px;"></div>
+            <div class="portlet" style="padding:16px;margin-bottom:16px;background:#fcfdff;">
+              <h4 id="adminEmailHeading" style="margin-top:0;">Add New Email Practice Question</h4>
+              <form id="adminEmailForm">
+                <input type="hidden" id="adminEmailEditId" value="" />
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="adminEmailLang">Language</label>
+                    <select id="adminEmailLang" class="form-control" required>
+                      <option value="hin">Hindi</option>
+                      <option value="mar">Marathi</option>
+                      <option value="eng">English</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="adminEmailSpeed">Speed</label>
+                    <select id="adminEmailSpeed" class="form-control" required>
+                      <option value="30">30 WPM</option>
+                      <option value="40">40 WPM</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="adminEmailTo">TO Email Address</label>
+                    <input id="adminEmailTo" class="form-control" type="text" placeholder="e.g. karale@typingexam.in" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="adminEmailAttachment">Required Attachment 1</label>
+                    <select id="adminEmailAttachment" class="form-control"></select>
+                  </div>
+                </div>
+                <div id="adminEmail40Fields" class="form-row-3" style="display:none;">
+                  <div class="form-group">
+                    <label for="adminEmailCc">CC Email (40 WPM)</label>
+                    <input id="adminEmailCc" class="form-control" type="text" placeholder="e.g. arunpaper@cc.in" />
+                  </div>
+                  <div class="form-group">
+                    <label for="adminEmailBcc">BCC Email (40 WPM)</label>
+                    <input id="adminEmailBcc" class="form-control" type="text" placeholder="e.g. dpali@itwizz.in" />
+                  </div>
+                  <div class="form-group">
+                    <label for="adminEmailAttachment2">Required Attachment 2 (40 WPM)</label>
+                    <select id="adminEmailAttachment2" class="form-control"></select>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="adminEmailSubject">Subject</label>
+                  <input id="adminEmailSubject" class="form-control" type="text" placeholder="Enter email subject..." required />
+                </div>
+                <div class="form-group">
+                  <label for="adminEmailMessage">Message Body</label>
+                  <textarea id="adminEmailMessage" class="form-control" rows="5" placeholder="Enter email message body..." required></textarea>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="submit" id="adminEmailSaveBtn" class="btn btn-success">Save Email Question</button>
+                  <button type="button" id="adminEmailResetBtn" class="btn btn-ghost">Clear</button>
+                </div>
+              </form>
+            </div>
+
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
+              <strong>Questions List:</strong>
+              <select id="adminEmailFilterLang" class="form-control" style="width:auto;padding:5px 10px;">
+                <option value="">All Languages</option>
+                <option value="hin">Hindi</option>
+                <option value="mar">Marathi</option>
+                <option value="eng">English</option>
+              </select>
+              <select id="adminEmailFilterSpeed" class="form-control" style="width:auto;padding:5px 10px;">
+                <option value="">All Speeds</option>
+                <option value="30">30 WPM</option>
+                <option value="40">40 WPM</option>
+              </select>
+            </div>
+            <div class="result-table-wrap" style="margin-bottom:18px;">
+              <table class="table table-left" style="font-size:13px;">
+                <thead>
+                  <tr><th>ID</th><th>Lang / Speed</th><th>TO</th><th>Subject</th><th>Attachment</th><th>Actions</th></tr>
+                </thead>
+                <tbody id="adminEmailTableBody"></tbody>
+              </table>
+            </div>
+
+            <h4 style="margin-bottom:8px;">Recent Student Email Attempts</h4>
+            <div class="result-table-wrap">
+              <table class="table table-left" style="font-size:13px;">
+                <thead>
+                  <tr><th>Student</th><th>Institute</th><th>Subject</th><th>Marks</th><th>Result</th><th>Date</th><th>Action</th></tr>
+                </thead>
+                <tbody id="adminEmailAttemptsBody"></tbody>
+              </table>
+            </div>
+          </div>
         </section>
       </div>
     </div>
@@ -1686,5 +1788,6 @@
   </div>
 
   <script type="module" src="/js/admin.js?v=39"></script>
+  <script type="module" src="/js/admin-email.js?v=2"></script>
 </body>
 </html>

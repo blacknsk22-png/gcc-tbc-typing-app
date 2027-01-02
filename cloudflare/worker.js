@@ -1,4 +1,5 @@
 import { evaluatePassage } from '../src/diff.js';
+import { STARTER_EMAIL_QUESTIONS, evaluateEmail } from '../src/email-data.js';
 import {
   STARTER_PASSAGES,
   ENGLISH_STORY_PASSAGES_50,
@@ -161,7 +162,9 @@ const CREATE_TABLE_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, passage_id INTEGER, passage_title TEXT NOT NULL, student_id TEXT NOT NULL DEFAULT '', student_name TEXT NOT NULL DEFAULT 'Guest', institute TEXT NOT NULL DEFAULT 'GENERAL', language TEXT NOT NULL, speed INTEGER NOT NULL, timed TEXT NOT NULL, elapsed_seconds INTEGER NOT NULL DEFAULT 0, marks INTEGER NOT NULL, total_marks INTEGER NOT NULL DEFAULT 40, mistakes INTEGER NOT NULL DEFAULT 0, gross_wpm INTEGER NOT NULL DEFAULT 0, net_wpm INTEGER NOT NULL DEFAULT 0, accuracy INTEGER NOT NULL DEFAULT 0, result_label TEXT NOT NULL, typed_text TEXT NOT NULL, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS fee_installments (id INTEGER PRIMARY KEY AUTOINCREMENT, student_id TEXT NOT NULL, installment_no INTEGER NOT NULL, amount INTEGER NOT NULL, payment_mode TEXT NOT NULL DEFAULT 'Cash', note TEXT NOT NULL DEFAULT '', paid_at TEXT NOT NULL, created_at TEXT NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS notifications (id INTEGER PRIMARY KEY AUTOINCREMENT, institute_id TEXT NOT NULL DEFAULT 'ALL', title TEXT NOT NULL, message TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`
+  `CREATE TABLE IF NOT EXISTS notifications (id INTEGER PRIMARY KEY AUTOINCREMENT, institute_id TEXT NOT NULL DEFAULT 'ALL', title TEXT NOT NULL, message TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS email_questions (id INTEGER PRIMARY KEY AUTOINCREMENT, language TEXT NOT NULL CHECK(language IN ('eng', 'mar', 'hin')), speed INTEGER NOT NULL CHECK(speed IN (30, 40)), to_email TEXT NOT NULL, cc_email TEXT NOT NULL DEFAULT '', bcc_email TEXT NOT NULL DEFAULT '', subject TEXT NOT NULL, message TEXT NOT NULL, attachment TEXT NOT NULL DEFAULT '', attachment_2 TEXT NOT NULL DEFAULT '', is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS email_attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, question_id INTEGER, student_id TEXT NOT NULL DEFAULT '', student_name TEXT NOT NULL DEFAULT 'Guest', institute TEXT NOT NULL DEFAULT 'GENERAL', language TEXT NOT NULL, speed INTEGER NOT NULL, to_answer TEXT NOT NULL DEFAULT '', cc_answer TEXT NOT NULL DEFAULT '', bcc_answer TEXT NOT NULL DEFAULT '', subject_answer TEXT NOT NULL DEFAULT '', message_answer TEXT NOT NULL DEFAULT '', attachment_answer TEXT NOT NULL DEFAULT '', attachment_2_answer TEXT NOT NULL DEFAULT '', marks REAL NOT NULL DEFAULT 0, total_marks REAL NOT NULL DEFAULT 5, mistakes INTEGER NOT NULL DEFAULT 0, result_label TEXT NOT NULL, breakdown_json TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)`
 ];
 
 const initializedDbs = new WeakSet();
@@ -226,6 +229,19 @@ async function ensureDbReady(db, env) {
   if (!notCols.has('updated_at')) {
     await db.prepare(`ALTER TABLE notifications ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''`).run();
   }
+
+  const emQColRes = (await db.prepare(`PRAGMA table_info(email_questions)`).all()).results || [];
+  const emQCols = new Set(emQColRes.map((c) => c.name));
+  if (!emQCols.has('cc_email')) await db.prepare(`ALTER TABLE email_questions ADD COLUMN cc_email TEXT NOT NULL DEFAULT ''`).run();
+  if (!emQCols.has('bcc_email')) await db.prepare(`ALTER TABLE email_questions ADD COLUMN bcc_email TEXT NOT NULL DEFAULT ''`).run();
+  if (!emQCols.has('attachment_2')) await db.prepare(`ALTER TABLE email_questions ADD COLUMN attachment_2 TEXT NOT NULL DEFAULT ''`).run();
+
+  const emAColRes = (await db.prepare(`PRAGMA table_info(email_attempts)`).all()).results || [];
+  const emACols = new Set(emAColRes.map((c) => c.name));
+  if (!emACols.has('cc_answer')) await db.prepare(`ALTER TABLE email_attempts ADD COLUMN cc_answer TEXT NOT NULL DEFAULT ''`).run();
+  if (!emACols.has('bcc_answer')) await db.prepare(`ALTER TABLE email_attempts ADD COLUMN bcc_answer TEXT NOT NULL DEFAULT ''`).run();
+  if (!emACols.has('attachment_2_answer')) await db.prepare(`ALTER TABLE email_attempts ADD COLUMN attachment_2_answer TEXT NOT NULL DEFAULT ''`).run();
+  if (!emACols.has('breakdown_json')) await db.prepare(`ALTER TABLE email_attempts ADD COLUMN breakdown_json TEXT NOT NULL DEFAULT ''`).run();
 
   const now = new Date().toISOString();
   await db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('receipt_seq', '0')`).run();
@@ -297,6 +313,58 @@ async function ensureDbReady(db, env) {
       .prepare(`INSERT OR IGNORE INTO passage_groups (group_key, label, language, speed, is_active, created_at) VALUES (?, ?, ?, ?, 1, ?)`)
       .bind(g.key, g.label, g.language, g.speed, now)
       .run();
+  }
+
+  const emailCntRow = await db.prepare('SELECT COUNT(*) AS cnt FROM email_questions').first();
+  if ((emailCntRow?.cnt || 0) === 0) {
+    for (const eq of STARTER_EMAIL_QUESTIONS) {
+      await db
+        .prepare(
+          'INSERT INTO email_questions (language, speed, to_email, cc_email, bcc_email, subject, message, attachment, attachment_2, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)'
+        )
+        .bind(
+          eq.language,
+          eq.speed,
+          eq.toEmail,
+          eq.ccEmail || '',
+          eq.bccEmail || '',
+          eq.subject,
+          eq.message,
+          eq.attachment || '',
+          eq.attachment2 || '',
+          now
+        )
+        .run();
+    }
+    await db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('seed_email_40_cc_bcc_v1', '1')`).run();
+  } else {
+    const emMigrated = await db.prepare(`SELECT value FROM settings WHERE key = 'seed_email_40_cc_bcc_v1'`).first();
+    if (!emMigrated) {
+      for (const eq of STARTER_EMAIL_QUESTIONS) {
+        if (eq.speed !== 40) continue;
+        const existing = await db
+          .prepare('SELECT id, cc_email, bcc_email, attachment_2 FROM email_questions WHERE language = ? AND speed = ? AND subject = ? LIMIT 1')
+          .bind(eq.language, eq.speed, eq.subject)
+          .first();
+        if (!existing) {
+          await db
+            .prepare(
+              'INSERT INTO email_questions (language, speed, to_email, cc_email, bcc_email, subject, message, attachment, attachment_2, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)'
+            )
+            .bind(eq.language, eq.speed, eq.toEmail, eq.ccEmail || '', eq.bccEmail || '', eq.subject, eq.message, eq.attachment || '', eq.attachment2 || '', now)
+            .run();
+        } else if (!existing.cc_email && !existing.bcc_email && !existing.attachment_2) {
+          await db
+            .prepare('UPDATE email_questions SET to_email = ?, cc_email = ?, bcc_email = ?, attachment = ?, attachment_2 = ? WHERE id = ?')
+            .bind(eq.toEmail, eq.ccEmail || '', eq.bccEmail || '', eq.attachment || '', eq.attachment2 || '', existing.id)
+            .run();
+        }
+      }
+      await db.prepare(`UPDATE email_questions SET to_email = 'karale@typingexam.in' WHERE to_email = 'karale@msceia.com'`).run();
+      await db.prepare(`UPDATE email_questions SET to_email = 'office@typingexam.in' WHERE to_email = 'office@msceia.com'`).run();
+      await db.prepare(`UPDATE email_questions SET to_email = 'josefmumbai@typingexam.in' WHERE to_email = 'josefmumbai@msceia.com'`).run();
+      await db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('seed_email_40_cc_bcc_v1', '1')`).run();
+    }
   }
 
   const passagePacks = [
@@ -2507,7 +2575,209 @@ export default {
           return jsonRes(200, { ok: true, deletedCount: changed });
         }
 
+        // --- Admin Email Practice Endpoints ---
+        if (method === 'GET' && pathname === '/api/admin/emails') {
+          const language = (urlObj.searchParams.get('language') || '').trim().toLowerCase();
+          const speed = Number(urlObj.searchParams.get('speed') || 0);
+          const clauses = ['1 = 1'];
+          const params = [];
+          if (language && VALID_LANGUAGES.has(language)) {
+            clauses.push('language = ?');
+            params.push(language);
+          }
+          if (speed === 30 || speed === 40) {
+            clauses.push('speed = ?');
+            params.push(speed);
+          }
+          const sql = `SELECT id, language, speed, to_email AS toEmail, cc_email AS ccEmail, bcc_email AS bccEmail, subject, message, attachment, attachment_2 AS attachment2, is_active AS isActive, created_at AS createdAt FROM email_questions WHERE ${clauses.join(' AND ')} ORDER BY id DESC`;
+          const res = params.length > 0 ? await db.prepare(sql).bind(...params).all() : await db.prepare(sql).all();
+          return jsonRes(200, { questions: res.results || [] });
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/emails') {
+          const body = await readJsonBody(request);
+          const language = String(body.language || '').trim().toLowerCase();
+          const speed = Number(body.speed || 30);
+          const toEmail = String(body.toEmail || '').trim();
+          const ccEmail = String(body.ccEmail || '').trim();
+          const bccEmail = String(body.bccEmail || '').trim();
+          const subject = String(body.subject || '').trim();
+          const message = String(body.message || '').trim();
+          const attachment = String(body.attachment || '').trim();
+          const attachment2 = String(body.attachment2 || '').trim();
+          if (!VALID_LANGUAGES.has(language) || (speed !== 30 && speed !== 40)) {
+            return jsonRes(400, { error: 'Valid language (eng/mar/hin) and speed (30/40) required.' });
+          }
+          if (!toEmail || !subject || !message) {
+            return jsonRes(400, { error: 'TO email, Subject, and Message are required.' });
+          }
+          const now = new Date().toISOString();
+          const info = await db
+            .prepare(
+              'INSERT INTO email_questions (language, speed, to_email, cc_email, bcc_email, subject, message, attachment, attachment_2, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)'
+            )
+            .bind(language, speed, toEmail, ccEmail, bccEmail, subject, message, attachment, attachment2, now)
+            .run();
+          const id = Number(info?.meta?.last_row_id || info?.lastInsertRowid || 0);
+          return jsonRes(201, {
+            ok: true,
+            id,
+            question: { id, language, speed, toEmail, ccEmail, bccEmail, subject, message, attachment, attachment2, isActive: 1, createdAt: now }
+          });
+        }
+
+        const adminEmailMatch = pathname.match(/^\/api\/admin\/emails\/(\d+)$/);
+        if (adminEmailMatch && method === 'PUT') {
+          const targetId = Number(adminEmailMatch[1]);
+          const body = await readJsonBody(request);
+          const existing = await db.prepare('SELECT id FROM email_questions WHERE id = ?').bind(targetId).first();
+          if (!existing) return jsonRes(404, { error: 'Email question not found.' });
+          const language = String(body.language || '').trim().toLowerCase();
+          const speed = Number(body.speed || 30);
+          const toEmail = String(body.toEmail || '').trim();
+          const ccEmail = String(body.ccEmail || '').trim();
+          const bccEmail = String(body.bccEmail || '').trim();
+          const subject = String(body.subject || '').trim();
+          const message = String(body.message || '').trim();
+          const attachment = String(body.attachment || '').trim();
+          const attachment2 = String(body.attachment2 || '').trim();
+          const isActive = body.isActive === undefined ? 1 : body.isActive ? 1 : 0;
+          if (!VALID_LANGUAGES.has(language) || (speed !== 30 && speed !== 40) || !toEmail || !subject || !message) {
+            return jsonRes(400, { error: 'Valid language, speed, TO email, Subject, and Message are required.' });
+          }
+          await db
+            .prepare(
+              'UPDATE email_questions SET language = ?, speed = ?, to_email = ?, cc_email = ?, bcc_email = ?, subject = ?, message = ?, attachment = ?, attachment_2 = ?, is_active = ? WHERE id = ?'
+            )
+            .bind(language, speed, toEmail, ccEmail, bccEmail, subject, message, attachment, attachment2, isActive, targetId)
+            .run();
+          return jsonRes(200, { ok: true, id: targetId });
+        }
+
+        if (adminEmailMatch && method === 'DELETE') {
+          const targetId = Number(adminEmailMatch[1]);
+          const info = await db.prepare('DELETE FROM email_questions WHERE id = ?').bind(targetId).run();
+          const changed = Number(info?.meta?.changes ?? info?.changes ?? 0);
+          if (changed === 0) return jsonRes(404, { error: 'Email question not found.' });
+          return jsonRes(200, { ok: true, deletedCount: changed });
+        }
+
+        if (method === 'GET' && pathname === '/api/admin/email-attempts') {
+          const res = await db
+            .prepare(
+              'SELECT id, question_id AS questionId, student_id AS studentId, student_name AS studentName, institute, language, speed, marks, total_marks AS totalMarks, mistakes, result_label AS resultLabel, attachment_answer AS attachmentAnswer, attachment_2_answer AS attachment2Answer, created_at AS createdAt FROM email_attempts ORDER BY id DESC LIMIT 300'
+            )
+            .all();
+          return jsonRes(200, { attempts: res.results || [] });
+        }
+
+        const adminEmailAttemptMatch = pathname.match(/^\/api\/admin\/email-attempts\/(\d+)$/);
+        if (adminEmailAttemptMatch && method === 'DELETE') {
+          const targetId = Number(adminEmailAttemptMatch[1]);
+          const info = await db.prepare('DELETE FROM email_attempts WHERE id = ?').bind(targetId).run();
+          const changed = Number(info?.meta?.changes ?? info?.changes ?? 0);
+          if (changed === 0) return jsonRes(404, { error: 'Email attempt not found.' });
+          return jsonRes(200, { ok: true, deletedCount: changed });
+        }
+
         return jsonRes(404, { error: 'Admin endpoint not found.' });
+      }
+
+      // --- Email Practice Public/Student Endpoints ---
+      if (method === 'GET' && pathname === '/api/emails') {
+        const language = (urlObj.searchParams.get('language') || '').trim().toLowerCase();
+        const speed = Number(urlObj.searchParams.get('speed') || 0);
+        const clauses = ['is_active = 1'];
+        const params = [];
+        if (language && VALID_LANGUAGES.has(language)) {
+          clauses.push('language = ?');
+          params.push(language);
+        }
+        if (speed === 30 || speed === 40) {
+          clauses.push('speed = ?');
+          params.push(speed);
+        }
+        const sql = `SELECT id, language, speed, to_email AS toEmail, cc_email AS ccEmail, bcc_email AS bccEmail, subject, message, attachment, attachment_2 AS attachment2, created_at AS createdAt FROM email_questions WHERE ${clauses.join(' AND ')} ORDER BY id ASC`;
+        const qRes = params.length > 0 ? await db.prepare(sql).bind(...params).all() : await db.prepare(sql).all();
+        const rows = qRes.results || [];
+        const stSess = await getStudentSession(db, request);
+        const statusByQ = new Map();
+        if (stSess && stSess.student_id) {
+          const attRows =
+            (
+              await db
+                .prepare('SELECT question_id AS questionId, result_label AS resultLabel FROM email_attempts WHERE UPPER(student_id) = ? ORDER BY id ASC')
+                .bind(String(stSess.student_id).toUpperCase())
+                .all()
+            ).results || [];
+          for (const a of attRows) {
+            if (a.questionId) statusByQ.set(Number(a.questionId), String(a.resultLabel || '').toUpperCase());
+          }
+        }
+        return jsonRes(200, {
+          questions: rows.map((q) => ({ ...q, attemptStatus: statusByQ.get(Number(q.id)) || '' }))
+        });
+      }
+
+      if (method === 'POST' && pathname === '/api/emails/submit') {
+        const body = await readJsonBody(request);
+        const questionId = Number(body.questionId);
+        if (!Number.isInteger(questionId) || questionId <= 0) {
+          return jsonRes(400, { error: 'Valid questionId is required.' });
+        }
+        const q = await db
+          .prepare('SELECT id, language, speed, to_email AS toEmail, cc_email AS ccEmail, bcc_email AS bccEmail, subject, message, attachment, attachment_2 AS attachment2 FROM email_questions WHERE id = ?')
+          .bind(questionId)
+          .first();
+        if (!q) {
+          return jsonRes(404, { error: 'Email question not found.' });
+        }
+        const answer = {
+          toEmail: String(body.toEmail ?? ''),
+          ccEmail: String(body.ccEmail ?? ''),
+          bccEmail: String(body.bccEmail ?? ''),
+          subject: String(body.subject ?? ''),
+          message: String(body.message ?? ''),
+          attachment: String(body.attachment ?? ''),
+          attachment2: String(body.attachment2 ?? '')
+        };
+        const sendConfirmed = body.sendConfirmed !== false;
+        const evaluation = evaluateEmail(q, answer, { sendConfirmed });
+        const stSess = await getStudentSession(db, request);
+        const studentId = stSess ? String(stSess.student_id || '').toUpperCase() : '';
+        const studentName = stSess ? String(stSess.full_name || 'Student') : 'Guest';
+        const institute = stSess ? String(stSess.institute_id || 'GENERAL') : 'GENERAL';
+        const info = await db
+          .prepare(
+            'INSERT INTO email_attempts (question_id, student_id, student_name, institute, language, speed, to_answer, cc_answer, bcc_answer, subject_answer, message_answer, attachment_answer, attachment_2_answer, marks, total_marks, mistakes, result_label, breakdown_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          )
+          .bind(
+            q.id,
+            studentId,
+            studentName,
+            institute,
+            q.language,
+            q.speed,
+            answer.toEmail,
+            answer.ccEmail,
+            answer.bccEmail,
+            answer.subject,
+            answer.message,
+            answer.attachment,
+            answer.attachment2,
+            evaluation.marks,
+            evaluation.totalMarks,
+            evaluation.mistakes,
+            evaluation.resultLabel,
+            JSON.stringify(evaluation.breakdown || {}),
+            new Date().toISOString()
+          )
+          .run();
+        return jsonRes(200, {
+          ok: true,
+          attemptId: Number(info?.meta?.last_row_id || info?.lastInsertRowid || 0),
+          evaluation
+        });
       }
 
       return jsonRes(404, { error: 'Not found' });

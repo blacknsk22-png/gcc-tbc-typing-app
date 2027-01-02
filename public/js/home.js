@@ -327,6 +327,7 @@ function showAuthenticatedUI(student) {
   applyAssignedSubjectConstraints();
   startStudentDailyMonitor(student);
   populateSpeeds();
+  syncEmailPracticeLink();
   loadPassagesForSelection();
   apiJson('/api/stats')
     .then((stats) => {
@@ -626,11 +627,21 @@ function startPractice() {
   window.location.href = `practice.html?${params.toString()}`;
 }
 
+function syncEmailPracticeLink() {
+  const link = document.getElementById('openEmailPracticeBtn');
+  if (!link) return;
+  const lang = selectedLanguage();
+  const rawSpd = Number(speedSelect.value || 30);
+  const spd = rawSpd === 40 ? 40 : 30;
+  link.href = `email.html?language=${encodeURIComponent(lang)}&speed=${encodeURIComponent(spd)}`;
+}
+
 document.querySelectorAll('.radio-card input[name="language"]').forEach((radio) => {
   radio.addEventListener('change', () => {
     document.querySelectorAll('.radio-card').forEach((c) => c.classList.remove('selected'));
     radio.closest('.radio-card').classList.add('selected');
     populateSpeeds();
+    syncEmailPracticeLink();
     loadPassagesForSelection();
   });
 });
@@ -645,6 +656,7 @@ speedButtonsGrid?.addEventListener('click', (e) => {
     b.classList.toggle('active', isAct);
     b.setAttribute('aria-pressed', isAct ? 'true' : 'false');
   });
+  syncEmailPracticeLink();
   loadPassagesForSelection();
 });
 

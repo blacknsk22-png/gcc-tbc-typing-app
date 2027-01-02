@@ -63,9 +63,11 @@ export async function deployCloudflareWorker({ accountId, apiToken, adminDefault
   const workerSrc = fs
     .readFileSync(path.join(__dirname, 'worker.js'), 'utf8')
     .replace("'../src/diff.js'", "'./src/diff.js'")
-    .replace("'../src/seed.js'", "'./src/seed.js'");
+    .replace("'../src/seed.js'", "'./src/seed.js'")
+    .replace("'../src/email-data.js'", "'./src/email-data.js'");
   const diffSrc = fs.readFileSync(path.join(APP_ROOT, 'src/diff.js'), 'utf8');
   const seedSrc = fs.readFileSync(path.join(APP_ROOT, 'src/seed.js'), 'utf8');
+  const emailDataSrc = fs.readFileSync(path.join(APP_ROOT, 'src/email-data.js'), 'utf8');
 
   const metadata = {
     main_module: 'worker.js',
@@ -81,6 +83,7 @@ export async function deployCloudflareWorker({ accountId, apiToken, adminDefault
   form.append('worker.js', new Blob([workerSrc], { type: 'application/javascript+module' }), 'worker.js');
   form.append('src/diff.js', new Blob([diffSrc], { type: 'application/javascript+module' }), 'src/diff.js');
   form.append('src/seed.js', new Blob([seedSrc], { type: 'application/javascript+module' }), 'src/seed.js');
+  form.append('src/email-data.js', new Blob([emailDataSrc], { type: 'application/javascript+module' }), 'src/email-data.js');
 
   await cfApi(apiToken, `/accounts/${accountId}/workers/scripts/gcc-tbc-typing-api`, {
     method: 'PUT',

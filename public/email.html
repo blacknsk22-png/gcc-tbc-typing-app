@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GCC-TBC Email Practice — Developer by SURAJ PRAJAPATI</title>
+  <meta name="author" content="SURAJ PRAJAPATI" />
+  <link rel="stylesheet" href="css/style.css?v=44" />
+  <link rel="stylesheet" href="css/email.css?v=2" />
+</head>
+<body class="em-body">
+  <!-- Top Header Bar (Keeps existing institute branding + clean e-learn layout) -->
+  <header class="em-topbar">
+    <div class="em-brand">
+      <img id="emInstPhoto" class="em-inst-logo" style="display:none;" alt="Institute" />
+      <div id="emLogoBadge" class="em-logo-mark" aria-hidden="true">e</div>
+      <div>
+        <div class="em-brand-title" id="emBrandTitle">GCC-TBC Email Practice</div>
+        <div class="em-brand-sub" id="emBrandSub">Samarth &amp; Sumit Computer Typing Institutes &bull; Developer by SURAJ PRAJAPATI</div>
+      </div>
+    </div>
+
+    <div class="em-top-controls">
+      <select id="emLangSelect" class="em-select" aria-label="Language">
+        <option value="hin">Hindi</option>
+        <option value="mar">Marathi</option>
+        <option value="eng">English</option>
+      </select>
+      <select id="emSpeedSelect" class="em-select" aria-label="Speed">
+        <option value="30">30 WPM</option>
+        <option value="40">40 WPM</option>
+      </select>
+      <select id="emKbSelect" class="em-select" aria-label="Keyboard Layout" style="display:none;">
+        <option value="cdac-ism">C-DAC GIST Marathi (ISM)</option>
+        <option value="remington">Remington GAIL (Built-in)</option>
+        <option value="system">System / External Keyboard</option>
+      </select>
+      <button type="button" id="emToggleVkbdBtn" class="em-btn-nav" style="display:none;">⌨ Keyboard</button>
+      <span id="emBkspBadge" class="em-bksp-pill" style="display:none;">Backspace: ON</span>
+      <span id="emTimerPill" class="em-timer-pill" title="Elapsed Time">00:00</span>
+      <a href="index.html" class="em-btn-nav">← Dashboard</a>
+    </div>
+  </header>
+
+  <main class="em-main">
+    <div id="emErrorBox" class="alert alert-error" style="display:none;margin-bottom:12px;"></div>
+
+    <!-- Quick Question Strip -->
+    <div id="emQuestionStrip" class="em-q-strip" aria-label="Email Questions"></div>
+
+    <!-- Devanagari IME Hint Bar -->
+    <div id="emImeHint" class="em-ime-hint" style="display:none;">
+      <span><strong>Typing Engine Active:</strong> <code>TO</code> / <code>CC</code> / <code>BCC</code> fields always type English. <code>Subject</code> &amp; <code>Message</code> use your selected Hindi/Marathi layout.</span>
+      <span id="emImeModeTag">Layout: Remington GAIL</span>
+    </div>
+
+    <div class="em-workspace-wrap">
+      <!-- Thin Left Icon Rail (matches video result view) -->
+      <aside class="em-rail" aria-label="Quick Actions">
+        <button type="button" id="railPracticeBtn" class="em-rail-btn active" title="Practice View">✉</button>
+        <button type="button" id="railPrevBtn" class="em-rail-btn" title="Previous Email">‹</button>
+        <button type="button" id="railNextBtn" class="em-rail-btn" title="Next Email">›</button>
+        <button type="button" id="railAttachBtn" class="em-rail-btn" title="Pick Attachment">📎</button>
+        <button type="button" id="railPrintBtn" class="em-rail-btn" title="Print Result">🖨</button>
+      </aside>
+
+      <div class="em-content">
+        <!-- ================= PRACTICE VIEW (Exact 2-column Video Setup) ================= -->
+        <section id="emPracticeView">
+          <div class="em-grid">
+            <!-- LEFT CARD: EMAIL PRACTICE > QUESTION -->
+            <div class="em-card">
+              <div class="em-card-header">
+                <div class="em-card-title-wrap">
+                  <div class="em-mail-icon" aria-hidden="true">✉</div>
+                  <div class="em-card-title">EMAIL PRACTICE <span class="gt">&gt; QUESTION</span></div>
+                </div>
+                <div class="em-q-selector">
+                  <button type="button" id="emPrevQBtn" class="em-q-step-btn" title="Previous Question">‹</button>
+                  <input type="number" id="emQNumberInput" class="em-q-num-input" min="1" value="1" aria-label="Question Number" />
+                  <button type="button" id="emNextQBtn" class="em-q-step-btn" title="Next Question">›</button>
+                </div>
+              </div>
+              <div class="em-card-body">
+                <div class="em-field-row">
+                  <div class="em-field-label">TO</div>
+                  <div id="emQTo" class="em-field-value-ro">—</div>
+                </div>
+                <div class="em-field-row em-40-only" id="emQCcRow" style="display:none;">
+                  <div class="em-field-label">CC</div>
+                  <div id="emQCc" class="em-field-value-ro">—</div>
+                </div>
+                <div class="em-field-row em-40-only" id="emQBccRow" style="display:none;">
+                  <div class="em-field-label">BCC</div>
+                  <div id="emQBcc" class="em-field-value-ro">—</div>
+                </div>
+                <div class="em-field-row">
+                  <div class="em-field-label">Subject</div>
+                  <div id="emQSubject" class="em-field-value-ro">—</div>
+                </div>
+                <div>
+                  <div class="em-section-label">Message</div>
+                  <div id="emQMessage" class="em-msg-ro">Loading email question...</div>
+                </div>
+                <div class="em-attach-grid">
+                  <div>
+                    <div class="em-section-label">Attachment</div>
+                    <div class="em-attach-row">
+                      <div id="emQAttachment" class="em-attach-display">—</div>
+                      <button type="button" class="em-attach-btn" disabled aria-label="Question Attachment">📎</button>
+                    </div>
+                  </div>
+                  <div id="emQAttach2Wrap" class="em-40-only" style="display:none;">
+                    <div class="em-section-label">Attachment</div>
+                    <div class="em-attach-row">
+                      <div id="emQAttachment2" class="em-attach-display">—</div>
+                      <button type="button" class="em-attach-btn" disabled aria-label="Question Attachment 2">📎</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="em-send-wrap">
+                  <button type="button" class="em-send-btn" disabled>SEND</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- RIGHT CARD: EMAIL PRACTICE > ANSWER -->
+            <div class="em-card">
+              <div class="em-card-header">
+                <div class="em-card-title-wrap">
+                  <div class="em-mail-icon" aria-hidden="true">✉</div>
+                  <div class="em-card-title">EMAIL PRACTICE <span class="gt">&gt; ANSWER</span></div>
+                </div>
+                <span id="emLangSpeedBadge" class="badge badge-info" style="font-size:11.5px;">Hindi 30 WPM</span>
+              </div>
+              <div class="em-card-body">
+                <div class="em-field-row">
+                  <div class="em-field-label">TO</div>
+                  <input
+                    id="emATo"
+                    type="text"
+                    class="em-field-input"
+                    autocomplete="off"
+                    autocorrect="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    placeholder="Type email address..."
+                  />
+                </div>
+                <div class="em-field-row em-40-only" id="emACcRow" style="display:none;">
+                  <div class="em-field-label">CC</div>
+                  <input
+                    id="emACc"
+                    type="text"
+                    class="em-field-input"
+                    autocomplete="off"
+                    autocorrect="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    placeholder="Type CC email address..."
+                  />
+                </div>
+                <div class="em-field-row em-40-only" id="emABccRow" style="display:none;">
+                  <div class="em-field-label">BCC</div>
+                  <input
+                    id="emABcc"
+                    type="text"
+                    class="em-field-input"
+                    autocomplete="off"
+                    autocorrect="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    placeholder="Type BCC email address..."
+                  />
+                </div>
+                <div class="em-field-row">
+                  <div class="em-field-label">Subject</div>
+                  <input
+                    id="emASubject"
+                    type="text"
+                    class="em-field-input"
+                    autocomplete="off"
+                    autocorrect="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    placeholder="Type subject..."
+                  />
+                </div>
+                <div>
+                  <div class="em-section-label">Message</div>
+                  <textarea
+                    id="emAMessage"
+                    class="em-msg-input"
+                    autocomplete="off"
+                    autocorrect="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    placeholder="Type email message here..."
+                  ></textarea>
+                </div>
+                <div class="em-attach-grid">
+                  <div>
+                    <div class="em-section-label">Attachment</div>
+                    <div class="em-attach-row">
+                      <div id="emAAttachment" class="em-attach-display empty">No file attached</div>
+                      <button type="button" id="emOpenAttachBtn" class="em-attach-btn" title="Select Attachment 1" aria-label="Attach File 1">📎</button>
+                    </div>
+                  </div>
+                  <div id="emAAttach2Wrap" class="em-40-only" style="display:none;">
+                    <div class="em-section-label">Attachment</div>
+                    <div class="em-attach-row">
+                      <div id="emAAttachment2" class="em-attach-display empty">No file attached</div>
+                      <button type="button" id="emOpenAttach2Btn" class="em-attach-btn" title="Select Attachment 2" aria-label="Attach File 2">📎</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="em-send-wrap">
+                  <button type="button" id="emSendBtn" class="em-send-btn">SEND</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Visual C-DAC GIST Floating Keyboard (collapsible, reused from existing app) -->
+          <section id="emFloatingKeyboard" class="vkbd-panel hidden" style="margin-top:14px;">
+            <div class="vkbd-header">
+              <div>
+                <strong>Marathi / Hindi Typing Layout (C-DAC GIST ISM)</strong>
+                <span style="margin-left:10px;color:#1565c0;font-weight:700;">Blue = Normal</span>
+                <span style="margin-left:8px;color:#d32f2f;font-weight:700;">Red = Shift</span>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button type="button" id="emVkbdShiftToggle" class="btn btn-sm btn-ghost">⇧ Shift: OFF</button>
+                <button type="button" id="emVkbdCloseBtn" class="btn btn-sm btn-ghost">Hide</button>
+              </div>
+            </div>
+            <div id="emVkbdRows" class="vkbd-rows"></div>
+          </section>
+        </section>
+
+        <!-- ================= RESULT VIEW (Exact Video Result Layout) ================= -->
+        <section id="emResultView" style="display:none;">
+          <!-- Top 4-column Summary Card -->
+          <div class="em-result-summary">
+            <div class="em-result-grid">
+              <div class="em-res-cell">
+                <div class="em-res-label">प्रश्न</div>
+                <div class="em-res-val">Email</div>
+              </div>
+              <div class="em-res-cell">
+                <div class="em-res-label">एकूण गुण</div>
+                <div class="em-res-val" id="emResTotal">05</div>
+              </div>
+              <div class="em-res-cell">
+                <div class="em-res-label">प्राप्त गुण</div>
+                <div class="em-res-val" id="emResObtained">0</div>
+              </div>
+              <div class="em-res-cell">
+                <div class="em-res-label">Result</div>
+                <div class="em-res-val"><span id="emResBadge" class="em-badge-pass">PASS</span></div>
+              </div>
+            </div>
+            <div id="emBreakdownStrip" class="em-breakdown-strip"></div>
+          </div>
+
+          <!-- Side-by-Side Question vs Evaluated Answer -->
+          <div class="em-grid">
+            <div class="em-card">
+              <div class="em-card-header">
+                <div class="em-card-title-wrap">
+                  <div class="em-mail-icon" aria-hidden="true">✉</div>
+                  <div class="em-card-title">EMAIL PRACTICE <span class="gt">&gt; QUESTION</span></div>
+                </div>
+              </div>
+              <div class="em-card-body">
+                <div class="em-res-section"><span class="em-res-key">TO:</span> <span id="emResQTo"></span></div>
+                <div class="em-res-section em-res-40" id="emResQCcRow" style="display:none;"><span class="em-res-key">CC:</span> <span id="emResQCc"></span></div>
+                <div class="em-res-section em-res-40" id="emResQBccRow" style="display:none;"><span class="em-res-key">BCC:</span> <span id="emResQBcc"></span></div>
+                <div class="em-res-section"><span class="em-res-key">SUBJECT:</span> <span id="emResQSubject"></span></div>
+                <div class="em-res-section">
+                  <div class="em-res-key">MESSAGE:</div>
+                  <div id="emResQMessage" class="em-res-msg"></div>
+                </div>
+                <div class="em-res-section"><span class="em-res-key">ATTACHMENT:</span> <span id="emResQAttachment"></span></div>
+                <div class="em-res-section em-res-40" id="emResQAtt2Row" style="display:none;"><span class="em-res-key">ATTACHMENT 2:</span> <span id="emResQAttachment2"></span></div>
+              </div>
+            </div>
+
+            <div class="em-card">
+              <div class="em-card-header">
+                <div class="em-card-title-wrap">
+                  <div class="em-mail-icon" aria-hidden="true">✉</div>
+                  <div class="em-card-title">EMAIL PRACTICE <span class="gt">&gt; ANSWER</span></div>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" id="emRestartBtn" class="em-restart-btn">RE-START</button>
+                  <button type="button" id="emNextAfterResBtn" class="em-next-btn">Next Email →</button>
+                </div>
+              </div>
+              <div class="em-card-body">
+                <div class="em-res-section"><span class="em-res-key">TO:</span> <span id="emResATo"></span></div>
+                <div class="em-res-section em-res-40" id="emResACcRow" style="display:none;"><span class="em-res-key">CC:</span> <span id="emResACc"></span></div>
+                <div class="em-res-section em-res-40" id="emResABccRow" style="display:none;"><span class="em-res-key">BCC:</span> <span id="emResABcc"></span></div>
+                <div class="em-res-section"><span class="em-res-key">SUBJECT:</span> <span id="emResASubject"></span></div>
+                <div class="em-res-section">
+                  <div class="em-res-key">MESSAGE:</div>
+                  <div id="emResAMessage" class="em-res-msg"></div>
+                </div>
+                <div class="em-res-section"><span class="em-res-key">ATTACHMENT:</span> <span id="emResAAttachment"></span></div>
+                <div class="em-res-section em-res-40" id="emResAAtt2Row" style="display:none;"><span class="em-res-key">ATTACHMENT 2:</span> <span id="emResAAttachment2"></span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- Attachment File Picker Modal (EXACT match to video!) -->
+  <div id="emAttachModal" class="em-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="emAttModalTitle">
+    <div class="em-att-modal">
+      <div class="em-att-modal-head">
+        <strong id="emAttModalTitle">Select Attachment File</strong>
+        <button type="button" id="emCloseAttachModalBtn" class="em-modal-close" aria-label="Close">×</button>
+      </div>
+      <div id="emAttachList" class="em-att-list"></div>
+      <div class="em-att-modal-foot">
+        <button type="button" id="emConfirmAttachBtn" class="em-attach-confirm-btn">ATTACH</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Finish Modal (EXACT match to video!) -->
+  <div id="emConfirmModal" class="em-modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="em-dialog">
+      <div class="em-dialog-body">Are you sure you want to finish ?</div>
+      <div class="em-dialog-actions">
+        <button type="button" id="emConfirmCancelBtn" class="em-dlg-cancel">CANCEL</button>
+        <button type="button" id="emConfirmOkBtn" class="em-dlg-ok">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Success Modal (EXACT match to video!) -->
+  <div id="emSuccessModal" class="em-modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="em-dialog">
+      <div class="em-dialog-body" style="color:#0f766e;font-weight:700;">Well Done! Email test submitted successfully</div>
+      <div class="em-dialog-actions">
+        <button type="button" id="emSuccessOkBtn" class="em-dlg-ok">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="em-footer">
+    <span id="emFooterInst">&copy; <strong>GCC-TBC Typing Practice Portal</strong></span>
+    <span>Developer by <strong>SURAJ PRAJAPATI</strong> &nbsp;|&nbsp; Contact: <strong>9595250612</strong></span>
+  </footer>
+
+  <script type="module" src="js/email.js?v=2"></script>
+</body>
+</html>

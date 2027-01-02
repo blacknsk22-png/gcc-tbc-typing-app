@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { hashPassword } from './auth.js';
+import { STARTER_EMAIL_QUESTIONS } from './email-data.js';
 import {
   STARTER_PASSAGES,
   ENGLISH_STORY_PASSAGES_50,
@@ -192,7 +193,57 @@ export function initDb(dbPath) {
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS email_questions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      language TEXT NOT NULL CHECK(language IN ('eng', 'mar', 'hin')),
+      speed INTEGER NOT NULL CHECK(speed IN (30, 40)),
+      to_email TEXT NOT NULL,
+      cc_email TEXT NOT NULL DEFAULT '',
+      bcc_email TEXT NOT NULL DEFAULT '',
+      subject TEXT NOT NULL,
+      message TEXT NOT NULL,
+      attachment TEXT NOT NULL DEFAULT '',
+      attachment_2 TEXT NOT NULL DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS email_attempts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      question_id INTEGER,
+      student_id TEXT NOT NULL DEFAULT '',
+      student_name TEXT NOT NULL DEFAULT 'Guest',
+      institute TEXT NOT NULL DEFAULT 'GENERAL',
+      language TEXT NOT NULL,
+      speed INTEGER NOT NULL,
+      to_answer TEXT NOT NULL DEFAULT '',
+      cc_answer TEXT NOT NULL DEFAULT '',
+      bcc_answer TEXT NOT NULL DEFAULT '',
+      subject_answer TEXT NOT NULL DEFAULT '',
+      message_answer TEXT NOT NULL DEFAULT '',
+      attachment_answer TEXT NOT NULL DEFAULT '',
+      attachment_2_answer TEXT NOT NULL DEFAULT '',
+      marks REAL NOT NULL DEFAULT 0,
+      total_marks REAL NOT NULL DEFAULT 5,
+      mistakes INTEGER NOT NULL DEFAULT 0,
+      result_label TEXT NOT NULL,
+      breakdown_json TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
   `);
+
+  // Safe migrations for existing email_questions / email_attempts tables
+  const emQCols = db.prepare(`PRAGMA table_info(email_questions)`).all().map((c) => c.name);
+  if (!emQCols.includes('cc_email')) db.exec(`ALTER TABLE email_questions ADD COLUMN cc_email TEXT NOT NULL DEFAULT ''`);
+  if (!emQCols.includes('bcc_email')) db.exec(`ALTER TABLE email_questions ADD COLUMN bcc_email TEXT NOT NULL DEFAULT ''`);
+  if (!emQCols.includes('attachment_2')) db.exec(`ALTER TABLE email_questions ADD COLUMN attachment_2 TEXT NOT NULL DEFAULT ''`);
+
+  const emACols = db.prepare(`PRAGMA table_info(email_attempts)`).all().map((c) => c.name);
+  if (!emACols.includes('cc_answer')) db.exec(`ALTER TABLE email_attempts ADD COLUMN cc_answer TEXT NOT NULL DEFAULT ''`);
+  if (!emACols.includes('bcc_answer')) db.exec(`ALTER TABLE email_attempts ADD COLUMN bcc_answer TEXT NOT NULL DEFAULT ''`);
+  if (!emACols.includes('attachment_2_answer')) db.exec(`ALTER TABLE email_attempts ADD COLUMN attachment_2_answer TEXT NOT NULL DEFAULT ''`);
+  if (!emACols.includes('breakdown_json')) db.exec(`ALTER TABLE email_attempts ADD COLUMN breakdown_json TEXT NOT NULL DEFAULT ''`);
 
   // Safe column migrations if upgrading an existing typing.db file
   const userCols = db.prepare(`PRAGMA table_info(users)`).all().map((c) => c.name);
@@ -393,6 +444,49 @@ export function initDb(dbPath) {
       insertPackPassageStmt.run(p.title, p.language, p.speed, p.content, countWords(p.content), now, now);
     }
     markPackSeededStmt.run(pack.key);
+  }
+
+  // Seed starter Email Practice questions when empty, and backfill 40 WPM CC/BCC/Attachment 2 once
+  const emailCount = db.prepare('SELECT COUNT(*) AS cnt FROM email_questions').get().cnt;
+  if (emailCount === 0) {
+    const insertEmailStmt = db.prepare(`
+      INSERT INTO email_questions (language, speed, to_email, cc_email, bcc_email, subject, message, attachment, attachment_2, is_active, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+    `);
+    for (const eq of STARTER_EMAIL_QUESTIONS) {
+      insertEmailStmt.run(
+        eq.language,
+        eq.speed,
+        eq.toEmail,
+        eq.ccEmail || '',
+        eq.bccEmail || '',
+        eq.subject,
+        eq.message,
+        eq.attachment || '',
+        eq.attachment2 || '',
+        now
+      );
+    }
+    db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('seed_email_40_cc_bcc_v1', '1')`).run();
+  } else {
+    const emMigrated = db.prepare(`SELECT value FROM settings WHERE key = 'seed_email_40_cc_bcc_v1'`).get();
+    if (!emMigrated) {
+      const findBySubj = db.prepare(`SELECT id, cc_email, bcc_email, attachment_2 FROM email_questions WHERE language = ? AND speed = ? AND subject = ? LIMIT 1`);
+      const updStmt = db.prepare(`UPDATE email_questions SET to_email = ?, cc_email = ?, bcc_email = ?, attachment = ?, attachment_2 = ? WHERE id = ?`);
+      const insStmt = db.prepare(`INSERT INTO email_questions (language, speed, to_email, cc_email, bcc_email, subject, message, attachment, attachment_2, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`);
+      for (const eq of STARTER_EMAIL_QUESTIONS) {
+        const existing = findBySubj.get(eq.language, eq.speed, eq.subject);
+        if (!existing && eq.speed === 40) {
+          insStmt.run(eq.language, eq.speed, eq.toEmail, eq.ccEmail || '', eq.bccEmail || '', eq.subject, eq.message, eq.attachment || '', eq.attachment2 || '', now);
+        } else if (existing && eq.speed === 40 && !existing.cc_email && !existing.bcc_email && !existing.attachment_2) {
+          updStmt.run(eq.toEmail, eq.ccEmail || '', eq.bccEmail || '', eq.attachment || '', eq.attachment2 || '', existing.id);
+        }
+      }
+      db.prepare(`UPDATE email_questions SET to_email = 'karale@typingexam.in' WHERE to_email = 'karale@msceia.com'`).run();
+      db.prepare(`UPDATE email_questions SET to_email = 'office@typingexam.in' WHERE to_email = 'office@msceia.com'`).run();
+      db.prepare(`UPDATE email_questions SET to_email = 'josefmumbai@typingexam.in' WHERE to_email = 'josefmumbai@msceia.com'`).run();
+      db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('seed_email_40_cc_bcc_v1', '1')`).run();
+    }
   }
 
   return db;

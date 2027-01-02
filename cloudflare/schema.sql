@@ -124,3 +124,41 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS email_questions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  language TEXT NOT NULL CHECK(language IN ('eng', 'mar', 'hin')),
+  speed INTEGER NOT NULL CHECK(speed IN (30, 40)),
+  to_email TEXT NOT NULL,
+  cc_email TEXT NOT NULL DEFAULT '',
+  bcc_email TEXT NOT NULL DEFAULT '',
+  subject TEXT NOT NULL,
+  message TEXT NOT NULL,
+  attachment TEXT NOT NULL DEFAULT '',
+  attachment_2 TEXT NOT NULL DEFAULT '',
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS email_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  question_id INTEGER,
+  student_id TEXT NOT NULL DEFAULT '',
+  student_name TEXT NOT NULL DEFAULT 'Guest',
+  institute TEXT NOT NULL DEFAULT 'GENERAL',
+  language TEXT NOT NULL,
+  speed INTEGER NOT NULL,
+  to_answer TEXT NOT NULL DEFAULT '',
+  cc_answer TEXT NOT NULL DEFAULT '',
+  bcc_answer TEXT NOT NULL DEFAULT '',
+  subject_answer TEXT NOT NULL DEFAULT '',
+  message_answer TEXT NOT NULL DEFAULT '',
+  attachment_answer TEXT NOT NULL DEFAULT '',
+  attachment_2_answer TEXT NOT NULL DEFAULT '',
+  marks REAL NOT NULL DEFAULT 0,
+  total_marks REAL NOT NULL DEFAULT 5,
+  mistakes INTEGER NOT NULL DEFAULT 0,
+  result_label TEXT NOT NULL,
+  breakdown_json TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);

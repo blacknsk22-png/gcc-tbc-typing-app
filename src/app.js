@@ -23,6 +23,7 @@ import {
   normalizePassageFingerprint
 } from './seed.js';
 import { evaluatePassage } from './diff.js';
+import { evaluateEmail } from './email-data.js';
 import {
   verifyPassword,
   hashPassword,
@@ -2389,12 +2390,235 @@ export function createApp({ dbPath } = {}) {
           return sendJson(res, 200, { ok: true, deletedCount: Number(info.changes || 0) });
         }
 
+        // --- Admin Email Practice Endpoints ---
+        if (method === 'GET' && pathname === '/api/admin/emails') {
+          const language = (urlObj.searchParams.get('language') || '').trim().toLowerCase();
+          const speed = Number(urlObj.searchParams.get('speed') || 0);
+          const clauses = ['1 = 1'];
+          const params = [];
+          if (language && VALID_LANGUAGES.has(language)) {
+            clauses.push('language = ?');
+            params.push(language);
+          }
+          if (speed === 30 || speed === 40) {
+            clauses.push('speed = ?');
+            params.push(speed);
+          }
+          const questions = db
+            .prepare(
+              `SELECT id, language, speed, to_email AS toEmail, cc_email AS ccEmail, bcc_email AS bccEmail,
+                      subject, message, attachment, attachment_2 AS attachment2, is_active AS isActive, created_at AS createdAt
+               FROM email_questions WHERE ${clauses.join(' AND ')} ORDER BY id DESC`
+            )
+            .all(...params);
+          return sendJson(res, 200, { questions });
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/emails') {
+          const body = await readJsonBody(req);
+          const language = String(body.language || '').trim().toLowerCase();
+          const speed = Number(body.speed || 30);
+          const toEmail = String(body.toEmail || '').trim();
+          const ccEmail = String(body.ccEmail || '').trim();
+          const bccEmail = String(body.bccEmail || '').trim();
+          const subject = String(body.subject || '').trim();
+          const message = String(body.message || '').trim();
+          const attachment = String(body.attachment || '').trim();
+          const attachment2 = String(body.attachment2 || '').trim();
+          if (!VALID_LANGUAGES.has(language) || (speed !== 30 && speed !== 40)) {
+            return sendJson(res, 400, { error: 'Valid language (eng/mar/hin) and speed (30/40) required.' });
+          }
+          if (!toEmail || !subject || !message) {
+            return sendJson(res, 400, { error: 'TO email, Subject, and Message are required.' });
+          }
+          const now = new Date().toISOString();
+          const info = db
+            .prepare(
+              `INSERT INTO email_questions (language, speed, to_email, cc_email, bcc_email, subject, message, attachment, attachment_2, is_active, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
+            )
+            .run(language, speed, toEmail, ccEmail, bccEmail, subject, message, attachment, attachment2, now);
+          const id = Number(info.lastInsertRowid || 0);
+          return sendJson(res, 201, {
+            ok: true,
+            id,
+            question: { id, language, speed, toEmail, ccEmail, bccEmail, subject, message, attachment, attachment2, isActive: 1, createdAt: now }
+          });
+        }
+
+        const adminEmailMatch = pathname.match(/^\/api\/admin\/emails\/(\d+)$/);
+        if (adminEmailMatch && method === 'PUT') {
+          const targetId = Number(adminEmailMatch[1]);
+          const body = await readJsonBody(req);
+          const existing = db.prepare('SELECT id FROM email_questions WHERE id = ?').get(targetId);
+          if (!existing) return sendJson(res, 404, { error: 'Email question not found.' });
+          const language = String(body.language || '').trim().toLowerCase();
+          const speed = Number(body.speed || 30);
+          const toEmail = String(body.toEmail || '').trim();
+          const ccEmail = String(body.ccEmail || '').trim();
+          const bccEmail = String(body.bccEmail || '').trim();
+          const subject = String(body.subject || '').trim();
+          const message = String(body.message || '').trim();
+          const attachment = String(body.attachment || '').trim();
+          const attachment2 = String(body.attachment2 || '').trim();
+          const isActive = body.isActive === undefined ? 1 : body.isActive ? 1 : 0;
+          if (!VALID_LANGUAGES.has(language) || (speed !== 30 && speed !== 40) || !toEmail || !subject || !message) {
+            return sendJson(res, 400, { error: 'Valid language, speed, TO email, Subject, and Message are required.' });
+          }
+          db.prepare(
+            `UPDATE email_questions SET language = ?, speed = ?, to_email = ?, cc_email = ?, bcc_email = ?, subject = ?, message = ?, attachment = ?, attachment_2 = ?, is_active = ? WHERE id = ?`
+          ).run(language, speed, toEmail, ccEmail, bccEmail, subject, message, attachment, attachment2, isActive, targetId);
+          return sendJson(res, 200, { ok: true, id: targetId });
+        }
+
+        if (adminEmailMatch && method === 'DELETE') {
+          const targetId = Number(adminEmailMatch[1]);
+          const info = db.prepare('DELETE FROM email_questions WHERE id = ?').run(targetId);
+          if ((info?.changes || 0) === 0) return sendJson(res, 404, { error: 'Email question not found.' });
+          return sendJson(res, 200, { ok: true, deletedCount: Number(info.changes || 0) });
+        }
+
+        if (method === 'GET' && pathname === '/api/admin/email-attempts') {
+          const attempts = db
+            .prepare(
+              `SELECT id, question_id AS questionId, student_id AS studentId, student_name AS studentName,
+                      institute, language, speed, marks, total_marks AS totalMarks, mistakes,
+                      result_label AS resultLabel, attachment_answer AS attachmentAnswer,
+                      attachment_2_answer AS attachment2Answer, created_at AS createdAt
+               FROM email_attempts ORDER BY id DESC LIMIT 300`
+            )
+            .all();
+          return sendJson(res, 200, { attempts });
+        }
+
+        const adminEmailAttemptMatch = pathname.match(/^\/api\/admin\/email-attempts\/(\d+)$/);
+        if (adminEmailAttemptMatch && method === 'DELETE') {
+          const targetId = Number(adminEmailAttemptMatch[1]);
+          const info = db.prepare('DELETE FROM email_attempts WHERE id = ?').run(targetId);
+          if ((info?.changes || 0) === 0) return sendJson(res, 404, { error: 'Email attempt not found.' });
+          return sendJson(res, 200, { ok: true, deletedCount: Number(info.changes || 0) });
+        }
+
         return sendJson(res, 404, { error: 'Admin endpoint not found.' });
       }
 
-      // --- Shared diff module for browser ---
+      // --- Email Practice Public/Student Endpoints ---
+      if (method === 'GET' && pathname === '/api/emails') {
+        const language = (urlObj.searchParams.get('language') || '').trim().toLowerCase();
+        const speed = Number(urlObj.searchParams.get('speed') || 0);
+        const clauses = ['is_active = 1'];
+        const params = [];
+        if (language && VALID_LANGUAGES.has(language)) {
+          clauses.push('language = ?');
+          params.push(language);
+        }
+        if (speed === 30 || speed === 40) {
+          clauses.push('speed = ?');
+          params.push(speed);
+        }
+        const rows = db
+          .prepare(
+            `SELECT id, language, speed, to_email AS toEmail, cc_email AS ccEmail, bcc_email AS bccEmail,
+                    subject, message, attachment, attachment_2 AS attachment2, created_at AS createdAt
+             FROM email_questions
+             WHERE ${clauses.join(' AND ')}
+             ORDER BY id ASC`
+          )
+          .all(...params);
+        const stSess = getStudentSession(db, req);
+        const statusByQ = new Map();
+        if (stSess && stSess.studentId) {
+          const attRows = db
+            .prepare(
+              `SELECT question_id AS questionId, result_label AS resultLabel
+               FROM email_attempts
+               WHERE UPPER(student_id) = ?
+               ORDER BY id ASC`
+            )
+            .all(String(stSess.studentId).toUpperCase());
+          for (const a of attRows) {
+            if (a.questionId) statusByQ.set(Number(a.questionId), String(a.resultLabel || '').toUpperCase());
+          }
+        }
+        return sendJson(res, 200, {
+          questions: rows.map((q) => ({ ...q, attemptStatus: statusByQ.get(Number(q.id)) || '' }))
+        });
+      }
+
+      if (method === 'POST' && pathname === '/api/emails/submit') {
+        const body = await readJsonBody(req);
+        const questionId = Number(body.questionId);
+        if (!Number.isInteger(questionId) || questionId <= 0) {
+          return sendJson(res, 400, { error: 'Valid questionId is required.' });
+        }
+        const q = db
+          .prepare(
+            `SELECT id, language, speed, to_email AS toEmail, cc_email AS ccEmail, bcc_email AS bccEmail,
+                    subject, message, attachment, attachment_2 AS attachment2
+             FROM email_questions WHERE id = ?`
+          )
+          .get(questionId);
+        if (!q) {
+          return sendJson(res, 404, { error: 'Email question not found.' });
+        }
+        const answer = {
+          toEmail: String(body.toEmail ?? ''),
+          ccEmail: String(body.ccEmail ?? ''),
+          bccEmail: String(body.bccEmail ?? ''),
+          subject: String(body.subject ?? ''),
+          message: String(body.message ?? ''),
+          attachment: String(body.attachment ?? ''),
+          attachment2: String(body.attachment2 ?? '')
+        };
+        const sendConfirmed = body.sendConfirmed !== false;
+        const evaluation = evaluateEmail(q, answer, { sendConfirmed });
+        const stSess = getStudentSession(db, req);
+        const studentId = stSess ? String(stSess.studentId || '').toUpperCase() : '';
+        const studentName = stSess ? String(stSess.fullName || 'Student') : 'Guest';
+        const institute = stSess ? String(stSess.instituteId || 'GENERAL') : 'GENERAL';
+        const info = db
+          .prepare(
+            `INSERT INTO email_attempts (
+              question_id, student_id, student_name, institute, language, speed,
+              to_answer, cc_answer, bcc_answer, subject_answer, message_answer,
+              attachment_answer, attachment_2_answer, marks, total_marks, mistakes,
+              result_label, breakdown_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .run(
+            q.id,
+            studentId,
+            studentName,
+            institute,
+            q.language,
+            q.speed,
+            answer.toEmail,
+            answer.ccEmail,
+            answer.bccEmail,
+            answer.subject,
+            answer.message,
+            answer.attachment,
+            answer.attachment2,
+            evaluation.marks,
+            evaluation.totalMarks,
+            evaluation.mistakes,
+            evaluation.resultLabel,
+            JSON.stringify(evaluation.breakdown || {}),
+            new Date().toISOString()
+          );
+        return sendJson(res, 200, {
+          ok: true,
+          attemptId: Number(info.lastInsertRowid || 0),
+          evaluation
+        });
+      }
+
+      // --- Shared modules for browser ---
       if (method === 'GET' && pathname === '/js/diff.js') {
         return sendFile(res, path.resolve(__dirname, './diff.js'));
+      }
+      if (method === 'GET' && pathname === '/js/email-data.js') {
+        return sendFile(res, path.resolve(__dirname, './email-data.js'));
       }
 
       // --- Clean HTML Page Routes ---
@@ -2410,6 +2634,9 @@ export function createApp({ dbPath } = {}) {
         }
         if (pathname === '/practice' || pathname === '/practice/') {
           return sendFile(res, path.join(PUBLIC_DIR, 'practice.html'));
+        }
+        if (pathname === '/email' || pathname === '/email/') {
+          return sendFile(res, path.join(PUBLIC_DIR, 'email.html'));
         }
         if (/^\/(eng|mar|hin)\/(yes|no)\/(30|40|50|60)\/?$/.test(pathname)) {
           return sendFile(res, path.join(PUBLIC_DIR, 'practice.html'));
