@@ -884,6 +884,18 @@ test('Bulk create students from Excel (.xlsx and .csv) with fees, subjects, and 
     });
     const eng30ShortAdv = (await eng30Res.json()).passages.filter((p) => p.wordCount >= 150 && p.wordCount <= 170);
     assert.ok(eng30ShortAdv.length >= 50, `Expected >= 50 eng-30 150-170w passages, got ${eng30ShortAdv.length}`);
+    const eng30All = (await (await fetch(`${app.baseUrl}/api/admin/passages?language=eng&speed=30`, { headers: { Cookie: adminCookie } })).json()).passages;
+    const fiveLetter100 = eng30All.filter((p) => String(p.title).startsWith('5-Letter English #'));
+    assert.equal(fiveLetter100.length, 100, `Expected 100 5-letter eng-30 passages, got ${fiveLetter100.length}`);
+    for (const p of fiveLetter100) {
+      assert.equal(p.wordCount, 210, `${p.title}: expected 210 words, got ${p.wordCount}`);
+      const toks = p.content.trim().split(/\s+/).filter(Boolean);
+      assert.equal(toks.length, 210);
+      for (const tok of toks) {
+        const clean = tok.replace(/^[("'“‘]+|[.,;:!?"')\]”’]+$/g, '');
+        assert.match(clean, /^[A-Za-z]{5}$/, `${p.title}: non-5-letter word "${tok}"`);
+      }
+    }
   } finally {
     await app.close();
   }

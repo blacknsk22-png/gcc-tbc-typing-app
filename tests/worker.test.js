@@ -377,6 +377,9 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     assert.equal(eng30WRes.status, 200);
     const eng30ShortAdvCount = eng30WRes.json.passages.filter((p) => p.wordCount >= 150 && p.wordCount <= 170).length;
     assert.ok(eng30ShortAdvCount >= 50, `Expected >= 50 eng-30 150-170w passages in D1, got ${eng30ShortAdvCount}`);
+    const wFiveLetter = eng30WRes.json.passages.filter((p) => String(p.title).startsWith('5-Letter English #'));
+    assert.equal(wFiveLetter.length, 100, `Expected 100 5-letter eng-30 passages in D1, got ${wFiveLetter.length}`);
+    assert.ok(wFiveLetter.every((p) => p.wordCount === 210));
 
     // 11. Worker D1: Admin Student Results search, filter, single delete, bulk delete & security
     const wStu2Res = await callWorker(d1, '/api/admin/students', {
