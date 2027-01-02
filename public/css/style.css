@@ -1534,3 +1534,99 @@ a:hover {
   border: 1px solid var(--border);
   font-size: 12.5px;
 }
+
+/* Full-width Admin Panel & Properly Arranged Students Table */
+.admin-page-wrap {
+  max-width: min(1600px, 99vw);
+  padding: 12px 10px;
+}
+
+.students-table {
+  width: 100%;
+  font-size: 12.5px;
+}
+
+.students-table th,
+.students-table td {
+  padding: 8px 7px;
+  vertical-align: top;
+  text-align: left;
+}
+
+.students-table th {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.students-table .stu-col-id {
+  min-width: 105px;
+  white-space: nowrap;
+}
+
+.students-table .stu-col-name {
+  min-width: 135px;
+}
+
+.students-table .stu-col-inst {
+  min-width: 82px;
+  white-space: nowrap;
+}
+
+.students-table .stu-col-subjects {
+  min-width: 145px;
+  max-width: 185px;
+}
+
+.students-table .stu-col-time,
+.students-table .stu-col-fees {
+  min-width: 108px;
+  font-size: 12px;
+}
+
+.students-table .stu-col-status {
+  min-width: 112px;
+}
+
+.students-table .stu-col-actions {
+  min-width: 215px;
+  max-width: 250px;
+}
+
+.stu-subjects-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.stu-subjects-wrap .badge {
+  font-size: 10.5px;
+  padding: 2px 6px;
+  line-height: 1.2;
+}
+
+.stu-status-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-start;
+}
+
+.stu-status-stack .badge {
+  font-size: 10.5px;
+  padding: 2px 7px;
+  line-height: 1.25;
+}
+
+.student-actions-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.student-actions-grid .btn-sm {
+  padding: 3px 7px;
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: nowrap;
+}

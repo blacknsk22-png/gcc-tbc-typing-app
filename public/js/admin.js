@@ -418,54 +418,56 @@ async function loadStudents() {
       const devHint = activeSess?.deviceInfo ? ` (${activeSess.deviceInfo}${activeSess.ipAddress ? ' • ' + activeSess.ipAddress : ''})` : '';
       return `
       <tr>
-        <td><strong>${escapeHtml(s.studentId)}</strong></td>
-        <td>
-          <div style="display:flex;align-items:center;gap:8px;">
+        <td class="stu-col-id"><strong>${escapeHtml(s.studentId)}</strong></td>
+        <td class="stu-col-name">
+          <div style="display:flex;align-items:center;gap:6px;">
             ${s.photoData ? `<img class="student-thumb" src="${escapeHtml(s.photoData)}" alt="" />` : ''}
-            <span>${escapeHtml(s.fullName)}</span>
+            <span style="font-weight:600;line-height:1.25;">${escapeHtml(s.fullName)}</span>
           </div>
         </td>
-        <td><span class="badge badge-info">${escapeHtml(s.instituteId)}</span></td>
-        <td>
-          <div class="subject-badges-row" style="margin-top:0;">
+        <td class="stu-col-inst"><span class="badge badge-info" style="font-size:10.5px;">${escapeHtml(s.instituteId)}</span></td>
+        <td class="stu-col-subjects">
+          <div class="stu-subjects-wrap">
             ${(s.subjects || [])
-              .map((code) => `<span class="badge badge-info" style="font-size:11px;">${escapeHtml(formatSubjectLabel(code))}</span>`)
+              .map((code) => `<span class="badge badge-info">${escapeHtml(formatSubjectLabel(code))}</span>`)
               .join('')}
           </div>
         </td>
-        <td>${formatDailyLimitCell(s)}</td>
-        <td>${formatStudentFeeCell(s)}</td>
-        <td>
-          <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start;">
+        <td class="stu-col-time">${formatDailyLimitCell(s)}</td>
+        <td class="stu-col-fees">${formatStudentFeeCell(s)}</td>
+        <td class="stu-col-status">
+          <div class="stu-status-stack">
             <span class="badge ${s.isActive ? 'badge-pass' : 'badge-fail'}">
               ${s.isActive ? 'Active' : 'Blocked'}
             </span>
-            <span class="badge ${isLoggedIn ? 'badge-pass' : 'badge-info'}" style="font-size:11px;" title="${escapeHtml(isLoggedIn ? 'Online' + devHint : 'Not logged in')}">
+            <span class="badge ${isLoggedIn ? 'badge-pass' : 'badge-info'}" title="${escapeHtml(isLoggedIn ? 'Online' + devHint : 'Not logged in')}">
               ${isLoggedIn ? '🟢 Logged In' : 'Offline'}
             </span>
-            <span class="badge ${s.backspaceAllowed !== false ? 'badge-info' : 'badge-fail'}" style="font-size:11px;">
+            <span class="badge ${s.backspaceAllowed !== false ? 'badge-info' : 'badge-fail'}">
               Bksp: ${s.backspaceAllowed !== false ? 'ON' : 'OFF'}
             </span>
-            <span class="badge ${s.isHandicap ? 'badge-fail' : 'badge-info'}" style="font-size:11px;">
-              ${s.isHandicap ? 'Handicap: Yes (10 Min)' : 'Exam: 7 Min'}
+            <span class="badge ${s.isHandicap ? 'badge-fail' : 'badge-info'}">
+              ${s.isHandicap ? 'Handicap: Yes (10m)' : 'Exam: 7m'}
             </span>
           </div>
         </td>
-        <td style="white-space:nowrap;">
-          ${isLoggedIn ? `<button type="button" class="btn btn-sm btn-danger force-logout-stu-btn" data-sid="${escapeHtml(s.studentId)}" title="Is student ko PC se turant logout karein${escapeHtml(devHint)}">⏏ Force Logout</button>` : ''}
-          <button type="button" class="btn btn-sm btn-ghost fees-stu-btn" data-id="${s.id}" title="Fees &amp; Installments">₹ Fees</button>
-          <button type="button" class="btn btn-sm ${s.backspaceAllowed !== false ? 'btn-ghost' : 'btn-primary'} toggle-bksp-btn" data-id="${s.id}" data-bksp="${s.backspaceAllowed !== false ? '1' : '0'}" title="Backspace ON/OFF karein">
-            ${s.backspaceAllowed !== false ? 'Bksp: ON' : 'Bksp: OFF'}
-          </button>
-          <button type="button" class="btn btn-sm ${s.isHandicap ? 'btn-primary' : 'btn-ghost'} toggle-handicap-btn" data-id="${s.id}" data-handicap="${s.isHandicap ? '1' : '0'}" title="Handicap Yes/No (10 Min / 7 Min)">
-            ${s.isHandicap ? 'Handicap: Yes' : 'Handicap: No'}
-          </button>
-          <button type="button" class="btn btn-sm ${s.isActive ? 'btn-ghost' : 'btn-success'} toggle-stu-btn" data-id="${s.id}" data-active="${s.isActive ? '1' : '0'}">
-            ${s.isActive ? 'Block' : 'Unblock'}
-          </button>
-          ${Number(s.dailyUsedSeconds) > 0 && Number(s.dailyAccessMinutes) > 0 ? `<button type="button" class="btn btn-sm btn-ghost reset-time-btn" data-id="${s.id}" title="Aaj ka time reset karein">↻ Reset Time</button>` : ''}
-          <button type="button" class="btn btn-sm btn-primary edit-stu-btn" data-id="${s.id}">Edit</button>
-          <button type="button" class="btn btn-sm btn-danger del-stu-btn" data-id="${s.id}">Delete</button>
+        <td class="stu-col-actions">
+          <div class="student-actions-grid">
+            ${isLoggedIn ? `<button type="button" class="btn btn-sm btn-danger force-logout-stu-btn" data-sid="${escapeHtml(s.studentId)}" title="Is student ko PC se turant logout karein${escapeHtml(devHint)}">⏏ Logout</button>` : ''}
+            <button type="button" class="btn btn-sm btn-primary edit-stu-btn" data-id="${s.id}">Edit</button>
+            <button type="button" class="btn btn-sm btn-ghost fees-stu-btn" data-id="${s.id}" title="Fees &amp; Installments">₹ Fees</button>
+            <button type="button" class="btn btn-sm btn-danger del-stu-btn" data-id="${s.id}">Delete</button>
+            <button type="button" class="btn btn-sm ${s.backspaceAllowed !== false ? 'btn-ghost' : 'btn-primary'} toggle-bksp-btn" data-id="${s.id}" data-bksp="${s.backspaceAllowed !== false ? '1' : '0'}" title="Backspace ON/OFF karein">
+              ${s.backspaceAllowed !== false ? 'Bksp: ON' : 'Bksp: OFF'}
+            </button>
+            <button type="button" class="btn btn-sm ${s.isHandicap ? 'btn-primary' : 'btn-ghost'} toggle-handicap-btn" data-id="${s.id}" data-handicap="${s.isHandicap ? '1' : '0'}" title="Handicap Yes/No (10 Min / 7 Min)">
+              ${s.isHandicap ? 'HC: Yes' : 'HC: No'}
+            </button>
+            <button type="button" class="btn btn-sm ${s.isActive ? 'btn-ghost' : 'btn-success'} toggle-stu-btn" data-id="${s.id}" data-active="${s.isActive ? '1' : '0'}">
+              ${s.isActive ? 'Block' : 'Unblock'}
+            </button>
+            ${Number(s.dailyUsedSeconds) > 0 && Number(s.dailyAccessMinutes) > 0 ? `<button type="button" class="btn btn-sm btn-ghost reset-time-btn" data-id="${s.id}" title="Aaj ka time reset karein">↻ Reset</button>` : ''}
+          </div>
         </td>
       </tr>
     `;

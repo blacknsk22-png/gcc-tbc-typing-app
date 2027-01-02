@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Admin Portal — Developer by SURAJ PRAJAPATI</title>
   <meta name="author" content="SURAJ PRAJAPATI" />
-  <link rel="stylesheet" href="/css/style.css?v=19" />
+  <link rel="stylesheet" href="/css/style.css?v=20" />
 </head>
 <body>
-  <div class="page-wrap">
+  <div class="page-wrap admin-page-wrap">
     <div class="card">
       <div class="card-header">
         <div>
@@ -213,17 +213,17 @@
             </div>
 
             <div class="result-table-wrap">
-              <table class="table table-left">
+              <table class="table table-left students-table">
                 <thead>
                   <tr>
-                    <th>Student ID</th>
-                    <th>Full Name</th>
-                    <th>Institute</th>
-                    <th>Assigned Subjects</th>
-                    <th>Daily Time</th>
-                    <th>Fees</th>
-                    <th>Status</th>
-                    <th>Actions</th>
+                    <th class="stu-col-id">Student ID</th>
+                    <th class="stu-col-name">Full Name</th>
+                    <th class="stu-col-inst">Institute</th>
+                    <th class="stu-col-subjects">Assigned Subjects</th>
+                    <th class="stu-col-time">Daily Time</th>
+                    <th class="stu-col-fees">Fees</th>
+                    <th class="stu-col-status">Status</th>
+                    <th class="stu-col-actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody id="studentsTableBody"></tbody>
@@ -1427,6 +1427,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin.js?v=26"></script>
+  <script type="module" src="/js/admin.js?v=27"></script>
 </body>
 </html>
