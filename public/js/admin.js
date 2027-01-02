@@ -15,6 +15,14 @@ import {
   buildSampleXlsxUint8Array,
   buildSampleCsvText
 } from './excel.js?v=20';
+import {
+  extractPagesFromDocxBuffer,
+  extractPagesFromPdfBuffer,
+  runOcrOnPdfPage,
+  deriveTitleFromPage,
+  validateImportedPassage,
+  normalizeFingerprint
+} from './passage-import.js?v=1';
 
 const loginView = document.getElementById('loginView');
 const dashboardView = document.getElementById('dashboardView');
@@ -61,6 +69,7 @@ function switchTab(tabId) {
     loadAttendance();
   }
   if (tabId === 'loginTimeTab') loadLoginTimeTab();
+  if (tabId === 'importPassagesTab') syncImportGroupDropdown();
   if (tabId === 'noticesTab') loadNotifications();
 }
 
@@ -1171,7 +1180,27 @@ async function loadPassages() {
     const filteredCount = Number.isFinite(Number(data.filteredCount)) ? Number(data.filteredCount) : cachedPassages.length;
 
     document.getElementById('passageCountBadge').textContent = String(totalCount);
+    const dash = data.dashboardStats || {
+      totalLanguages: 3,
+      totalGroups: groupCounts.length,
+      totalPassages: totalCount,
+      englishCount: groupCounts.filter((g) => g.language === 'eng').reduce((a, b) => a + b.count, 0),
+      marathiCount: groupCounts.filter((g) => g.language === 'mar').reduce((a, b) => a + b.count, 0),
+      hindiCount: groupCounts.filter((g) => g.language === 'hin').reduce((a, b) => a + b.count, 0)
+    };
+    const setEl = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val ?? 0);
+    };
+    setEl('pmDashLanguages', dash.totalLanguages);
+    setEl('pmDashGroups', dash.totalGroups);
+    setEl('pmDashTotal', dash.totalPassages);
+    setEl('pmDashEng', dash.englishCount);
+    setEl('pmDashMar', dash.marathiCount);
+    setEl('pmDashHin', dash.hindiCount);
     renderPassageGroupStats(groupCounts, totalCount);
+    renderGroupManagerTable(groupCounts);
+    syncFilterAndImportGroupSelects(groupCounts);
     renderPassageFilterSummary(totalCount, filteredCount);
 
     const tbody = document.getElementById('passagesTableBody');
@@ -1198,6 +1227,7 @@ async function loadPassages() {
           </td>
           <td style="white-space:nowrap;">
             <a class="btn btn-sm btn-ghost" href="practice.html?language=${encodeURIComponent(p.language)}&amp;timed=yes&amp;speed=${p.speed}&amp;passageId=${p.id}" target="_blank">Test</a>
+            <button type="button" class="btn btn-sm ${p.isActive ? 'btn-ghost' : 'btn-success'} toggle-passage-active-btn" data-id="${p.id}" data-active="${p.isActive ? '1' : '0'}">${p.isActive ? 'Disable' : 'Enable'}</button>
             <button type="button" class="btn btn-sm btn-primary edit-btn" data-id="${p.id}">Edit</button>
             <button type="button" class="btn btn-sm btn-danger delete-btn" data-id="${p.id}">Delete</button>
           </td>
@@ -1272,8 +1302,484 @@ document.getElementById('passageGroupSummaryBody')?.addEventListener('click', (e
 document.getElementById('addPassageInGroupBtn')?.addEventListener('click', () => {
   openAddPassageForGroup('');
 });
+document.getElementById('openImportPassagesTabBtn')?.addEventListener('click', () => {
+  switchTab('importPassagesTab');
+});
+
+// --- Dynamic WPM Groups Manager & Enable/Disable Passage ---
+function syncFilterAndImportGroupSelects(groupCounts) {
+  const filterGroupEl = document.getElementById('filterGroup');
+  if (filterGroupEl) {
+    const prev = filterGroupEl.value;
+    filterGroupEl.innerHTML =
+      '<option value="">All Groups</option>' +
+      groupCounts.map((g) => `<option value="${escapeHtml(g.key)}">${escapeHtml(g.label)} (${g.count})</option>`).join('');
+    filterGroupEl.value = groupCounts.some((g) => g.key === prev) ? prev : '';
+  }
+  syncImportGroupDropdown();
+}
+
+function syncImportGroupDropdown() {
+  const lang = document.getElementById('importLangSelect')?.value || 'eng';
+  const sel = document.getElementById('importGroupSelect');
+  if (!sel) return;
+  const matching = (cachedGroupCounts || []).filter((g) => g.language === lang);
+  const fallback = [30, 40, 50, 60].map((sp) => ({
+    key: `${lang}-${sp}`,
+    label: `${LANGUAGE_LABELS[lang] || lang} ${sp} WPM`,
+    language: lang,
+    speed: sp
+  }));
+  const list = matching.length > 0 ? matching : fallback;
+  const prev = sel.value;
+  sel.innerHTML = list.map((g) => `<option value="${escapeHtml(g.key)}" data-speed="${g.speed}">${escapeHtml(g.label)}</option>`).join('');
+  if (list.some((g) => g.key === prev)) sel.value = prev;
+}
+
+function renderGroupManagerTable(groupCounts) {
+  const tbody = document.getElementById('groupManagerTableBody');
+  if (!tbody) return;
+  tbody.innerHTML = (groupCounts || [])
+    .map(
+      (g) => `
+      <tr>
+        <td><code>${escapeHtml(g.key)}</code></td>
+        <td><input type="text" class="form-control grp-label-input" data-id="${g.id || ''}" value="${escapeHtml(g.label)}" style="padding:4px 8px;font-size:12px;" /></td>
+        <td>${escapeHtml(LANGUAGE_LABELS[g.language] || g.language)}</td>
+        <td>${g.speed} WPM</td>
+        <td><strong>${g.count}</strong></td>
+        <td style="white-space:nowrap;">
+          ${g.id ? `<button type="button" class="btn btn-sm btn-primary grp-save-btn" data-id="${g.id}">Save</button>` : ''}
+          ${g.id && g.count === 0 ? `<button type="button" class="btn btn-sm btn-danger grp-del-btn" data-id="${g.id}">Delete</button>` : ''}
+        </td>
+      </tr>
+    `
+    )
+    .join('');
+}
+
+document.getElementById('createGroupForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await apiJson('/api/admin/groups', {
+      method: 'POST',
+      body: JSON.stringify({
+        language: document.getElementById('newGroupLang').value,
+        speed: Number(document.getElementById('newGroupSpeed').value),
+        label: document.getElementById('newGroupLabel').value.trim()
+      })
+    });
+    document.getElementById('newGroupLabel').value = '';
+    showAlert('New WPM Group created!');
+    await loadPassages();
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+document.getElementById('groupManagerTableBody')?.addEventListener('click', async (e) => {
+  const saveBtn = e.target.closest('.grp-save-btn');
+  if (saveBtn) {
+    const id = Number(saveBtn.dataset.id);
+    const input = document.querySelector(`.grp-label-input[data-id="${id}"]`);
+    try {
+      await apiJson(`/api/admin/groups/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ label: input ? input.value.trim() : '' })
+      });
+      showAlert('Group updated.');
+      await loadPassages();
+    } catch (err) {
+      showAlert(err.message, 'error');
+    }
+    return;
+  }
+  const delBtn = e.target.closest('.grp-del-btn');
+  if (delBtn) {
+    const id = Number(delBtn.dataset.id);
+    try {
+      await apiJson(`/api/admin/groups/${id}`, { method: 'DELETE' });
+      showAlert('Empty group deleted.');
+      await loadPassages();
+    } catch (err) {
+      showAlert(err.message, 'error');
+    }
+  }
+});
+
+// --- Word (.docx) & PDF (.pdf) Page-Wise Bulk Import ---
+let importedPagesState = [];
+let importedPdfDoc = null;
+let existingPassageFingerprints = new Set();
+
+function setImportProgress(visible, label = '', pct = 0) {
+  const wrap = document.getElementById('importProgressWrap');
+  const lbl = document.getElementById('importProgressLabel');
+  const bar = document.getElementById('importProgressBar');
+  if (!wrap) return;
+  wrap.style.display = visible ? 'block' : 'none';
+  if (lbl) lbl.textContent = label;
+  if (bar) bar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+}
+
+function showImportReport(html, type = 'success') {
+  const box = document.getElementById('importReportBox');
+  if (!box) return;
+  box.className = `alert alert-${type}`;
+  box.innerHTML = html;
+  box.style.display = 'block';
+}
+
+function revalidateImportedPages() {
+  const lang = document.getElementById('importLangSelect')?.value || 'eng';
+  const seenInBatch = new Set();
+  for (const item of importedPagesState) {
+    const v = validateImportedPassage(item, {
+      language: lang,
+      existingFingerprints: existingPassageFingerprints,
+      seenInBatch
+    });
+    item.status = v.status;
+    item.wordCount = v.wordCount;
+    item.avgWordLength = v.avgWordLength;
+    item.minWordLength = v.minWordLength;
+    item.maxWordLength = v.maxWordLength;
+    item.warnings = v.warnings;
+    item.errors = v.errors;
+    if (typeof item.userToggled !== 'boolean' || !item.userToggled) {
+      item.selected = v.selected;
+    }
+  }
+}
+
+function renderImportPreview() {
+  const section = document.getElementById('importPreviewSection');
+  const tbody = document.getElementById('importPreviewBody');
+  const ocrBtn = document.getElementById('runOcrBtn');
+  const clearBtn = document.getElementById('clearImportPreviewBtn');
+  if (!section || !tbody) return;
+
+  if (importedPagesState.length === 0) {
+    section.style.display = 'none';
+    if (ocrBtn) ocrBtn.style.display = 'none';
+    if (clearBtn) clearBtn.style.display = 'none';
+    return;
+  }
+
+  section.style.display = 'block';
+  if (clearBtn) clearBtn.style.display = 'inline-flex';
+  const scannedCount = importedPagesState.filter((p) => p.status === 'SCANNED').length;
+  if (ocrBtn) {
+    ocrBtn.style.display = scannedCount > 0 && importedPdfDoc ? 'inline-flex' : 'none';
+    ocrBtn.textContent = `🔍 Run OCR on Scanned Pages (${scannedCount})`;
+  }
+
+  const validSel = importedPagesState.filter((p) => p.selected).length;
+  const dupCnt = importedPagesState.filter((p) => p.status === 'DUPLICATE').length;
+  const emptyCnt = importedPagesState.filter((p) => p.status === 'EMPTY').length;
+  const errCnt = importedPagesState.filter((p) => p.status === 'ERROR' || p.status === 'SCANNED').length;
+
+  document.getElementById('impStatPages').textContent = `Pages: ${importedPagesState.length}`;
+  document.getElementById('impStatValid').textContent = `Valid Selected: ${validSel}`;
+  document.getElementById('impStatDup').textContent = `Duplicates: ${dupCnt}`;
+  document.getElementById('impStatEmpty').textContent = `Empty: ${emptyCnt}`;
+  document.getElementById('impStatErr').textContent = `Errors/Scanned: ${errCnt}`;
+
+  const saveBtn = document.getElementById('saveImportedPassagesBtn');
+  if (saveBtn) {
+    saveBtn.disabled = validSel === 0;
+    saveBtn.textContent = `💾 Confirm & Save Selected (${validSel})`;
+  }
+
+  tbody.innerHTML = importedPagesState
+    .map((p, idx) => {
+      let badgeCls = 'badge-pass';
+      if (p.status === 'DUPLICATE' || p.status === 'EMPTY') badgeCls = 'badge-info';
+      else if (p.status === 'ERROR' || p.status === 'SCANNED') badgeCls = 'badge-fail';
+      const msgs = [...(p.errors || []), ...(p.warnings || [])]
+        .map((m) => `<div style="font-size:11px;color:${p.errors?.length ? '#b91c1c' : '#475569'};">${escapeHtml(m)}</div>`)
+        .join('');
+      const snippet = p.text ? p.text.replace(/\s+/g, ' ').slice(0, 110) + (p.text.length > 110 ? '…' : '') : '—';
+      return `
+        <tr>
+          <td><input type="checkbox" class="imp-row-cb" data-idx="${idx}" ${p.selected ? 'checked' : ''} ${p.status === 'EMPTY' ? 'disabled' : ''} /></td>
+          <td><strong>Page ${p.pageNumber}</strong></td>
+          <td><input type="text" class="form-control imp-title-input" data-idx="${idx}" value="${escapeHtml(p.title)}" style="padding:4px 8px;font-size:12px;" /></td>
+          <td style="font-size:11.5px;max-width:260px;">${escapeHtml(snippet)}</td>
+          <td style="white-space:nowrap;"><strong>${p.wordCount}w</strong><br /><small style="color:var(--muted);">avg ${p.avgWordLength} ch</small></td>
+          <td><span class="badge ${badgeCls}">${escapeHtml(p.status)}</span>${msgs}</td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn btn-sm btn-primary imp-edit-btn" data-idx="${idx}">Edit</button>
+            <button type="button" class="btn btn-sm btn-danger imp-del-btn" data-idx="${idx}">Delete</button>
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+document.getElementById('importLangSelect')?.addEventListener('change', () => {
+  syncImportGroupDropdown();
+  if (importedPagesState.length > 0) {
+    for (const p of importedPagesState) p.userToggled = false;
+    revalidateImportedPages();
+    renderImportPreview();
+  }
+});
+
+document.getElementById('parseImportFileBtn')?.addEventListener('click', async () => {
+  const fileInput = document.getElementById('passageImportFile');
+  const file = fileInput?.files?.[0];
+  if (!file) {
+    showImportReport('Please select a Microsoft Word (<code>.docx</code>) or PDF (<code>.pdf</code>) file first.', 'error');
+    return;
+  }
+  const lang = document.getElementById('importLangSelect').value;
+  const groupKey = document.getElementById('importGroupSelect').value;
+  const speed = Number((groupKey.split('-')[1] || 30));
+  const reportBox = document.getElementById('importReportBox');
+  if (reportBox) reportBox.style.display = 'none';
+  importedPdfDoc = null;
+
+  try {
+    setImportProgress(true, 'Loading existing passages for duplicate check…', 10);
+    const existingRes = await apiJson(`/api/admin/passages?language=${encodeURIComponent(lang)}&speed=${speed}`);
+    existingPassageFingerprints = new Set((existingRes.passages || []).map((p) => normalizeFingerprint(p.content)));
+
+    const buf = await file.arrayBuffer();
+    const ext = file.name.toLowerCase().split('.').pop();
+    let extractedPages = [];
+    if (ext === 'docx') {
+      setImportProgress(true, 'Reading Word (.docx) page breaks & Unicode text…', 45);
+      extractedPages = await extractPagesFromDocxBuffer(buf);
+    } else if (ext === 'pdf') {
+      setImportProgress(true, 'Loading PDF reader…', 25);
+      const pdfOut = await extractPagesFromPdfBuffer(buf, ({ current, total }) => {
+        const pct = 25 + Math.round((current / Math.max(1, total)) * 65);
+        setImportProgress(true, `Reading PDF page ${current} / ${total}…`, pct);
+      });
+      extractedPages = pdfOut.pages;
+      importedPdfDoc = pdfOut.pdfDoc;
+    } else {
+      throw new Error('Only .docx (Word) and .pdf files are supported for page-wise bulk import.');
+    }
+
+    importedPagesState = extractedPages.map((pg) => ({
+      pageNumber: pg.pageNumber,
+      title: deriveTitleFromPage(pg.text, pg.pageNumber, file.name),
+      text: pg.text,
+      isScanned: Boolean(pg.isScanned),
+      selected: false,
+      userToggled: false
+    }));
+    revalidateImportedPages();
+    renderImportPreview();
+    setImportProgress(false);
+    showImportReport(
+      `Read <strong>${importedPagesState.length} page(s)</strong> from <code>${escapeHtml(file.name)}</code>. Preview check karke <strong>Confirm &amp; Save Selected</strong> par click karein.`,
+      'success'
+    );
+  } catch (err) {
+    setImportProgress(false);
+    showImportReport(escapeHtml(err.message || 'Failed to parse uploaded file.'), 'error');
+  }
+});
+
+document.getElementById('runOcrBtn')?.addEventListener('click', async () => {
+  if (!importedPdfDoc) return;
+  const lang = document.getElementById('importLangSelect').value;
+  const targets = importedPagesState.filter((p) => p.status === 'SCANNED');
+  if (targets.length === 0) return;
+  const btn = document.getElementById('runOcrBtn');
+  btn.disabled = true;
+  try {
+    for (let i = 0; i < targets.length; i++) {
+      const item = targets[i];
+      setImportProgress(true, `OCR Page ${item.pageNumber} (${i + 1}/${targets.length})…`, Math.round((i / targets.length) * 100));
+      const ocrText = await runOcrOnPdfPage(importedPdfDoc, item.pageNumber, lang, ({ pageNumber, progress }) => {
+        setImportProgress(true, `OCR Page ${pageNumber}: ${progress}%…`, Math.round(((i + progress / 100) / targets.length) * 100));
+      });
+      item.text = ocrText;
+      item.isScanned = false;
+      item.userToggled = false;
+      if (ocrText) item.title = deriveTitleFromPage(ocrText, item.pageNumber, item.title);
+    }
+    revalidateImportedPages();
+    renderImportPreview();
+    setImportProgress(false);
+    showImportReport(`OCR finished for <strong>${targets.length}</strong> scanned PDF page(s). Please review extracted text before saving.`, 'success');
+  } catch (err) {
+    setImportProgress(false);
+    showImportReport(`OCR failed: ${escapeHtml(err.message)}`, 'error');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById('clearImportPreviewBtn')?.addEventListener('click', () => {
+  importedPagesState = [];
+  importedPdfDoc = null;
+  document.getElementById('passageImportFile').value = '';
+  document.getElementById('importReportBox').style.display = 'none';
+  renderImportPreview();
+});
+
+document.getElementById('importSelectAllCb')?.addEventListener('change', (e) => {
+  const checked = e.target.checked;
+  for (const item of importedPagesState) {
+    if (item.status === 'EMPTY') continue;
+    item.selected = checked;
+    item.userToggled = true;
+  }
+  renderImportPreview();
+});
+
+document.getElementById('importPreviewBody')?.addEventListener('change', (e) => {
+  const cb = e.target.closest('.imp-row-cb');
+  if (cb) {
+    const idx = Number(cb.dataset.idx);
+    if (importedPagesState[idx]) {
+      importedPagesState[idx].selected = cb.checked;
+      importedPagesState[idx].userToggled = true;
+      renderImportPreview();
+    }
+  }
+});
+
+document.getElementById('importPreviewBody')?.addEventListener('input', (e) => {
+  const inp = e.target.closest('.imp-title-input');
+  if (inp) {
+    const idx = Number(inp.dataset.idx);
+    if (importedPagesState[idx]) importedPagesState[idx].title = inp.value;
+  }
+});
+
+document.getElementById('importPreviewBody')?.addEventListener('click', (e) => {
+  const delBtn = e.target.closest('.imp-del-btn');
+  if (delBtn) {
+    importedPagesState.splice(Number(delBtn.dataset.idx), 1);
+    revalidateImportedPages();
+    renderImportPreview();
+    return;
+  }
+  const editBtn = e.target.closest('.imp-edit-btn');
+  if (editBtn) {
+    const idx = Number(editBtn.dataset.idx);
+    const item = importedPagesState[idx];
+    if (!item) return;
+    document.getElementById('editImportPageIdx').value = String(idx);
+    document.getElementById('editImportPageTitle').textContent = `Edit Page ${item.pageNumber}`;
+    document.getElementById('editImportTitleInput').value = item.title;
+    document.getElementById('editImportTextInput').value = item.text;
+    document.getElementById('editImportPageModal').classList.remove('hidden');
+  }
+});
+
+function closeEditImportPageModal() {
+  document.getElementById('editImportPageModal')?.classList.add('hidden');
+}
+document.getElementById('closeEditImportPageBtn')?.addEventListener('click', closeEditImportPageModal);
+document.getElementById('cancelEditImportPageBtn')?.addEventListener('click', closeEditImportPageModal);
+document.getElementById('applyEditImportPageBtn')?.addEventListener('click', () => {
+  const idx = Number(document.getElementById('editImportPageIdx').value);
+  const item = importedPagesState[idx];
+  if (item) {
+    item.title = document.getElementById('editImportTitleInput').value.trim() || item.title;
+    item.text = document.getElementById('editImportTextInput').value;
+    item.isScanned = false;
+    item.userToggled = false;
+    revalidateImportedPages();
+    renderImportPreview();
+  }
+  closeEditImportPageModal();
+});
+
+document.getElementById('saveImportedPassagesBtn')?.addEventListener('click', async () => {
+  const selected = importedPagesState.filter((p) => p.selected && p.text.trim().length > 0);
+  if (selected.length === 0) return;
+  const lang = document.getElementById('importLangSelect').value;
+  const groupKey = document.getElementById('importGroupSelect').value;
+  const speed = Number((groupKey.split('-')[1] || 30));
+  const skipDuplicates = Boolean(document.getElementById('importSkipDupCb')?.checked);
+  const btn = document.getElementById('saveImportedPassagesBtn');
+  btn.disabled = true;
+
+  let totalInserted = 0;
+  let totalSkipped = 0;
+  const allErrors = [];
+  const CHUNK_SIZE = 25;
+
+  try {
+    for (let i = 0; i < selected.length; i += CHUNK_SIZE) {
+      const chunk = selected.slice(i, i + CHUNK_SIZE);
+      setImportProgress(
+        true,
+        `Saving passages ${i + 1}–${Math.min(i + CHUNK_SIZE, selected.length)} of ${selected.length}…`,
+        Math.round((i / selected.length) * 100)
+      );
+      const payload = chunk.map((item) => ({
+        title: (item.title || `Passage Page ${item.pageNumber}`).trim(),
+        language: lang,
+        speed,
+        content: item.text,
+        isActive: true
+      }));
+      const res = await apiJson('/api/admin/passages/bulk', {
+        method: 'POST',
+        body: JSON.stringify({ passages: payload, skipDuplicates })
+      });
+      totalInserted += Number(res.inserted || 0);
+      totalSkipped += Number(res.skippedDuplicates || 0);
+      if (Array.isArray(res.errors)) allErrors.push(...res.errors);
+    }
+
+    setImportProgress(false);
+    await Promise.all([loadPassages(), loadCloudStatus()]);
+    importedPagesState = [];
+    importedPdfDoc = null;
+    renderImportPreview();
+    const errHtml =
+      allErrors.length > 0
+        ? `<br /><strong>Errors (${allErrors.length}):</strong> ${allErrors.slice(0, 6).map(escapeHtml).join('; ')}`
+        : '';
+    showImportReport(
+      `<strong>Import Complete!</strong> Saved: <strong>${totalInserted}</strong> &nbsp;|&nbsp; Skipped Duplicates: <strong>${totalSkipped}</strong>${errHtml}`,
+      allErrors.length > 0 ? 'error' : 'success'
+    );
+  } catch (err) {
+    setImportProgress(false);
+    showImportReport(`Import failed: ${escapeHtml(err.message)}`, 'error');
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 document.getElementById('passagesTableBody').addEventListener('click', async (e) => {
+  const toggleActiveBtn = e.target.closest('.toggle-passage-active-btn');
+  if (toggleActiveBtn) {
+    const id = Number(toggleActiveBtn.dataset.id);
+    const p = cachedPassages.find((item) => item.id === id);
+    if (!p) return;
+    const nextActive = toggleActiveBtn.dataset.active !== '1';
+    try {
+      await apiJson(`/api/admin/passages/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          title: p.title,
+          language: p.language,
+          speed: p.speed,
+          content: p.content,
+          isActive: nextActive
+        })
+      });
+      showAlert(`Passage #${id} ${nextActive ? 'enabled' : 'disabled'}.`);
+      await Promise.all([loadPassages(), loadCloudStatus()]);
+    } catch (err) {
+      showAlert(err.message, 'error');
+    }
+    return;
+  }
+
   const editBtn = e.target.closest('.edit-btn');
   if (editBtn) {
     const p = cachedPassages.find((item) => item.id === Number(editBtn.dataset.id));

@@ -549,6 +549,33 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
       body: { instituteId: 'SUMIT', studentId: 'WDEL02', password: 'pass123' }
     });
     assert.equal(wPc2Ok.status, 200);
+
+    // 15. Worker D1: Dynamic WPM groups CRUD & duplicate-safe bulk passage import
+    const wGroups = (await callWorker(d1, '/api/admin/groups', { headers: { 'X-Admin-Token': adminToken } })).json;
+    assert.equal(wGroups.groups.length, 8);
+    assert.equal(wGroups.dashboardStats.totalLanguages, 3);
+    const wAddG = await callWorker(d1, '/api/admin/groups', {
+      method: 'POST',
+      headers: { 'X-Admin-Token': adminToken },
+      body: { language: 'hin', speed: 50, label: 'Hindi 50 WPM' }
+    });
+    assert.equal(wAddG.status, 201);
+    const wGid = wAddG.json.group.id;
+    const wBulk = await callWorker(d1, '/api/admin/passages/bulk', {
+      method: 'POST',
+      headers: { 'X-Admin-Token': adminToken },
+      body: {
+        skipDuplicates: true,
+        passages: [
+          { title: 'W Hin 50 One', language: 'hin', speed: 50, content: '\tहिंदी ५० शब्द प्रति मिनट अभ्यास गद्यांश सुरक्षित युनिकोड।' },
+          { title: 'W Hin 50 Dup', language: 'hin', speed: 50, content: '\tहिंदी ५० शब्द प्रति मिनट अभ्यास गद्यांश सुरक्षित युनिकोड।' }
+        ]
+      }
+    });
+    assert.equal(wBulk.status, 201);
+    assert.equal(wBulk.json.inserted, 1);
+    assert.equal(wBulk.json.skippedDuplicates, 1);
+    assert.equal((await callWorker(d1, `/api/admin/groups/${wGid}`, { method: 'DELETE', headers: { 'X-Admin-Token': adminToken } })).status, 400);
   } finally {
     sqlite.close();
   }

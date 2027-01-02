@@ -36,6 +36,8 @@ import {
   DAILY_TIME_EXPIRED_ERROR,
   parseDeviceInfo,
   extractClientIp,
+  DEFAULT_PASSAGE_GROUPS,
+  normalizePassageFingerprint,
   DEFAULT_SAMARTH_PHOTO,
   DEFAULT_SUMIT_PHOTO
 } from '../src/seed.js';
@@ -154,6 +156,7 @@ const CREATE_TABLE_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS attendance_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, session_token TEXT UNIQUE NOT NULL, student_id TEXT NOT NULL, full_name TEXT NOT NULL, institute_id TEXT NOT NULL, login_date TEXT NOT NULL, login_at TEXT NOT NULL, last_active_at TEXT NOT NULL, logout_at TEXT NOT NULL DEFAULT '', duration_seconds INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'ACTIVE', ip_address TEXT NOT NULL DEFAULT '', device_info TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance_logs(login_date)`,
   `CREATE INDEX IF NOT EXISTS idx_attendance_student ON attendance_logs(student_id)`,
+  `CREATE TABLE IF NOT EXISTS passage_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, group_key TEXT UNIQUE NOT NULL, label TEXT NOT NULL, language TEXT NOT NULL CHECK(language IN ('eng', 'mar', 'hin')), speed INTEGER NOT NULL CHECK(speed IN (30, 40, 50, 60)), is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS passages (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, language TEXT NOT NULL CHECK(language IN ('eng', 'mar', 'hin')), speed INTEGER NOT NULL CHECK(speed IN (30, 40, 50, 60)), content TEXT NOT NULL, word_count INTEGER NOT NULL DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, passage_id INTEGER, passage_title TEXT NOT NULL, student_id TEXT NOT NULL DEFAULT '', student_name TEXT NOT NULL DEFAULT 'Guest', institute TEXT NOT NULL DEFAULT 'GENERAL', language TEXT NOT NULL, speed INTEGER NOT NULL, timed TEXT NOT NULL, elapsed_seconds INTEGER NOT NULL DEFAULT 0, marks INTEGER NOT NULL, total_marks INTEGER NOT NULL DEFAULT 40, mistakes INTEGER NOT NULL DEFAULT 0, gross_wpm INTEGER NOT NULL DEFAULT 0, net_wpm INTEGER NOT NULL DEFAULT 0, accuracy INTEGER NOT NULL DEFAULT 0, result_label TEXT NOT NULL, typed_text TEXT NOT NULL, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
@@ -287,6 +290,13 @@ async function ensureDbReady(db, env) {
         .bind(p.title, p.language, p.speed, p.content, countWords(p.content), now, now)
         .run();
     }
+  }
+
+  for (const g of DEFAULT_PASSAGE_GROUPS) {
+    await db
+      .prepare(`INSERT OR IGNORE INTO passage_groups (group_key, label, language, speed, is_active, created_at) VALUES (?, ?, ?, ?, 1, ?)`)
+      .bind(g.key, g.label, g.language, g.speed, now)
+      .run();
   }
 
   const passagePacks = [
@@ -1498,6 +1508,113 @@ export default {
           }
         }
 
+        const loadGroupStats = async () => {
+          const groupRows =
+            (
+              await db
+                .prepare(
+                  `SELECT id, group_key AS key, label, language, speed, is_active AS isActive, created_at AS createdAt
+                   FROM passage_groups
+                   ORDER BY CASE language WHEN 'eng' THEN 1 WHEN 'mar' THEN 2 ELSE 3 END, speed ASC, id ASC`
+                )
+                .all()
+            ).results || [];
+          const baseGroups = groupRows.length > 0 ? groupRows : DEFAULT_PASSAGE_GROUPS.map((g, i) => ({ id: i + 1, ...g, isActive: 1 }));
+          const rawCounts =
+            (await db.prepare('SELECT language, speed, COUNT(*) AS count FROM passages GROUP BY language, speed').all()).results || [];
+          const countMap = new Map();
+          let totalPassages = 0;
+          let englishCount = 0;
+          let marathiCount = 0;
+          let hindiCount = 0;
+          for (const row of rawCounts) {
+            const c = Number(row.count || 0);
+            countMap.set(`${row.language}-${row.speed}`, c);
+            totalPassages += c;
+            if (row.language === 'eng') englishCount += c;
+            else if (row.language === 'mar') marathiCount += c;
+            else if (row.language === 'hin') hindiCount += c;
+          }
+          const groupCounts = baseGroups.map((g) => ({
+            ...g,
+            isActive: Boolean(g.isActive ?? 1),
+            count: countMap.get(g.key) || 0
+          }));
+          return {
+            groupCounts,
+            dashboardStats: {
+              totalLanguages: 3,
+              totalGroups: groupCounts.length,
+              totalPassages,
+              englishCount,
+              marathiCount,
+              hindiCount
+            }
+          };
+        };
+
+        if (method === 'GET' && pathname === '/api/admin/groups') {
+          const { groupCounts, dashboardStats } = await loadGroupStats();
+          return jsonRes(200, { groups: groupCounts, dashboardStats });
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/groups') {
+          const body = await readJsonBody(request);
+          const language = String(body.language || '').trim().toLowerCase();
+          const speed = Number(body.speed || 0);
+          if (!VALID_LANGUAGES.has(language)) return jsonRes(400, { error: 'Language must be eng, mar, or hin.' });
+          if (!VALID_SPEEDS.has(speed)) return jsonRes(400, { error: 'Speed must be 30, 40, 50, or 60 WPM.' });
+          const key = `${language}-${speed}`;
+          const langLabel = language === 'eng' ? 'English' : language === 'mar' ? 'Marathi' : 'Hindi';
+          const label = String(body.label || `${langLabel} ${speed} WPM`).trim();
+          const existing = await db.prepare('SELECT id FROM passage_groups WHERE group_key = ?').bind(key).first();
+          if (existing) return jsonRes(409, { error: `Group "${key}" already exists.` });
+          const now = new Date().toISOString();
+          const info = await db
+            .prepare(`INSERT INTO passage_groups (group_key, label, language, speed, is_active, created_at) VALUES (?, ?, ?, ?, 1, ?)`)
+            .bind(key, label, language, speed, now)
+            .run();
+          const rowId = Number(info.meta?.last_row_id ?? info.lastInsertRowid);
+          const group = await db
+            .prepare(`SELECT id, group_key AS key, label, language, speed, is_active AS isActive, created_at AS createdAt FROM passage_groups WHERE id = ?`)
+            .bind(rowId)
+            .first();
+          return jsonRes(201, { group });
+        }
+
+        const adminGroupMatch = pathname.match(/^\/api\/admin\/groups\/(\d+)$/);
+        if (adminGroupMatch) {
+          const id = Number(adminGroupMatch[1]);
+          const existing = await db
+            .prepare('SELECT id, group_key AS key, label, language, speed, is_active AS isActive FROM passage_groups WHERE id = ?')
+            .bind(id)
+            .first();
+          if (!existing) return jsonRes(404, { error: 'Group not found.' });
+          if (method === 'PUT') {
+            const body = await readJsonBody(request);
+            const label = String(body.label ?? existing.label).trim() || existing.label;
+            const isActive = body.isActive === undefined ? Number(existing.isActive) : body.isActive ? 1 : 0;
+            await db.prepare('UPDATE passage_groups SET label = ?, is_active = ? WHERE id = ?').bind(label, isActive, id).run();
+            const group = await db
+              .prepare('SELECT id, group_key AS key, label, language, speed, is_active AS isActive, created_at AS createdAt FROM passage_groups WHERE id = ?')
+              .bind(id)
+              .first();
+            return jsonRes(200, { group });
+          }
+          if (method === 'DELETE') {
+            const cntRow = await db
+              .prepare('SELECT COUNT(*) AS cnt FROM passages WHERE language = ? AND speed = ?')
+              .bind(existing.language, existing.speed)
+              .first();
+            const pCount = Number(cntRow?.cnt || 0);
+            if (pCount > 0) {
+              return jsonRes(400, { error: `Cannot delete "${existing.label}" because it still contains ${pCount} passages.` });
+            }
+            await db.prepare('DELETE FROM passage_groups WHERE id = ?').bind(id).run();
+            return jsonRes(200, { ok: true });
+          }
+        }
+
         if (method === 'GET' && pathname === '/api/admin/passages') {
           const groupParam = (urlObj.searchParams.get('group') || '').trim().toLowerCase();
           const languageParam = (urlObj.searchParams.get('language') || '').trim().toLowerCase();
@@ -1506,35 +1623,13 @@ export default {
           const fromDate = (urlObj.searchParams.get('fromDate') || '').trim();
           const toDate = (urlObj.searchParams.get('toDate') || '').trim();
 
-          const PASSAGE_GROUPS = [
-            { key: 'eng-30', label: 'English 30 WPM', language: 'eng', speed: 30 },
-            { key: 'eng-40', label: 'English 40 WPM', language: 'eng', speed: 40 },
-            { key: 'eng-50', label: 'English 50 WPM', language: 'eng', speed: 50 },
-            { key: 'eng-60', label: 'English 60 WPM', language: 'eng', speed: 60 },
-            { key: 'mar-30', label: 'Marathi 30 WPM', language: 'mar', speed: 30 },
-            { key: 'mar-40', label: 'Marathi 40 WPM', language: 'mar', speed: 40 },
-            { key: 'hin-30', label: 'Hindi 30 WPM', language: 'hin', speed: 30 },
-            { key: 'hin-40', label: 'Hindi 40 WPM', language: 'hin', speed: 40 }
-          ];
-
-          const rawCounts =
-            (await db.prepare('SELECT language, speed, COUNT(*) AS count FROM passages GROUP BY language, speed').all()).results || [];
-          const countMap = new Map();
-          let totalCount = 0;
-          for (const row of rawCounts) {
-            const c = Number(row.count || 0);
-            countMap.set(`${row.language}-${row.speed}`, c);
-            totalCount += c;
-          }
-          const groupCounts = PASSAGE_GROUPS.map((g) => ({
-            ...g,
-            count: countMap.get(g.key) || 0
-          }));
+          const { groupCounts, dashboardStats } = await loadGroupStats();
+          const totalCount = dashboardStats.totalPassages;
 
           const clauses = ['1 = 1'];
           const params = [];
           if (groupParam) {
-            const matchedGroup = PASSAGE_GROUPS.find((g) => g.key === groupParam);
+            const matchedGroup = groupCounts.find((g) => g.key === groupParam);
             if (matchedGroup) {
               clauses.push('language = ? AND speed = ?');
               params.push(matchedGroup.language, matchedGroup.speed);
@@ -1579,7 +1674,8 @@ export default {
             passages: rows,
             totalCount,
             filteredCount: rows.length,
-            groupCounts
+            groupCounts,
+            dashboardStats
           });
         }
 
@@ -1604,10 +1700,22 @@ export default {
         if (method === 'POST' && pathname === '/api/admin/passages/bulk') {
           const body = await readJsonBody(request);
           const items = Array.isArray(body.passages) ? body.passages : [];
+          const skipDuplicates = body.skipDuplicates !== false;
           if (items.length === 0) return jsonRes(400, { error: 'Provide a non-empty passages array.' });
+
+          const existingSet = new Set();
+          if (skipDuplicates) {
+            const existingRows = (await db.prepare('SELECT language, speed, content FROM passages').all()).results || [];
+            for (const row of existingRows) {
+              existingSet.add(`${row.language}:${row.speed}:${normalizePassageFingerprint(row.content)}`);
+            }
+          }
+
           const now = new Date().toISOString();
           let inserted = 0;
+          let skippedDuplicates = 0;
           const errors = [];
+          const pending = [];
           for (let idx = 0; idx < items.length; idx++) {
             const validated = validatePassageInput(items[idx] || {});
             if (validated.error) {
@@ -1615,13 +1723,27 @@ export default {
               continue;
             }
             const { title, language, speed, content, wordCount, isActive } = validated.data;
-            await db
-              .prepare(`INSERT INTO passages (title, language, speed, content, word_count, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-              .bind(title, language, speed, content, wordCount, isActive, now, now)
-              .run();
+            const fpKey = `${language}:${speed}:${normalizePassageFingerprint(content)}`;
+            if (skipDuplicates && existingSet.has(fpKey)) {
+              skippedDuplicates++;
+              continue;
+            }
+            existingSet.add(fpKey);
+            pending.push(
+              db
+                .prepare(`INSERT INTO passages (title, language, speed, content, word_count, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+                .bind(title, language, speed, content, wordCount, isActive, now, now)
+            );
             inserted++;
           }
-          return jsonRes(201, { inserted, errors });
+          if (typeof db.batch === 'function') {
+            for (let i = 0; i < pending.length; i += 25) {
+              await db.batch(pending.slice(i, i + 25));
+            }
+          } else {
+            for (const s of pending) await s.run();
+          }
+          return jsonRes(201, { inserted, skippedDuplicates, errors });
         }
 
         const adminPassageMatch = pathname.match(/^\/api\/admin\/passages\/(\d+)$/);

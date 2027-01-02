@@ -25,6 +25,7 @@ import {
   normalizeSubjects,
   parseSubjects,
   countWords,
+  DEFAULT_PASSAGE_GROUPS,
   DEFAULT_SAMARTH_PHOTO,
   DEFAULT_SUMIT_PHOTO
 } from './seed.js';
@@ -181,6 +182,16 @@ export function initDb(dbPath) {
     );
     CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance_logs(login_date);
     CREATE INDEX IF NOT EXISTS idx_attendance_student ON attendance_logs(student_id);
+
+    CREATE TABLE IF NOT EXISTS passage_groups (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      group_key TEXT UNIQUE NOT NULL,
+      label TEXT NOT NULL,
+      language TEXT NOT NULL CHECK(language IN ('eng', 'mar', 'hin')),
+      speed INTEGER NOT NULL CHECK(speed IN (30, 40, 50, 60)),
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    );
   `);
 
   // Safe column migrations if upgrading an existing typing.db file
@@ -336,6 +347,14 @@ export function initDb(dbPath) {
     for (const p of STARTER_PASSAGES) {
       stmt.run(p.title, p.language, p.speed, p.content, countWords(p.content), now, now);
     }
+  }
+
+  const insertGroupStmt = db.prepare(
+    `INSERT OR IGNORE INTO passage_groups (group_key, label, language, speed, is_active, created_at)
+     VALUES (?, ?, ?, ?, 1, ?)`
+  );
+  for (const g of DEFAULT_PASSAGE_GROUPS) {
+    insertGroupStmt.run(g.key, g.label, g.language, g.speed, now);
   }
 
   const passagePacks = [

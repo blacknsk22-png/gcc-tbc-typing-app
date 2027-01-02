@@ -5,6 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { evaluatePassage } from '../src/diff.js';
+import {
+  extractPagesFromDocxXml,
+  validateImportedPassage,
+  normalizeFingerprint
+} from '../public/js/passage-import.js';
 import { typeRemingtonString, typeCdacIsmString } from '../public/js/remington.js';
 import {
   buildSampleXlsxUint8Array,
@@ -1398,6 +1403,128 @@ test('Single PC Login Restriction, Force Logout, Device/IP Tracking & Daily Time
     const att = await (await fetch(`${app.baseUrl}/api/admin/attendance?studentId=SINGLEPC1`, { headers: { Cookie: adminCookie } })).json();
     assert.ok(att.records.some((r) => r.status === 'FORCE_LOGOUT' && r.ipAddress === '103.10.20.30'));
     assert.ok(att.records.some((r) => r.status === 'AUTO_CLOSED' && r.ipAddress === '103.10.20.99'));
+  } finally {
+    await app.close();
+  }
+});
+
+test('Passage Management System: dynamic WPM groups CRUD, dashboard stats, Word (.docx) page-wise XML parser, validator & duplicate-safe bulk import', async () => {
+  // 1. Word (.docx) XML page-wise splitter handles explicit break, pageBreakBefore, lastRenderedPageBreak & Unicode
+  const sampleXml = `
+    <w:document><w:body>
+      <w:p><w:r><w:tab/><w:t>First English speed passage with enough words to pass automatic validation smoothly today.</w:t></w:r></w:p>
+      <w:p><w:r><w:br w:type="page"/></w:r></w:p>
+      <w:p><w:r><w:tab/><w:t>मराठी गती उतारा आणि हिंदी टायपिंग सराव पृष्ठ दोन साठी सुरक्षित युनिकोड मजकूर उपलब्ध आहे.</w:t></w:r></w:p>
+      <w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t>Third page passage separated cleanly via paragraph page break before element for testing.</w:t></w:r></w:p>
+      <w:p><w:r><w:br w:type="page"/></w:r></w:p>
+      <w:p><w:r><w:t>   </w:t></w:r></w:p>
+    </w:body></w:document>
+  `;
+  const pages = extractPagesFromDocxXml(sampleXml);
+  assert.equal(pages.length, 4);
+  assert.ok(pages[0].text.startsWith('\tFirst English'));
+  assert.ok(pages[1].text.includes('मराठी गती उतारा'));
+  assert.ok(pages[2].text.includes('Third page passage'));
+
+  // 2. Validator detects OK, EMPTY, DUPLICATE, language mismatch, multi-passage & scanned PDF
+  const seen = new Set();
+  const dbFp = new Set([normalizeFingerprint(pages[2].text)]);
+  const v1 = validateImportedPassage(pages[0], { language: 'eng', existingFingerprints: dbFp, seenInBatch: seen });
+  assert.equal(v1.status, 'OK');
+  assert.equal(v1.selected, true);
+  assert.ok(v1.wordCount >= 12 && v1.avgWordLength > 0);
+
+  const v2 = validateImportedPassage(pages[1], { language: 'mar', existingFingerprints: dbFp, seenInBatch: seen });
+  assert.equal(v2.status, 'OK');
+
+  const v2Mismatch = validateImportedPassage(pages[1], { language: 'eng', existingFingerprints: new Set(), seenInBatch: new Set() });
+  assert.equal(v2Mismatch.status, 'ERROR');
+
+  const v3Dup = validateImportedPassage(pages[2], { language: 'eng', existingFingerprints: dbFp, seenInBatch: seen });
+  assert.equal(v3Dup.status, 'DUPLICATE');
+  assert.equal(v3Dup.selected, false);
+
+  const v4Empty = validateImportedPassage(pages[3], { language: 'eng', existingFingerprints: dbFp, seenInBatch: seen });
+  assert.equal(v4Empty.status, 'EMPTY');
+
+  const vScan = validateImportedPassage({ pageNumber: 5, text: '', isScanned: true }, { language: 'hin' });
+  assert.equal(vScan.status, 'SCANNED');
+
+  const vMulti = validateImportedPassage(
+    { pageNumber: 6, text: 'Passage 1\nSome sample English text with many words inside.\nPassage 2\nAnother passage on same page.' },
+    { language: 'eng' }
+  );
+  assert.equal(vMulti.status, 'ERROR');
+
+  // 3. Backend dynamic groups CRUD & duplicate-safe bulk import
+  const app = await startTestServer();
+  try {
+    const adminLogin = await fetch(`${app.baseUrl}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'Surajnsk' })
+    });
+    const adminCookie = adminLogin.headers.get('set-cookie').split(';')[0];
+
+    const gList = await (await fetch(`${app.baseUrl}/api/admin/groups`, { headers: { Cookie: adminCookie } })).json();
+    assert.equal(gList.groups.length, 8);
+    assert.equal(gList.dashboardStats.totalLanguages, 3);
+    assert.equal(gList.dashboardStats.totalGroups, 8);
+    assert.ok(gList.dashboardStats.englishCount > 0 && gList.dashboardStats.marathiCount > 0 && gList.dashboardStats.hindiCount > 0);
+
+    // Create custom group mar-50
+    const addG = await fetch(`${app.baseUrl}/api/admin/groups`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ language: 'mar', speed: 50, label: 'Marathi 50 Custom' })
+    });
+    assert.equal(addG.status, 201);
+    const gid = (await addG.json()).group.id;
+
+    // Duplicate group rejected
+    assert.equal(
+      (await fetch(`${app.baseUrl}/api/admin/groups`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+        body: JSON.stringify({ language: 'mar', speed: 50 })
+      })).status,
+      409
+    );
+
+    // Rename group
+    const editG = await fetch(`${app.baseUrl}/api/admin/groups/${gid}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ label: 'Marathi 50 WPM' })
+    });
+    assert.equal(editG.status, 200);
+    assert.equal((await editG.json()).group.label, 'Marathi 50 WPM');
+
+    // Bulk import with duplicate skip
+    const bulk1 = await fetch(`${app.baseUrl}/api/admin/passages/bulk`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({
+        skipDuplicates: true,
+        passages: [
+          { title: 'Bulk Mar 50 One', language: 'mar', speed: 50, content: '\tमराठी ५० गती परीक्षा सराव उतारा क्रमांक एक अचूक युनिकोड मजकूर.' },
+          { title: 'Bulk Mar 50 Dup', language: 'mar', speed: 50, content: '\tमराठी ५० गती परीक्षा सराव उतारा क्रमांक एक अचूक युनिकोड मजकूर.' }
+        ]
+      })
+    });
+    assert.equal(bulk1.status, 201);
+    const b1Json = await bulk1.json();
+    assert.equal(b1Json.inserted, 1);
+    assert.equal(b1Json.skippedDuplicates, 1);
+
+    // Cannot delete non-empty group
+    assert.equal((await fetch(`${app.baseUrl}/api/admin/groups/${gid}`, { method: 'DELETE', headers: { Cookie: adminCookie } })).status, 400);
+
+    // Remove passage, then delete empty group cleanly
+    const pRes = await (await fetch(`${app.baseUrl}/api/admin/passages?group=mar-50`, { headers: { Cookie: adminCookie } })).json();
+    assert.equal(pRes.passages.length, 1);
+    await fetch(`${app.baseUrl}/api/admin/passages/${pRes.passages[0].id}`, { method: 'DELETE', headers: { Cookie: adminCookie } });
+    assert.equal((await fetch(`${app.baseUrl}/api/admin/groups/${gid}`, { method: 'DELETE', headers: { Cookie: adminCookie } })).status, 200);
   } finally {
     await app.close();
   }

@@ -326,6 +326,27 @@ export function extractClientIp(getHeaderFn, fallbackIp = '') {
   return raw;
 }
 
+export const DEFAULT_PASSAGE_GROUPS = [
+  { key: 'eng-30', label: 'English 30 WPM', language: 'eng', speed: 30 },
+  { key: 'eng-40', label: 'English 40 WPM', language: 'eng', speed: 40 },
+  { key: 'eng-50', label: 'English 50 WPM', language: 'eng', speed: 50 },
+  { key: 'eng-60', label: 'English 60 WPM', language: 'eng', speed: 60 },
+  { key: 'mar-30', label: 'Marathi 30 WPM', language: 'mar', speed: 30 },
+  { key: 'mar-40', label: 'Marathi 40 WPM', language: 'mar', speed: 40 },
+  { key: 'hin-30', label: 'Hindi 30 WPM', language: 'hin', speed: 30 },
+  { key: 'hin-40', label: 'Hindi 40 WPM', language: 'hin', speed: 40 }
+];
+
+export function normalizePassageFingerprint(text = '') {
+  return String(text || '')
+    .normalize('NFC')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
 export const DEFAULT_SAMARTH_PHOTO =
   'data:image/svg+xml;utf8,' +
   encodeURIComponent(
