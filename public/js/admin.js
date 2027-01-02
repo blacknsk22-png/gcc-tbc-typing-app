@@ -25,7 +25,9 @@ import {
 } from './passage-import.js?v=1';
 
 const loginView = document.getElementById('loginView');
+const adminDashboardShell = document.getElementById('adminDashboardShell');
 const dashboardView = document.getElementById('dashboardView');
+const REMEMBER_ADMIN_USER_KEY = 'gcctbc_remember_admin_user';
 const logoutBtn = document.getElementById('logoutBtn');
 const loginError = document.getElementById('loginError');
 const loginSuccess = document.getElementById('loginSuccess');
@@ -310,6 +312,7 @@ async function checkAuth() {
   try {
     const me = await apiJson('/api/admin/me');
     loginView.style.display = 'none';
+    if (adminDashboardShell) adminDashboardShell.style.display = 'block';
     dashboardView.style.display = 'block';
     logoutBtn.style.display = 'inline-flex';
     document.getElementById('currentAdminUserLabel').textContent = me.username || 'admin';
@@ -328,9 +331,21 @@ async function checkAuth() {
       }
     }
   } catch {
-    loginView.style.display = 'block';
+    loginView.style.display = 'flex';
+    if (adminDashboardShell) adminDashboardShell.style.display = 'none';
     dashboardView.style.display = 'none';
     logoutBtn.style.display = 'none';
+    try {
+      const savedUser = localStorage.getItem(REMEMBER_ADMIN_USER_KEY) || '';
+      const uEl = document.getElementById('loginUsername');
+      const rEl = document.getElementById('rememberAdminUser');
+      if (savedUser && uEl) {
+        uEl.value = savedUser;
+        if (rEl) rEl.checked = true;
+      }
+    } catch {
+      // ignore storage failures
+    }
   }
 }
 
@@ -338,11 +353,24 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   loginError.style.display = 'none';
   loginSuccess.style.display = 'none';
+  const username = document.getElementById('loginUsername').value.trim();
+  const remChecked = document.getElementById('rememberAdminUser')?.checked;
+  const loginBtn = document.getElementById('adminLoginBtn');
+  try {
+    if (remChecked && username) localStorage.setItem(REMEMBER_ADMIN_USER_KEY, username);
+    else localStorage.removeItem(REMEMBER_ADMIN_USER_KEY);
+  } catch {
+    // ignore storage failures
+  }
+  if (loginBtn) {
+    loginBtn.disabled = true;
+    loginBtn.innerHTML = '<span>SIGNING IN...</span>';
+  }
   try {
     await apiJson('/api/admin/login', {
       method: 'POST',
       body: JSON.stringify({
-        username: document.getElementById('loginUsername').value.trim(),
+        username,
         password: document.getElementById('loginPassword').value
       })
     });
@@ -350,6 +378,11 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
   } catch (err) {
     loginError.textContent = err.message;
     loginError.style.display = 'block';
+  } finally {
+    if (loginBtn) {
+      loginBtn.disabled = false;
+      loginBtn.innerHTML = '<span>LOGIN</span><span class="tp-login-arrow" aria-hidden="true">&#10140;</span>';
+    }
   }
 });
 
