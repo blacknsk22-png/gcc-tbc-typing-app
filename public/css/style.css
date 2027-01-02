@@ -2966,7 +2966,7 @@ tr.passage-row-tested-today td:first-child {
 }
 
 .v2-stats-strip {
-  margin-top: 12px !important;
+  margin-top: 14px !important;
   padding: 8px 14px !important;
   border: 1.5px solid #93c5fd !important;
   background: linear-gradient(90deg, #eff6ff 0%, #dbeafe 100%);
@@ -3071,9 +3071,10 @@ tr.passage-row-tested-today td:first-child {
   border-radius: 999px;
 }
 
-/* Prominent High-Contrast Notification Board (Crisp in BOTH Light & Dark Mode) */
+/* Prominent High-Contrast Notification Board (Full-width, above bottom Developer strip with gap) */
 .v2-bottom-notices {
-  margin-top: 0;
+  margin-top: 22px;
+  margin-bottom: 12px;
   border: 2px solid #2563eb;
   border-radius: 14px;
   background: #0f172a;
