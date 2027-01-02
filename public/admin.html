@@ -788,21 +788,74 @@
 
           <!-- Tab: Student Results -->
           <div id="resultsTab" class="tab-pane" style="display:none;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
-              <h4 style="margin:0;">Recent Practice Submissions</h4>
-              <div style="display:flex;gap:8px;align-items:center;">
-                <select id="filterResultsInst" class="form-control" style="width:auto;padding:6px 10px;font-size:13px;">
-                  <option value="">All Institutes</option>
-                  <option value="SAMARTH">Samarth Institute</option>
-                  <option value="SUMIT">Sumit Institute</option>
-                </select>
-                <button type="button" id="refreshResultsBtn" class="btn btn-sm btn-ghost">↻ Refresh</button>
+            <div class="portlet" style="padding:14px 16px;margin-bottom:14px;background:#f8fbff;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+                <h4 style="margin:0;">Student Practice Results &amp; Delete Management</h4>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                  <button type="button" id="refreshResultsBtn" class="btn btn-sm btn-ghost">↻ Refresh</button>
+                  <button type="button" id="clearResultsFiltersBtn" class="btn btn-sm btn-ghost">Clear Filters</button>
+                </div>
+              </div>
+              <div class="form-row-3" style="margin-bottom:10px;">
+                <div class="form-group" style="margin:0;">
+                  <label for="filterResultsQuery">Search Student Name / Student ID</label>
+                  <input id="filterResultsQuery" class="form-control" type="text" placeholder="e.g. Rahul or SAMARTH101" />
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label for="filterResultsInst">Institute</label>
+                  <select id="filterResultsInst" class="form-control">
+                    <option value="">All Institutes</option>
+                    <option value="SAMARTH">Samarth Institute</option>
+                    <option value="SUMIT">Sumit Institute</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label for="filterResultsLang">Exam Language</label>
+                  <select id="filterResultsLang" class="form-control">
+                    <option value="">All Languages</option>
+                    <option value="eng">English</option>
+                    <option value="mar">Marathi</option>
+                    <option value="hin">Hindi</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-row-3" style="margin-bottom:12px;align-items:end;">
+                <div class="form-group" style="margin:0;">
+                  <label for="filterResultsSpeed">Exam Speed</label>
+                  <select id="filterResultsSpeed" class="form-control">
+                    <option value="">All Speeds</option>
+                    <option value="30">30 WPM</option>
+                    <option value="40">40 WPM</option>
+                    <option value="50">50 WPM</option>
+                    <option value="60">60 WPM</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label for="filterResultsFromDate">From Date</label>
+                  <input id="filterResultsFromDate" class="form-control" type="date" />
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label for="filterResultsToDate">To Date</label>
+                  <input id="filterResultsToDate" class="form-control" type="date" />
+                </div>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;border-top:1px solid var(--border);padding-top:10px;">
+                <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                  <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;font-weight:600;">
+                    <input id="selectAllResultsCb" type="checkbox" />
+                    <span>Select All (Filtered)</span>
+                  </label>
+                  <span id="selectedResultsBadge" class="badge badge-info">Selected: 0</span>
+                  <span id="totalResultsBadge" style="font-size:12px;color:var(--muted);">Showing: 0 results</span>
+                </div>
+                <button type="button" id="bulkDeleteResultsBtn" class="btn btn-sm btn-danger" disabled>🗑 Bulk Delete (0)</button>
               </div>
             </div>
             <div class="result-table-wrap">
               <table class="table table-left">
                 <thead>
                   <tr>
+                    <th style="width:36px;">Sel</th>
                     <th>Institute</th>
                     <th>Student</th>
                     <th>Passage</th>
@@ -811,7 +864,7 @@
                     <th>WPM</th>
                     <th>Result</th>
                     <th>Date</th>
-                    <th>View</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody id="resultsTableBody"></tbody>
@@ -944,6 +997,21 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin.js?v=19"></script>
+  <!-- Delete Student Results Confirmation Modal -->
+  <div id="deleteResultsConfirmModal" class="modal-backdrop hidden">
+    <div class="modal-box" style="max-width:520px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+        <h3 style="margin:0;color:#b42318;" id="delResultsModalTitle">Confirm Delete Result</h3>
+        <button type="button" id="closeDelResultsModalBtn" class="btn btn-sm btn-ghost">✕</button>
+      </div>
+      <div id="delResultsModalBody" style="font-size:14px;line-height:1.5;color:#1f2937;margin-bottom:16px;"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="cancelDeleteResultsBtn" class="btn btn-ghost">Cancel</button>
+        <button type="button" id="confirmDeleteResultsBtn" class="btn btn-danger">Confirm Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/admin.js?v=20"></script>
 </body>
 </html>

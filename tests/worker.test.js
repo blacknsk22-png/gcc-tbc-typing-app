@@ -377,6 +377,85 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     assert.equal(eng30WRes.status, 200);
     const eng30ShortAdvCount = eng30WRes.json.passages.filter((p) => p.wordCount >= 150 && p.wordCount <= 170).length;
     assert.ok(eng30ShortAdvCount >= 50, `Expected >= 50 eng-30 150-170w passages in D1, got ${eng30ShortAdvCount}`);
+
+    // 11. Worker D1: Admin Student Results search, filter, single delete, bulk delete & security
+    const wStu2Res = await callWorker(d1, '/api/admin/students', {
+      method: 'POST',
+      headers: { 'X-Admin-Token': adminToken },
+      body: {
+        instituteId: 'SUMIT',
+        studentId: 'WDEL02',
+        fullName: 'Vikram Shinde',
+        password: 'pass123',
+        subjects: ['eng-40']
+      }
+    });
+    assert.equal(wStu2Res.status, 201);
+    const wStu2Login = await callWorker(d1, '/api/student/login', {
+      method: 'POST',
+      body: { instituteId: 'SUMIT', studentId: 'WDEL02', password: 'pass123' }
+    });
+    const wStu2Token = wStu2Login.json.studentToken;
+
+    const wStu1Relogin = await callWorker(d1, '/api/student/login', {
+      method: 'POST',
+      body: { instituteId: 'SAMARTH', studentId: 'BULKX01', password: 'excel123' }
+    });
+    const wStu1Token = wStu1Relogin.json.studentToken;
+
+    const wEng30 = (await callWorker(d1, '/api/passages?language=eng&speed=30', { headers: { 'X-Student-Token': wStu1Token } })).json.passages[0];
+    const wMar30 = (await callWorker(d1, '/api/passages?language=mar&speed=30', { headers: { 'X-Student-Token': wStu1Token } })).json.passages[0];
+    const wEng40 = (await callWorker(d1, '/api/passages?language=eng&speed=40', { headers: { 'X-Student-Token': wStu2Token } })).json.passages[0];
+
+    const wSubmit = async (tok, passage) => {
+      const r = await callWorker(d1, '/api/attempts', {
+        method: 'POST',
+        headers: { 'X-Student-Token': tok },
+        body: { passageId: passage.id, typedText: passage.content, elapsedSeconds: 90, timed: false }
+      });
+      assert.equal(r.status, 201);
+      return r.json.attemptId;
+    };
+
+    const wa1 = await wSubmit(wStu1Token, wEng30);
+    const wa2 = await wSubmit(wStu1Token, wEng30);
+    const wa3 = await wSubmit(wStu1Token, wMar30);
+    const wa4 = await wSubmit(wStu2Token, wEng40);
+
+    // Unauthenticated & student tokens must be rejected with 401
+    assert.equal((await callWorker(d1, `/api/admin/attempts/${wa1}`, { method: 'DELETE' })).status, 401);
+    assert.equal((await callWorker(d1, '/api/admin/attempts/bulk-delete', { method: 'POST', body: { ids: [wa1, wa2] } })).status, 401);
+    assert.equal((await callWorker(d1, `/api/admin/attempts/${wa1}`, { method: 'DELETE', headers: { 'X-Student-Token': wStu1Token } })).status, 401);
+    assert.equal((await callWorker(d1, '/api/admin/attempts/bulk-delete', { method: 'POST', headers: { 'X-Student-Token': wStu1Token }, body: { ids: [wa1, wa2] } })).status, 401);
+
+    // Filter checks
+    const todayIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    assert.equal((await callWorker(d1, '/api/admin/attempts?q=vikram', { headers: { 'X-Admin-Token': adminToken } })).json.attempts.length, 1);
+    assert.equal((await callWorker(d1, '/api/admin/attempts?instituteId=SAMARTH', { headers: { 'X-Admin-Token': adminToken } })).json.attempts.length, 3);
+    assert.equal((await callWorker(d1, '/api/admin/attempts?language=mar&speed=30', { headers: { 'X-Admin-Token': adminToken } })).json.attempts.length, 1);
+    assert.equal((await callWorker(d1, `/api/admin/attempts?fromDate=${todayIst}&toDate=${todayIst}`, { headers: { 'X-Admin-Token': adminToken } })).json.attempts.length, 4);
+    assert.equal((await callWorker(d1, '/api/admin/attempts?fromDate=2020-01-01&toDate=2020-01-02', { headers: { 'X-Admin-Token': adminToken } })).json.attempts.length, 0);
+
+    // Single delete + 404 repeat
+    const wDel1 = await callWorker(d1, `/api/admin/attempts/${wa1}`, { method: 'DELETE', headers: { 'X-Admin-Token': adminToken } });
+    assert.equal(wDel1.status, 200);
+    assert.equal(wDel1.json.deletedCount, 1);
+    assert.equal((await callWorker(d1, `/api/admin/attempts/${wa1}`, { method: 'DELETE', headers: { 'X-Admin-Token': adminToken } })).status, 404);
+
+    // Bulk delete empty -> 400; valid -> exact count & others preserved
+    assert.equal((await callWorker(d1, '/api/admin/attempts/bulk-delete', { method: 'POST', headers: { 'X-Admin-Token': adminToken }, body: { ids: [] } })).status, 400);
+    const wBulkDel = await callWorker(d1, '/api/admin/attempts/bulk-delete', {
+      method: 'POST',
+      headers: { 'X-Admin-Token': adminToken },
+      body: { ids: [wa2, wa3, wa2] }
+    });
+    assert.equal(wBulkDel.status, 200);
+    assert.equal(wBulkDel.json.deletedCount, 2);
+
+    const wRemaining = (await callWorker(d1, '/api/admin/attempts', { headers: { 'X-Admin-Token': adminToken } })).json.attempts;
+    assert.equal(wRemaining.length, 1);
+    assert.equal(wRemaining[0].id, wa4);
+    assert.equal(wRemaining[0].studentId, 'WDEL02');
   } finally {
     sqlite.close();
   }

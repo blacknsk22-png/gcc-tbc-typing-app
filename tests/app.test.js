@@ -954,3 +954,153 @@ test('Automatic student attendance tracking records login, heartbeat usage, logo
     await app.close();
   }
 });
+
+test('Admin Student Results search, filter, single delete, bulk delete & security enforcement', async () => {
+  const app = await startTestServer();
+  try {
+    const adminLogin = await fetch(`${app.baseUrl}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'Surajnsk' })
+    });
+    const adminCookie = adminLogin.headers.get('set-cookie').split(';')[0];
+
+    // Create students in SAMARTH and SUMIT with distinct subjects
+    const s1Res = await fetch(`${app.baseUrl}/api/admin/students`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({
+        instituteId: 'SAMARTH',
+        studentId: 'DELTEST1',
+        fullName: 'Asha Kulkarni',
+        password: 'pass123',
+        subjects: ['eng-30', 'mar-30']
+      })
+    });
+    assert.equal(s1Res.status, 201);
+
+    const s2Res = await fetch(`${app.baseUrl}/api/admin/students`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({
+        instituteId: 'SUMIT',
+        studentId: 'DELTEST2',
+        fullName: 'Rohan Pawar',
+        password: 'pass123',
+        subjects: ['eng-40']
+      })
+    });
+    assert.equal(s2Res.status, 201);
+
+    const stu1Login = await fetch(`${app.baseUrl}/api/student/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instituteId: 'SAMARTH', studentId: 'DELTEST1', password: 'pass123' })
+    });
+    const stu1Cookie = stu1Login.headers.get('set-cookie').split(';')[0];
+
+    const stu2Login = await fetch(`${app.baseUrl}/api/student/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instituteId: 'SUMIT', studentId: 'DELTEST2', password: 'pass123' })
+    });
+    const stu2Cookie = stu2Login.headers.get('set-cookie').split(';')[0];
+
+    // Grab one passage per language/speed and submit 4 attempts
+    const pEng30 = (await (await fetch(`${app.baseUrl}/api/passages?language=eng&speed=30`, { headers: { Cookie: stu1Cookie } })).json()).passages[0];
+    const pMar30 = (await (await fetch(`${app.baseUrl}/api/passages?language=mar&speed=30`, { headers: { Cookie: stu1Cookie } })).json()).passages[0];
+    const pEng40 = (await (await fetch(`${app.baseUrl}/api/passages?language=eng&speed=40`, { headers: { Cookie: stu2Cookie } })).json()).passages[0];
+
+    const submit = async (cookie, passage, elapsedSeconds = 120) => {
+      const r = await fetch(`${app.baseUrl}/api/attempts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ passageId: passage.id, typedText: passage.content, elapsedSeconds, timed: false })
+      });
+      assert.equal(r.status, 201);
+      return (await r.json()).attemptId;
+    };
+
+    const a1 = await submit(stu1Cookie, pEng30);
+    const a2 = await submit(stu1Cookie, pEng30);
+    const a3 = await submit(stu1Cookie, pMar30);
+    const a4 = await submit(stu2Cookie, pEng40);
+
+    // Security: unauthenticated & student-only requests must get 401
+    assert.equal((await fetch(`${app.baseUrl}/api/admin/attempts/${a1}`, { method: 'DELETE' })).status, 401);
+    assert.equal(
+      (await fetch(`${app.baseUrl}/api/admin/attempts/bulk-delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: [a1, a2] })
+      })).status,
+      401
+    );
+    assert.equal((await fetch(`${app.baseUrl}/api/admin/attempts/${a1}`, { method: 'DELETE', headers: { Cookie: stu1Cookie } })).status, 401);
+    assert.equal(
+      (await fetch(`${app.baseUrl}/api/admin/attempts/bulk-delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: stu1Cookie },
+        body: JSON.stringify({ ids: [a1, a2] })
+      })).status,
+      401
+    );
+
+    // Search & filter checks
+    const todayIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    const allRes = await (await fetch(`${app.baseUrl}/api/admin/attempts`, { headers: { Cookie: adminCookie } })).json();
+    assert.equal(allRes.attempts.length, 4);
+
+    const byName = await (await fetch(`${app.baseUrl}/api/admin/attempts?q=rohan`, { headers: { Cookie: adminCookie } })).json();
+    assert.equal(byName.attempts.length, 1);
+    assert.equal(byName.attempts[0].id, a4);
+
+    const bySid = await (await fetch(`${app.baseUrl}/api/admin/attempts?q=DELTEST1`, { headers: { Cookie: adminCookie } })).json();
+    assert.equal(bySid.attempts.length, 3);
+
+    const byInst = await (await fetch(`${app.baseUrl}/api/admin/attempts?instituteId=SUMIT`, { headers: { Cookie: adminCookie } })).json();
+    assert.equal(byInst.attempts.length, 1);
+
+    const byLangSpeed = await (await fetch(`${app.baseUrl}/api/admin/attempts?language=mar&speed=30`, { headers: { Cookie: adminCookie } })).json();
+    assert.equal(byLangSpeed.attempts.length, 1);
+    assert.equal(byLangSpeed.attempts[0].id, a3);
+
+    const byToday = await (await fetch(`${app.baseUrl}/api/admin/attempts?fromDate=${todayIst}&toDate=${todayIst}`, { headers: { Cookie: adminCookie } })).json();
+    assert.equal(byToday.attempts.length, 4);
+
+    const byPast = await (await fetch(`${app.baseUrl}/api/admin/attempts?fromDate=2020-01-01&toDate=2020-01-02`, { headers: { Cookie: adminCookie } })).json();
+    assert.equal(byPast.attempts.length, 0);
+
+    // Single delete returns 200 once and 404 on repeat
+    const del1 = await fetch(`${app.baseUrl}/api/admin/attempts/${a1}`, { method: 'DELETE', headers: { Cookie: adminCookie } });
+    assert.equal(del1.status, 200);
+    assert.equal((await del1.json()).deletedCount, 1);
+
+    const del1Again = await fetch(`${app.baseUrl}/api/admin/attempts/${a1}`, { method: 'DELETE', headers: { Cookie: adminCookie } });
+    assert.equal(del1Again.status, 404);
+
+    // Bulk delete rejects empty / invalid IDs with 400
+    const badBulk = await fetch(`${app.baseUrl}/api/admin/attempts/bulk-delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ ids: ['bad', -1, 0] })
+    });
+    assert.equal(badBulk.status, 400);
+
+    // Bulk delete removes only selected results (a2, a3), keeping other student's result (a4) intact
+    const bulkDel = await fetch(`${app.baseUrl}/api/admin/attempts/bulk-delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ ids: [a2, a3, a2] })
+    });
+    assert.equal(bulkDel.status, 200);
+    assert.equal((await bulkDel.json()).deletedCount, 2);
+
+    const remaining = await (await fetch(`${app.baseUrl}/api/admin/attempts`, { headers: { Cookie: adminCookie } })).json();
+    assert.equal(remaining.attempts.length, 1);
+    assert.equal(remaining.attempts[0].id, a4);
+    assert.equal(remaining.attempts[0].studentId, 'DELTEST2');
+  } finally {
+    await app.close();
+  }
+});

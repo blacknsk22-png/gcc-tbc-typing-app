@@ -1710,13 +1710,30 @@ export function createApp({ dbPath } = {}) {
 
         if (method === 'GET' && pathname === '/api/admin/attempts') {
           const instituteId = (urlObj.searchParams.get('instituteId') || '').trim().toUpperCase();
+          const q = (urlObj.searchParams.get('q') || '').trim().toLowerCase();
+          const language = (urlObj.searchParams.get('language') || '').trim().toLowerCase();
+          const speed = Number(urlObj.searchParams.get('speed') || 0);
+          const fromDate = (urlObj.searchParams.get('fromDate') || '').trim();
+          const toDate = (urlObj.searchParams.get('toDate') || '').trim();
           const clauses = ['1 = 1'];
           const params = [];
           if (instituteId) {
-            clauses.push('institute = ?');
+            clauses.push('UPPER(institute) = ?');
             params.push(instituteId);
           }
-          const attempts = db
+          if (language && VALID_LANGUAGES.has(language)) {
+            clauses.push('language = ?');
+            params.push(language);
+          }
+          if (VALID_SPEEDS.has(speed)) {
+            clauses.push('speed = ?');
+            params.push(speed);
+          }
+          if (q) {
+            clauses.push('(LOWER(student_name) LIKE ? OR LOWER(student_id) LIKE ? OR LOWER(passage_title) LIKE ?)');
+            params.push(`%${q}%`, `%${q}%`, `%${q}%`);
+          }
+          let attempts = db
             .prepare(
               `SELECT id, passage_id AS passageId, passage_title AS passageTitle,
                       student_id AS studentId, student_name AS studentName, institute, language, speed, timed,
@@ -1726,16 +1743,47 @@ export function createApp({ dbPath } = {}) {
                FROM attempts
                WHERE ${clauses.join(' AND ')}
                ORDER BY id DESC
-               LIMIT 100`
+               LIMIT 1000`
             )
             .all(...params);
+          if (fromDate || toDate) {
+            attempts = attempts.filter((a) => {
+              const ms = Date.parse(a.createdAt || '');
+              if (!Number.isFinite(ms)) return false;
+              const ymd = getIstDateStr(ms);
+              if (fromDate && ymd < fromDate) return false;
+              if (toDate && ymd > toDate) return false;
+              return true;
+            });
+          }
           return sendJson(res, 200, { attempts });
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/attempts/bulk-delete') {
+          const body = await readJsonBody(req);
+          const rawIds = Array.isArray(body.ids) ? body.ids : [];
+          const ids = Array.from(new Set(rawIds.map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0)));
+          if (ids.length === 0) {
+            return sendJson(res, 400, { error: 'Select at least one valid result ID to delete.' });
+          }
+          let deletedCount = 0;
+          for (let i = 0; i < ids.length; i += 50) {
+            const chunk = ids.slice(i, i + 50);
+            const placeholders = chunk.map(() => '?').join(',');
+            const info = db.prepare(`DELETE FROM attempts WHERE id IN (${placeholders})`).run(...chunk);
+            deletedCount += Number(info?.changes || 0);
+          }
+          return sendJson(res, 200, { ok: true, deletedCount });
         }
 
         const adminAttemptMatch = pathname.match(/^\/api\/admin\/attempts\/(\d+)$/);
         if (method === 'DELETE' && adminAttemptMatch) {
-          db.prepare('DELETE FROM attempts WHERE id = ?').run(Number(adminAttemptMatch[1]));
-          return sendJson(res, 200, { ok: true });
+          const targetId = Number(adminAttemptMatch[1]);
+          const info = db.prepare('DELETE FROM attempts WHERE id = ?').run(targetId);
+          if ((info?.changes || 0) === 0) {
+            return sendJson(res, 404, { error: 'Result not found.' });
+          }
+          return sendJson(res, 200, { ok: true, deletedCount: Number(info.changes || 0) });
         }
 
         return sendJson(res, 404, { error: 'Admin endpoint not found.' });

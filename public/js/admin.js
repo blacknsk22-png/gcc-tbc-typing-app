@@ -8,13 +8,13 @@ import {
   compressImageToDataUrl,
   buildOfficialReceiptHtml,
   downloadOfficialReceiptHtml
-} from './common.js?v=19';
+} from './common.js?v=20';
 import {
   parseExcelBufferToRows,
   mapExcelRowsToStudents,
   buildSampleXlsxUint8Array,
   buildSampleCsvText
-} from './excel.js?v=19';
+} from './excel.js?v=20';
 
 const loginView = document.getElementById('loginView');
 const dashboardView = document.getElementById('dashboardView');
@@ -1914,22 +1914,66 @@ document.getElementById('noticesTableBody').addEventListener('click', async (e) 
   }
 });
 
-// --- Results ---
+// --- Results (Search, Filter, Single Delete & Bulk Delete with Confirmation) ---
+let cachedResults = [];
+const selectedResultIds = new Set();
+let pendingDeleteResultIds = [];
+
+function updateResultSelectionUi() {
+  const validIds = new Set(cachedResults.map((r) => r.id));
+  for (const id of Array.from(selectedResultIds)) {
+    if (!validIds.has(id)) selectedResultIds.delete(id);
+  }
+  const count = selectedResultIds.size;
+  const selBadge = document.getElementById('selectedResultsBadge');
+  const totBadge = document.getElementById('totalResultsBadge');
+  const bulkBtn = document.getElementById('bulkDeleteResultsBtn');
+  const selAllCb = document.getElementById('selectAllResultsCb');
+  if (selBadge) selBadge.textContent = `Selected: ${count}`;
+  if (totBadge) totBadge.textContent = `Showing: ${cachedResults.length} results`;
+  if (bulkBtn) {
+    bulkBtn.disabled = count === 0;
+    bulkBtn.textContent = `🗑 Bulk Delete (${count})`;
+  }
+  if (selAllCb) {
+    selAllCb.disabled = cachedResults.length === 0;
+    selAllCb.checked = cachedResults.length > 0 && count === cachedResults.length;
+    selAllCb.indeterminate = count > 0 && count < cachedResults.length;
+  }
+}
+
 async function loadResults() {
   try {
-    const inst = document.getElementById('filterResultsInst').value;
-    const qs = inst ? `?instituteId=${encodeURIComponent(inst)}` : '';
+    const params = new URLSearchParams();
+    const q = (document.getElementById('filterResultsQuery')?.value || '').trim();
+    const inst = document.getElementById('filterResultsInst')?.value || '';
+    const lang = document.getElementById('filterResultsLang')?.value || '';
+    const speed = document.getElementById('filterResultsSpeed')?.value || '';
+    const fromDate = document.getElementById('filterResultsFromDate')?.value || '';
+    const toDate = document.getElementById('filterResultsToDate')?.value || '';
+    if (q) params.set('q', q);
+    if (inst) params.set('instituteId', inst);
+    if (lang) params.set('language', lang);
+    if (speed) params.set('speed', speed);
+    if (fromDate) params.set('fromDate', fromDate);
+    if (toDate) params.set('toDate', toDate);
+
+    const qs = params.toString() ? `?${params.toString()}` : '';
     const data = await apiJson(`/api/admin/attempts${qs}`);
+    cachedResults = data.attempts || [];
+    selectedResultIds.clear();
+    updateResultSelectionUi();
+
     const tbody = document.getElementById('resultsTableBody');
-    const rows = data.attempts || [];
-    if (rows.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted);">No test attempts recorded yet.</td></tr>';
+    if (cachedResults.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--muted);">No test attempts match this filter.</td></tr>';
       return;
     }
-    tbody.innerHTML = rows
+    tbody.innerHTML = cachedResults
       .map(
         (r) => `
         <tr>
+          <td><input type="checkbox" class="result-row-cb" data-id="${r.id}" aria-label="Select result ${r.id}" /></td>
           <td><span class="badge badge-info">${escapeHtml(r.institute)}</span></td>
           <td><strong>${escapeHtml(r.studentName)}</strong> ${r.studentId ? `<small style="color:var(--muted)">(${escapeHtml(r.studentId)})</small>` : ''}</td>
           <td>${escapeHtml(r.passageTitle)}</td>
@@ -1937,8 +1981,11 @@ async function loadResults() {
           <td><strong>${r.marks}</strong> / ${r.totalMarks}</td>
           <td>${r.netWpm} WPM</td>
           <td><span class="badge ${r.resultLabel === 'PASS' ? 'badge-pass' : 'badge-fail'}">${r.resultLabel}</span></td>
-          <td>${new Date(r.createdAt).toLocaleString()}</td>
-          <td><a class="btn btn-sm btn-ghost" href="/result/?id=${r.id}" target="_blank">Open</a></td>
+          <td style="font-size:12px;">${new Date(r.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</td>
+          <td style="white-space:nowrap;">
+            <a class="btn btn-sm btn-ghost" href="/result/?id=${r.id}" target="_blank">Open</a>
+            <button type="button" class="btn btn-sm btn-danger del-result-btn" data-id="${r.id}">Delete</button>
+          </td>
         </tr>
       `
       )
@@ -1948,8 +1995,127 @@ async function loadResults() {
   }
 }
 
+function openDeleteResultsConfirm(ids) {
+  const cleanIds = Array.from(new Set(ids.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n > 0)));
+  if (cleanIds.length === 0) return;
+  pendingDeleteResultIds = cleanIds;
+  const idSet = new Set(cleanIds);
+  const chosen = cachedResults.filter((r) => idSet.has(r.id));
+  const titleEl = document.getElementById('delResultsModalTitle');
+  const bodyEl = document.getElementById('delResultsModalBody');
+  const confirmBtn = document.getElementById('confirmDeleteResultsBtn');
+
+  if (cleanIds.length === 1 && chosen[0]) {
+    const r = chosen[0];
+    titleEl.textContent = 'Confirm Delete Result';
+    bodyEl.innerHTML =
+      `<p style="margin-top:0;">Kya aap is student result ko permanently delete karna chahte hain?</p>` +
+      `<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:10px 12px;font-size:13px;">` +
+      `<strong>${escapeHtml(r.studentName)}</strong>${r.studentId ? ` (${escapeHtml(r.studentId)})` : ''}<br />` +
+      `Passage: ${escapeHtml(r.passageTitle)}<br />` +
+      `Marks: <strong>${r.marks}/${r.totalMarks}</strong> (${escapeHtml(r.resultLabel)}) &nbsp;|&nbsp; ${escapeHtml(LANGUAGE_LABELS[r.language] || r.language)} ${r.speed} WPM` +
+      `</div>`;
+    confirmBtn.textContent = 'Confirm Delete (1)';
+  } else {
+    titleEl.textContent = `Confirm Bulk Delete (${cleanIds.length} Results)`;
+    const preview = chosen
+      .slice(0, 6)
+      .map(
+        (r) =>
+          `<li><strong>${escapeHtml(r.studentName)}</strong>${r.studentId ? ` (${escapeHtml(r.studentId)})` : ''} — ${escapeHtml(r.passageTitle)} (${r.marks}/${r.totalMarks})</li>`
+      )
+      .join('');
+    const more = chosen.length > 6 ? `<div style="font-size:12px;color:var(--muted);margin-top:4px;">...aur ${chosen.length - 6} aur results.</div>` : '';
+    bodyEl.innerHTML =
+      `<p style="margin-top:0;"><strong>${cleanIds.length} रिजल्ट (results)</strong> permanently delete hone wale hain. Kya aap confirm karte hain?</p>` +
+      `<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:10px 12px;font-size:12px;">` +
+      `<ul style="margin:0;padding-left:18px;">${preview}</ul>${more}` +
+      `</div>` +
+      `<p style="margin-bottom:0;font-size:12px;color:#b42318;">Dhyan dein: Delete hone ke baad ye results wapas recover nahi honge. Sirf chune hue results hi delete honge.</p>`;
+    confirmBtn.textContent = `Confirm Delete (${cleanIds.length})`;
+  }
+  document.getElementById('deleteResultsConfirmModal').classList.remove('hidden');
+}
+
+function closeDeleteResultsConfirm() {
+  pendingDeleteResultIds = [];
+  document.getElementById('deleteResultsConfirmModal').classList.add('hidden');
+}
+
+document.getElementById('resultsTableBody')?.addEventListener('change', (e) => {
+  const cb = e.target.closest('.result-row-cb');
+  if (!cb) return;
+  const id = Number(cb.dataset.id);
+  if (cb.checked) selectedResultIds.add(id);
+  else selectedResultIds.delete(id);
+  updateResultSelectionUi();
+});
+
+document.getElementById('resultsTableBody')?.addEventListener('click', (e) => {
+  const delBtn = e.target.closest('.del-result-btn');
+  if (!delBtn) return;
+  openDeleteResultsConfirm([Number(delBtn.dataset.id)]);
+});
+
+document.getElementById('selectAllResultsCb')?.addEventListener('change', (e) => {
+  const checked = e.target.checked;
+  selectedResultIds.clear();
+  document.querySelectorAll('.result-row-cb').forEach((cb) => {
+    cb.checked = checked;
+    if (checked) selectedResultIds.add(Number(cb.dataset.id));
+  });
+  updateResultSelectionUi();
+});
+
+document.getElementById('bulkDeleteResultsBtn')?.addEventListener('click', () => {
+  if (selectedResultIds.size === 0) return;
+  openDeleteResultsConfirm(Array.from(selectedResultIds));
+});
+
+document.getElementById('cancelDeleteResultsBtn')?.addEventListener('click', closeDeleteResultsConfirm);
+document.getElementById('closeDelResultsModalBtn')?.addEventListener('click', closeDeleteResultsConfirm);
+
+document.getElementById('confirmDeleteResultsBtn')?.addEventListener('click', async () => {
+  if (pendingDeleteResultIds.length === 0) return;
+  const ids = [...pendingDeleteResultIds];
+  const btn = document.getElementById('confirmDeleteResultsBtn');
+  btn.disabled = true;
+  try {
+    if (ids.length === 1) {
+      await apiJson(`/api/admin/attempts/${ids[0]}`, { method: 'DELETE' });
+      showAlert('1 student result deleted successfully.');
+    } else {
+      const res = await apiJson('/api/admin/attempts/bulk-delete', {
+        method: 'POST',
+        body: JSON.stringify({ ids })
+      });
+      showAlert(`${res.deletedCount ?? ids.length} student results deleted successfully.`);
+    }
+    closeDeleteResultsConfirm();
+    await loadResults();
+  } catch (err) {
+    showAlert(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+['filterResultsQuery', 'filterResultsInst', 'filterResultsLang', 'filterResultsSpeed', 'filterResultsFromDate', 'filterResultsToDate'].forEach((id) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener(id === 'filterResultsQuery' ? 'input' : 'change', loadResults);
+});
+
 document.getElementById('refreshResultsBtn').addEventListener('click', loadResults);
-document.getElementById('filterResultsInst').addEventListener('change', loadResults);
+document.getElementById('clearResultsFiltersBtn')?.addEventListener('click', () => {
+  document.getElementById('filterResultsQuery').value = '';
+  document.getElementById('filterResultsInst').value = '';
+  document.getElementById('filterResultsLang').value = '';
+  document.getElementById('filterResultsSpeed').value = '';
+  document.getElementById('filterResultsFromDate').value = '';
+  document.getElementById('filterResultsToDate').value = '';
+  loadResults();
+});
 
 // --- Change Admin Password ---
 document.getElementById('passwordForm').addEventListener('submit', async (e) => {
