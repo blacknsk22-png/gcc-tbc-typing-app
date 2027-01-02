@@ -539,13 +539,37 @@ function openPassageDropdown() {
   setTimeout(() => passageDropdownSearch?.focus(), 0);
 }
 
+function getLastPassageStorageKey(lang, speed) {
+  const sid = String(currentStudent?.studentId || 'GUEST').trim().toUpperCase();
+  return `gcctbc_last_pid_${sid}_${lang}_${speed}`;
+}
+
+function pickNextDefaultPassage(list, lastAttemptedId) {
+  if (!Array.isArray(list) || list.length === 0) return null;
+  const lastId = Number(lastAttemptedId || 0);
+  if (lastId > 0) {
+    const idx = list.findIndex((p) => Number(p.id) === lastId);
+    if (idx !== -1) {
+      // Pick the next unattempted passage right after the last practiced one
+      for (let offset = 1; offset <= list.length; offset++) {
+        const cand = list[(idx + offset) % list.length];
+        if (!cand.attemptStatus) return cand;
+      }
+      // If all passages have been attempted at least once, move strictly to the next one
+      return list[(idx + 1) % list.length];
+    }
+  }
+  // No previous attempt found: select first unattempted passage (never Random by default)
+  return list.find((p) => !p.attemptStatus) || list[0];
+}
+
 async function loadPassagesForSelection() {
   const lang = selectedLanguage();
   const speed = speedSelect.value || '30';
   const countBadge = document.getElementById('passageAvailCount');
   cachedPassageOptions = [];
   passageSelect.value = '';
-  if (passageDropdownLabel) passageDropdownLabel.textContent = '🎲 Random Passage';
+  if (passageDropdownLabel) passageDropdownLabel.textContent = 'Loading passages...';
   if (countBadge) countBadge.textContent = 'Loading...';
   renderPassageDropdownOptions('');
   try {
@@ -553,9 +577,32 @@ async function loadPassagesForSelection() {
     passageHighlightEnabled = data.highlightEnabled !== false;
     cachedPassageOptions = data.passages || [];
     if (countBadge) countBadge.textContent = `${cachedPassageOptions.length} passages`;
+
+    let lastPid = Number(data.lastAttemptedPassageId || 0);
+    if (!lastPid) {
+      try {
+        lastPid = Number(localStorage.getItem(getLastPassageStorageKey(lang, speed)) || 0);
+      } catch {
+        lastPid = 0;
+      }
+    }
+
+    const nextPassage = pickNextDefaultPassage(cachedPassageOptions, lastPid);
+    if (nextPassage) {
+      passageSelect.value = String(nextPassage.id);
+      const st = passageHighlightEnabled ? String(nextPassage.attemptStatus || '').toUpperCase() : '';
+      const prefix = st === 'PASS' ? '✓ ' : st === 'FAIL' ? '✗ ' : '';
+      if (passageDropdownLabel) {
+        passageDropdownLabel.textContent = `${prefix}${nextPassage.title} (${nextPassage.wordCount} words)`;
+      }
+    } else {
+      passageSelect.value = '';
+      if (passageDropdownLabel) passageDropdownLabel.textContent = 'No passages available';
+    }
     renderPassageDropdownOptions(passageDropdownSearch?.value || '');
   } catch {
     if (countBadge) countBadge.textContent = '';
+    if (passageDropdownLabel) passageDropdownLabel.textContent = '🎲 Random Passage';
   }
 }
 
@@ -564,6 +611,13 @@ function startPractice() {
   const speed = speedSelect.value || '30';
   const timed = timedSelect.value || 'yes';
   const passageId = passageSelect.value;
+  if (passageId) {
+    try {
+      localStorage.setItem(getLastPassageStorageKey(lang, speed), String(passageId));
+    } catch {
+      // ignore storage errors
+    }
+  }
   const params = new URLSearchParams();
   params.set('language', lang);
   params.set('timed', timed);

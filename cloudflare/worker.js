@@ -925,8 +925,31 @@ export default {
             });
           }
         }
+        let lastAttemptedPassageId = 0;
+        if (activeStudent?.studentId) {
+          const lastRow =
+            language && speed
+              ? await db
+                  .prepare(
+                    `SELECT passage_id AS passageId FROM attempts
+                     WHERE UPPER(student_id) = UPPER(?) AND language = ? AND speed = ? AND passage_id IS NOT NULL
+                     ORDER BY id DESC LIMIT 1`
+                  )
+                  .bind(activeStudent.studentId, language, Number(speed))
+                  .first()
+              : await db
+                  .prepare(
+                    `SELECT passage_id AS passageId FROM attempts
+                     WHERE UPPER(student_id) = UPPER(?) AND passage_id IS NOT NULL
+                     ORDER BY id DESC LIMIT 1`
+                  )
+                  .bind(activeStudent.studentId)
+                  .first();
+          lastAttemptedPassageId = Number(lastRow?.passageId || 0);
+        }
         return jsonRes(200, {
           highlightEnabled,
+          lastAttemptedPassageId,
           passages: filtered.map((p) => {
             const st = statusByPid.get(Number(p.id));
             return {

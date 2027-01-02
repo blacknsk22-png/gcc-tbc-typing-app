@@ -705,8 +705,29 @@ export function createApp({ dbPath } = {}) {
             });
           }
         }
+        let lastAttemptedPassageId = 0;
+        if (studentSession?.studentId) {
+          const lastRow =
+            language && speed
+              ? db
+                  .prepare(
+                    `SELECT passage_id AS passageId FROM attempts
+                     WHERE UPPER(student_id) = UPPER(?) AND language = ? AND speed = ? AND passage_id IS NOT NULL
+                     ORDER BY id DESC LIMIT 1`
+                  )
+                  .get(studentSession.studentId, language, Number(speed))
+              : db
+                  .prepare(
+                    `SELECT passage_id AS passageId FROM attempts
+                     WHERE UPPER(student_id) = UPPER(?) AND passage_id IS NOT NULL
+                     ORDER BY id DESC LIMIT 1`
+                  )
+                  .get(studentSession.studentId);
+          lastAttemptedPassageId = Number(lastRow?.passageId || 0);
+        }
         return sendJson(res, 200, {
           highlightEnabled,
+          lastAttemptedPassageId,
           passages: rows.map((p) => {
             const st = statusByPid.get(Number(p.id));
             return {
