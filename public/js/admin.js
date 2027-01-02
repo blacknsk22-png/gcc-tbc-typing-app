@@ -83,7 +83,7 @@ function switchTab(tabId, { persist = true } = {}) {
   }
   if (tabId === 'loginTimeTab') loadLoginTimeTab();
   if (tabId === 'importPassagesTab') syncImportGroupDropdown();
-  if (tabId === 'noticesTab' || tabId === 'samarthNoticeTab' || tabId === 'sumitNoticeTab') {
+  if (tabId === 'noticesTab') {
     loadNotifications();
   }
 }
@@ -1102,6 +1102,7 @@ async function loadInstitutes() {
   const data = await apiJson('/api/admin/institutes');
   cachedInstitutes = data.institutes || [];
   syncAllInstituteDropdowns();
+  renderNoticeHubUi();
   const grid = document.getElementById('institutesEditorGrid');
   grid.innerHTML = cachedInstitutes
     .map((inst) => {
@@ -3241,21 +3242,140 @@ function renderDedicatedNoticeRows(tbodyId, list, emptyMsg) {
     .join('');
 }
 
-async function loadNotifications() {
-  try {
-    const data = await apiJson('/api/admin/notifications');
-    cachedNotifications = data.notifications || [];
+// --- Unified Dynamic Notifications Hub (All / General + Auto Sub-Tab for Every Institute) ---
+let activeNoticeScope = 'ALL_HUB';
 
-    const samarthList = cachedNotifications.filter((n) => String(n.instituteId || '').toUpperCase() === 'SAMARTH');
-    const sumitList = cachedNotifications.filter((n) => String(n.instituteId || '').toUpperCase() === 'SUMIT');
+function resetDynNoticeForm() {
+  const editEl = document.getElementById('editDynNoticeId');
+  const form = document.getElementById('dynNoticeForm');
+  const activeEl = document.getElementById('dynNoticeActive');
+  const cancelBtn = document.getElementById('cancelDynNoticeEditBtn');
+  if (editEl) editEl.value = '';
+  if (form) form.reset();
+  if (activeEl) activeEl.checked = true;
+  if (cancelBtn) cancelBtn.style.display = 'none';
+  const inst = cachedInstitutes.find((i) => i.id === activeNoticeScope);
+  const saveBtn = document.getElementById('saveDynNoticeBtn');
+  const heading = document.getElementById('dynNoticeFormHeading');
+  if (inst && heading) heading.textContent = `📢 ${inst.name} — Dedicated Notice Panel`;
+  if (inst && saveBtn) saveBtn.textContent = `Send to All ${inst.id} Students`;
+}
 
-    const samBadge = document.getElementById('samarthNoticeCountBadge');
-    const sumBadge = document.getElementById('sumitNoticeCountBadge');
-    if (samBadge) samBadge.textContent = String(samarthList.length);
-    if (sumBadge) sumBadge.textContent = String(sumitList.length);
+function getNoticeCountsFor(scopeKey) {
+  const list =
+    scopeKey === 'ALL_HUB'
+      ? cachedNotifications
+      : cachedNotifications.filter((n) => String(n.instituteId || '').toUpperCase() === scopeKey);
+  const active = list.filter((n) => Boolean(n.isActive)).length;
+  return { total: list.length, active, hidden: list.length - active, list };
+}
 
-    // 1. Existing old Notifications table (kept unchanged)
-    const tbody = document.getElementById('noticesTableBody');
+function renderNoticeHubUi() {
+  if (activeNoticeScope !== 'ALL_HUB' && !cachedInstitutes.some((i) => i.id === activeNoticeScope)) {
+    activeNoticeScope = 'ALL_HUB';
+  }
+
+  const totalBadge = document.getElementById('totalNoticesCountBadge');
+  if (totalBadge) totalBadge.textContent = String(cachedNotifications.length);
+
+  // 1. Tracker Summary Cards (All + every institute dynamically)
+  const trackerGrid = document.getElementById('noticeTrackerGrid');
+  if (trackerGrid) {
+    const allStats = getNoticeCountsFor('ALL_HUB');
+    const allCard = `
+      <button type="button" class="notice-tracker-card ${activeNoticeScope === 'ALL_HUB' ? 'active' : ''}" data-scope="ALL_HUB">
+        <div class="nt-card-title">🌐 All / General</div>
+        <div class="nt-card-counts">
+          <span class="badge badge-pass">Active: ${allStats.active}</span>
+          <span class="badge badge-fail">Hidden: ${allStats.hidden}</span>
+        </div>
+        <div class="nt-card-total">Total: ${allStats.total}</div>
+      </button>
+    `;
+    const instCards = cachedInstitutes
+      .map((inst) => {
+        const st = getNoticeCountsFor(inst.id);
+        return `
+          <button type="button" class="notice-tracker-card ${activeNoticeScope === inst.id ? 'active' : ''}" data-scope="${escapeHtml(inst.id)}">
+            <div class="nt-card-title">📢 ${escapeHtml(inst.name)}</div>
+            <div class="nt-card-counts">
+              <span class="badge badge-pass">Active: ${st.active}</span>
+              <span class="badge badge-fail">Hidden: ${st.hidden}</span>
+            </div>
+            <div class="nt-card-total">ID: ${escapeHtml(inst.id)} • Total: ${st.total}</div>
+          </button>
+        `;
+      })
+      .join('');
+    trackerGrid.innerHTML = allCard + instCards;
+  }
+
+  // 2. Dynamic Sub-Tabs Bar
+  const subTabs = document.getElementById('noticeSubTabs');
+  if (subTabs) {
+    const allCount = cachedNotifications.length;
+    const allTab = `<button type="button" class="notice-subtab ${activeNoticeScope === 'ALL_HUB' ? 'active' : ''}" data-scope="ALL_HUB">🌐 All / General (${allCount})</button>`;
+    const instTabs = cachedInstitutes
+      .map((inst) => {
+        const cnt = getNoticeCountsFor(inst.id).total;
+        const accentCls =
+          inst.id === 'SUMIT' ? 'accent-sumit' : inst.id === 'SAMARTH' ? 'accent-samarth' : 'accent-custom';
+        return `<button type="button" class="notice-subtab ${accentCls} ${activeNoticeScope === inst.id ? 'active' : ''}" data-scope="${escapeHtml(inst.id)}">📢 ${escapeHtml(inst.name)} (${cnt})</button>`;
+      })
+      .join('');
+    subTabs.innerHTML = allTab + instTabs;
+  }
+
+  // 3. Toggle General vs Dynamic Institute Panel
+  const genPanel = document.getElementById('generalNoticePanel');
+  const dynPanel = document.getElementById('dynamicInstNoticePanel');
+  if (activeNoticeScope === 'ALL_HUB') {
+    if (genPanel) genPanel.style.display = 'block';
+    if (dynPanel) dynPanel.style.display = 'none';
+  } else {
+    if (genPanel) genPanel.style.display = 'none';
+    if (dynPanel) dynPanel.style.display = 'block';
+    const inst = cachedInstitutes.find((i) => i.id === activeNoticeScope);
+    if (inst) {
+      const card = document.getElementById('dynNoticeCard');
+      const header = document.getElementById('dynNoticeHeader');
+      const badge = document.getElementById('dynNoticeOnlyBadge');
+      const sub = document.getElementById('dynNoticeSub');
+      const msgLabel = document.getElementById('dynNoticeMsgLabel');
+      const actLabel = document.getElementById('dynNoticeActiveLabel');
+      const privacyNote = document.getElementById('dynNoticePrivacyNote');
+      const isSumit = inst.id === 'SUMIT';
+      if (card) card.className = `portlet inst-notice-panel ${isSumit ? 'inst-notice-panel-sumit' : 'inst-notice-panel-samarth'}`;
+      if (header) header.className = `inst-notice-header ${isSumit ? 'inst-notice-header-sumit' : 'inst-notice-header-samarth'}`;
+      if (badge) {
+        badge.className = `badge ${isSumit ? 'inst-only-badge-sumit' : 'inst-only-badge-samarth'}`;
+        badge.textContent = `${inst.id} STUDENTS ONLY`;
+      }
+      if (sub) {
+        sub.innerHTML = `${escapeHtml(inst.address)} • Yahan se bheja gaya notice <strong>sirf ${escapeHtml(inst.name)}</strong> ke sabhi students ki ID par ek sath dikhega.`;
+      }
+      if (msgLabel) msgLabel.textContent = `Message (Sirf ${inst.id} students ke liye)`;
+      if (actLabel) actLabel.textContent = `Show on ${inst.id} Student Login (Active)`;
+      if (privacyNote) {
+        privacyNote.innerHTML = `<strong>Privacy Guarantee:</strong> Is panel se publish kiye gaye notices <strong>sirf ${escapeHtml(inst.name)} (${escapeHtml(inst.id)})</strong> ke students ko dikhenge — kisi dusre institute ke students ko nahi dikhenge.`;
+      }
+      const editVal = document.getElementById('editDynNoticeId')?.value;
+      if (!editVal) {
+        document.getElementById('dynNoticeFormHeading').textContent = `📢 ${inst.name} — Dedicated Notice Panel`;
+        document.getElementById('saveDynNoticeBtn').textContent = `Send to All ${inst.id} Students`;
+      }
+      const list = getNoticeCountsFor(inst.id).list;
+      renderDedicatedNoticeRows(
+        'dynNoticesBody',
+        list,
+        `Abhi ${inst.name} ke liye koi alag notification nahi hai.`
+      );
+    }
+  }
+
+  // 4. General Table (all notices across every institute)
+  const tbody = document.getElementById('noticesTableBody');
+  if (tbody) {
     if (cachedNotifications.length === 0) {
       tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">Abhi koi class notification nahi hai.</td></tr>';
     } else {
@@ -3278,150 +3398,102 @@ async function loadNotifications() {
         )
         .join('');
     }
+  }
+}
 
-    // 2. Dedicated Samarth Computer Typing Institute table
-    renderDedicatedNoticeRows(
-      'samarthNoticesBody',
-      samarthList,
-      'Abhi Samarth Computer Typing Institute ke liye koi alag notification nahi hai.'
-    );
+function selectNoticeScope(scope) {
+  activeNoticeScope = scope || 'ALL_HUB';
+  resetDynNoticeForm();
+  renderNoticeHubUi();
+}
 
-    // 3. Dedicated Sumit Computer Typing Institute table
-    renderDedicatedNoticeRows(
-      'sumitNoticesBody',
-      sumitList,
-      'Abhi Sumit Computer Typing Institute ke liye koi alag notification nahi hai.'
-    );
+document.getElementById('noticeSubTabs')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.notice-subtab');
+  if (btn) selectNoticeScope(btn.dataset.scope);
+});
+
+document.getElementById('noticeTrackerGrid')?.addEventListener('click', (e) => {
+  const card = e.target.closest('.notice-tracker-card');
+  if (card) selectNoticeScope(card.dataset.scope);
+});
+
+async function loadNotifications() {
+  try {
+    const data = await apiJson('/api/admin/notifications');
+    cachedNotifications = data.notifications || [];
+    renderNoticeHubUi();
   } catch (err) {
     showAlert(err.message, 'error');
   }
 }
 
-function bindDedicatedInstituteNoticePanel({
-  instituteId,
-  label,
-  formId,
-  editIdInput,
-  titleInput,
-  messageInput,
-  activeInput,
-  headingId,
-  saveBtnId,
-  cancelBtnId,
-  tbodyId
-}) {
-  const form = document.getElementById(formId);
-  const tbody = document.getElementById(tbodyId);
-  const cancelBtn = document.getElementById(cancelBtnId);
-  if (!form || !tbody) return;
+document.getElementById('cancelDynNoticeEditBtn')?.addEventListener('click', resetDynNoticeForm);
 
-  const defaultHeading = `📢 ${label} — Dedicated Notice Panel`;
-  const defaultSaveLabel = `Send to All ${instituteId === 'SAMARTH' ? 'Samarth' : 'Sumit'} Students`;
-
-  function resetPanelForm() {
-    document.getElementById(editIdInput).value = '';
-    form.reset();
-    document.getElementById(activeInput).checked = true;
-    document.getElementById(headingId).textContent = defaultHeading;
-    document.getElementById(saveBtnId).textContent = defaultSaveLabel;
-    if (cancelBtn) cancelBtn.style.display = 'none';
+document.getElementById('dynNoticeForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (activeNoticeScope === 'ALL_HUB') return;
+  const editId = document.getElementById('editDynNoticeId').value;
+  const inst = cachedInstitutes.find((i) => i.id === activeNoticeScope);
+  const label = inst ? inst.name : activeNoticeScope;
+  const payload = {
+    instituteId: activeNoticeScope,
+    title: document.getElementById('dynNoticeTitle').value.trim(),
+    message: document.getElementById('dynNoticeMessage').value.trim(),
+    isActive: document.getElementById('dynNoticeActive').checked
+  };
+  try {
+    if (editId) {
+      await apiJson(`/api/admin/notifications/${editId}`, { method: 'PUT', body: JSON.stringify(payload) });
+      showAlert(`${label} notification updated!`);
+    } else {
+      await apiJson('/api/admin/notifications', { method: 'POST', body: JSON.stringify(payload) });
+      showAlert(`Notification published! Sirf ${label} ke sabhi students ko dikhega.`);
+    }
+    resetDynNoticeForm();
+    await loadNotifications();
+  } catch (err) {
+    showAlert(err.message, 'error');
   }
+});
 
-  cancelBtn?.addEventListener('click', resetPanelForm);
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const editId = document.getElementById(editIdInput).value;
-    const payload = {
-      instituteId,
-      title: document.getElementById(titleInput).value.trim(),
-      message: document.getElementById(messageInput).value.trim(),
-      isActive: document.getElementById(activeInput).checked
-    };
+document.getElementById('dynNoticesBody')?.addEventListener('click', async (e) => {
+  const toggleBtn = e.target.closest('.toggle-notice-btn');
+  if (toggleBtn) {
     try {
-      if (editId) {
-        await apiJson(`/api/admin/notifications/${editId}`, { method: 'PUT', body: JSON.stringify(payload) });
-        showAlert(`${label} notification updated!`);
-      } else {
-        await apiJson('/api/admin/notifications', { method: 'POST', body: JSON.stringify(payload) });
-        showAlert(`Notification published! Sirf ${label} ke sabhi students ko login par dikhega.`);
-      }
-      resetPanelForm();
+      await apiJson(`/api/admin/notifications/${Number(toggleBtn.dataset.id)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ isActive: toggleBtn.dataset.active !== '1' })
+      });
       await loadNotifications();
     } catch (err) {
       showAlert(err.message, 'error');
     }
-  });
-
-  tbody.addEventListener('click', async (e) => {
-    const toggleBtn = e.target.closest('.toggle-notice-btn');
-    if (toggleBtn) {
-      try {
-        await apiJson(`/api/admin/notifications/${Number(toggleBtn.dataset.id)}`, {
-          method: 'PUT',
-          body: JSON.stringify({ isActive: toggleBtn.dataset.active !== '1' })
-        });
-        await loadNotifications();
-      } catch (err) {
-        showAlert(err.message, 'error');
-      }
-      return;
+    return;
+  }
+  const editBtn = e.target.closest('.edit-notice-btn');
+  if (editBtn) {
+    const n = cachedNotifications.find((item) => item.id === Number(editBtn.dataset.id));
+    if (!n) return;
+    document.getElementById('editDynNoticeId').value = String(n.id);
+    document.getElementById('dynNoticeTitle').value = n.title;
+    document.getElementById('dynNoticeMessage').value = n.message;
+    document.getElementById('dynNoticeActive').checked = Boolean(n.isActive);
+    document.getElementById('dynNoticeFormHeading').textContent = `Edit ${n.instituteId} Notification #${n.id}`;
+    document.getElementById('saveDynNoticeBtn').textContent = 'Update Notice';
+    document.getElementById('cancelDynNoticeEditBtn').style.display = 'inline-flex';
+    document.getElementById('dynNoticeForm')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  const delBtn = e.target.closest('.del-notice-btn');
+  if (delBtn) {
+    try {
+      await apiJson(`/api/admin/notifications/${Number(delBtn.dataset.id)}`, { method: 'DELETE' });
+      showAlert('Notification deleted.');
+      await loadNotifications();
+    } catch (err) {
+      showAlert(err.message, 'error');
     }
-    const editBtn = e.target.closest('.edit-notice-btn');
-    if (editBtn) {
-      const n = cachedNotifications.find(
-        (item) => item.id === Number(editBtn.dataset.id) && String(item.instituteId || '').toUpperCase() === instituteId
-      );
-      if (!n) return;
-      document.getElementById(editIdInput).value = String(n.id);
-      document.getElementById(titleInput).value = n.title;
-      document.getElementById(messageInput).value = n.message;
-      document.getElementById(activeInput).checked = Boolean(n.isActive);
-      document.getElementById(headingId).textContent = `Edit ${label} Notification #${n.id}`;
-      document.getElementById(saveBtnId).textContent = 'Update Notice';
-      if (cancelBtn) cancelBtn.style.display = 'inline-flex';
-      form.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      return;
-    }
-    const delBtn = e.target.closest('.del-notice-btn');
-    if (delBtn) {
-      try {
-        await apiJson(`/api/admin/notifications/${Number(delBtn.dataset.id)}`, { method: 'DELETE' });
-        showAlert(`${label} notification deleted.`);
-        await loadNotifications();
-      } catch (err) {
-        showAlert(err.message, 'error');
-      }
-    }
-  });
-}
-
-bindDedicatedInstituteNoticePanel({
-  instituteId: 'SAMARTH',
-  label: 'Samarth Computer Typing Institute',
-  formId: 'samarthNoticeForm',
-  editIdInput: 'editSamarthNoticeId',
-  titleInput: 'samarthNoticeTitle',
-  messageInput: 'samarthNoticeMessage',
-  activeInput: 'samarthNoticeActive',
-  headingId: 'samarthNoticeFormHeading',
-  saveBtnId: 'saveSamarthNoticeBtn',
-  cancelBtnId: 'cancelSamarthNoticeEditBtn',
-  tbodyId: 'samarthNoticesBody'
-});
-
-bindDedicatedInstituteNoticePanel({
-  instituteId: 'SUMIT',
-  label: 'Sumit Computer Typing Institute',
-  formId: 'sumitNoticeForm',
-  editIdInput: 'editSumitNoticeId',
-  titleInput: 'sumitNoticeTitle',
-  messageInput: 'sumitNoticeMessage',
-  activeInput: 'sumitNoticeActive',
-  headingId: 'sumitNoticeFormHeading',
-  saveBtnId: 'saveSumitNoticeBtn',
-  cancelBtnId: 'cancelSumitNoticeEditBtn',
-  tbodyId: 'sumitNoticesBody'
+  }
 });
 
 function resetNoticeForm() {

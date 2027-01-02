@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Admin Portal — Developer by SURAJ PRAJAPATI</title>
   <meta name="author" content="SURAJ PRAJAPATI" />
-  <link rel="stylesheet" href="/css/style.css?v=41" />
+  <link rel="stylesheet" href="/css/style.css?v=42" />
 </head>
 <body>
   <!-- Full-Screen Admin Login View (Matches Student Login Wave Design) -->
@@ -227,9 +227,7 @@
             <button type="button" class="tab-btn" data-tab="feesTab">Fees &amp; Receipts</button>
             <button type="button" class="tab-btn" data-tab="attendanceTab">📅 Attendance</button>
             <button type="button" class="tab-btn" data-tab="loginTimeTab">🔐 Login &amp; Time</button>
-            <button type="button" class="tab-btn" data-tab="noticesTab">Notifications</button>
-            <button type="button" class="tab-btn inst-tab-samarth" data-tab="samarthNoticeTab">📢 Samarth Notices (<span id="samarthNoticeCountBadge">0</span>)</button>
-            <button type="button" class="tab-btn inst-tab-sumit" data-tab="sumitNoticeTab">📢 Sumit Notices (<span id="sumitNoticeCountBadge">0</span>)</button>
+            <button type="button" class="tab-btn" data-tab="noticesTab">📢 Notifications (<span id="totalNoticesCountBadge">0</span>)</button>
             <button type="button" class="tab-btn" data-tab="institutesTab">Institutes &amp; Photos</button>
             <button type="button" class="tab-btn" data-tab="passagesTab">Passages (<span id="passageCountBadge">0</span>)</button>
             <button type="button" class="tab-btn" data-tab="importPassagesTab">📄 Word / PDF Import</button>
@@ -741,163 +739,124 @@
             </div>
           </div>
 
-          <!-- Tab: Class Notifications -->
+          <!-- Tab: Unified Notifications Hub (Dynamic Sub-Tabs for Every Institute) -->
           <div id="noticesTab" class="tab-pane" style="display:none;">
-            <div class="portlet" style="padding:16px;margin-bottom:16px;background:#fcfdff;">
-              <h4 id="noticeFormHeading" style="margin-top:0;">📢 Add Class Notification (Student Login par dikhega)</h4>
-              <form id="noticeForm">
-                <input type="hidden" id="editNoticeId" value="" />
-                <div class="form-row-2">
-                  <div class="form-group">
-                    <label for="noticeInstitute">Target Institute</label>
-                    <select id="noticeInstitute" class="form-control">
-                      <option value="ALL">All Institutes (Samarth &amp; Sumit)</option>
-                      <option value="SAMARTH">Samarth Computer Typing Institute</option>
-                      <option value="SUMIT">Sumit Computer Typing Institute</option>
-                    </select>
-                  </div>
-                  <div class="form-group">
-                    <label for="noticeTitle">Notice Title</label>
-                    <input id="noticeTitle" class="form-control" type="text" placeholder="e.g. Exam Form Last Date / Holiday Notice" required />
-                  </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+              <div>
+                <h3 style="margin:0;">📢 Notifications &amp; Institute Tracker</h3>
+                <div style="font-size:12.5px;color:var(--muted);">
+                  Sabhi notifications ek hi jagah se manage aur track karein. Jab bhi aap koi naya institute add karenge, uska alag notification panel yahan automatically ban jayega.
                 </div>
-                <div class="form-group">
-                  <label for="noticeMessage">Message</label>
-                  <textarea id="noticeMessage" class="form-control" rows="3" placeholder="Students ke liye message yahan likhein..." required></textarea>
-                </div>
-                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-                  <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">
-                    <input id="noticeActive" type="checkbox" checked />
-                    <span>Show on Student Login (Active)</span>
-                  </label>
-                  <div style="display:flex;gap:8px;">
-                    <button type="submit" id="saveNoticeBtn" class="btn btn-success">Publish Notice</button>
-                    <button type="button" id="cancelNoticeEditBtn" class="btn btn-ghost" style="display:none;">Cancel</button>
-                  </div>
-                </div>
-              </form>
-            </div>
-
-            <div class="result-table-wrap">
-              <table class="table table-left">
-                <thead>
-                  <tr>
-                    <th>Institute</th>
-                    <th>Title</th>
-                    <th>Message</th>
-                    <th>Status</th>
-                    <th>Updated</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="noticesTableBody"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <!-- Tab: Dedicated Samarth Computer Typing Institute Notifications -->
-          <div id="samarthNoticeTab" class="tab-pane" style="display:none;">
-            <div class="portlet inst-notice-panel inst-notice-panel-samarth">
-              <div class="inst-notice-header inst-notice-header-samarth">
-                <div>
-                  <h4 id="samarthNoticeFormHeading" style="margin:0;">📢 Samarth Computer Typing Institute — Dedicated Notice Panel</h4>
-                  <div class="inst-notice-sub">Ashoknagar, Satpur, Nashik • Yahan se bheja gaya notice <strong>sirf Samarth</strong> ke sabhi students ki ID par ek sath dikhega.</div>
-                </div>
-                <span class="badge inst-only-badge-samarth">SAMARTH STUDENTS ONLY</span>
               </div>
-              <form id="samarthNoticeForm" style="margin-top:12px;">
-                <input type="hidden" id="editSamarthNoticeId" value="" />
-                <div class="form-group">
-                  <label for="samarthNoticeTitle">Notice Title</label>
-                  <input id="samarthNoticeTitle" class="form-control" type="text" placeholder="e.g. Samarth Batch Timing Change / Holiday Notice" required />
-                </div>
-                <div class="form-group">
-                  <label for="samarthNoticeMessage">Message (Sirf Samarth students ke liye)</label>
-                  <textarea id="samarthNoticeMessage" class="form-control" rows="3" placeholder="Samarth Computer Typing Institute ke sabhi students ke liye message yahan likhein..." required></textarea>
-                </div>
-                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-                  <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">
-                    <input id="samarthNoticeActive" type="checkbox" checked />
-                    <span>Show on Samarth Student Login (Active)</span>
-                  </label>
-                  <div style="display:flex;gap:8px;">
-                    <button type="submit" id="saveSamarthNoticeBtn" class="btn btn-primary">Send to All Samarth Students</button>
-                    <button type="button" id="cancelSamarthNoticeEditBtn" class="btn btn-ghost" style="display:none;">Cancel</button>
+            </div>
+
+            <!-- Dynamic Institute-Wise Notification Tracker Cards -->
+            <div id="noticeTrackerGrid" class="notice-tracker-grid"></div>
+
+            <!-- Dynamic Sub-Tabs (All / General + Every Institute) -->
+            <div id="noticeSubTabs" class="notice-subtabs" role="tablist" aria-label="Institute Notification Tabs"></div>
+
+            <!-- Sub-Panel 1: All / General Notifications -->
+            <div id="generalNoticePanel">
+              <div class="portlet" style="padding:16px;margin-bottom:16px;background:#fcfdff;">
+                <h4 id="noticeFormHeading" style="margin-top:0;">📢 Add Class Notification (All Institutes ya Specific Institute)</h4>
+                <form id="noticeForm">
+                  <input type="hidden" id="editNoticeId" value="" />
+                  <div class="form-row-2">
+                    <div class="form-group">
+                      <label for="noticeInstitute">Target Institute</label>
+                      <select id="noticeInstitute" class="form-control">
+                        <option value="ALL">All Institutes</option>
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label for="noticeTitle">Notice Title</label>
+                      <input id="noticeTitle" class="form-control" type="text" placeholder="e.g. Exam Form Last Date / Holiday Notice" required />
+                    </div>
                   </div>
-                </div>
-              </form>
-            </div>
-
-            <div class="alert alert-info" style="font-size:12.5px;margin-bottom:12px;">
-              <strong>Privacy Guarantee:</strong> Is panel se publish kiye gaye notices <strong>sirf Samarth Computer Typing Institute</strong> ke students ko login dashboard par niche clearly dikhenge. <strong>Sumit</strong> students ko ye notices nahi dikhenge.
-            </div>
-
-            <div class="result-table-wrap">
-              <table class="table table-left">
-                <thead>
-                  <tr>
-                    <th>Title</th>
-                    <th>Message</th>
-                    <th>Status</th>
-                    <th>Updated</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="samarthNoticesBody"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <!-- Tab: Dedicated Sumit Computer Typing Institute Notifications -->
-          <div id="sumitNoticeTab" class="tab-pane" style="display:none;">
-            <div class="portlet inst-notice-panel inst-notice-panel-sumit">
-              <div class="inst-notice-header inst-notice-header-sumit">
-                <div>
-                  <h4 id="sumitNoticeFormHeading" style="margin:0;">📢 Sumit Computer Typing Institute — Dedicated Notice Panel</h4>
-                  <div class="inst-notice-sub">Pawan Nagar, Nashik • Yahan se bheja gaya notice <strong>sirf Sumit</strong> ke sabhi students ki ID par ek sath dikhega.</div>
-                </div>
-                <span class="badge inst-only-badge-sumit">SUMIT STUDENTS ONLY</span>
+                  <div class="form-group">
+                    <label for="noticeMessage">Message</label>
+                    <textarea id="noticeMessage" class="form-control" rows="3" placeholder="Students ke liye message yahan likhein..." required></textarea>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">
+                      <input id="noticeActive" type="checkbox" checked />
+                      <span>Show on Student Login (Active)</span>
+                    </label>
+                    <div style="display:flex;gap:8px;">
+                      <button type="submit" id="saveNoticeBtn" class="btn btn-success">Publish Notice</button>
+                      <button type="button" id="cancelNoticeEditBtn" class="btn btn-ghost" style="display:none;">Cancel</button>
+                    </div>
+                  </div>
+                </form>
               </div>
-              <form id="sumitNoticeForm" style="margin-top:12px;">
-                <input type="hidden" id="editSumitNoticeId" value="" />
-                <div class="form-group">
-                  <label for="sumitNoticeTitle">Notice Title</label>
-                  <input id="sumitNoticeTitle" class="form-control" type="text" placeholder="e.g. Sumit Batch Timing Change / Holiday Notice" required />
-                </div>
-                <div class="form-group">
-                  <label for="sumitNoticeMessage">Message (Sirf Sumit students ke liye)</label>
-                  <textarea id="sumitNoticeMessage" class="form-control" rows="3" placeholder="Sumit Computer Typing Institute ke sabhi students ke liye message yahan likhein..." required></textarea>
-                </div>
-                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-                  <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">
-                    <input id="sumitNoticeActive" type="checkbox" checked />
-                    <span>Show on Sumit Student Login (Active)</span>
-                  </label>
-                  <div style="display:flex;gap:8px;">
-                    <button type="submit" id="saveSumitNoticeBtn" class="btn btn-success">Send to All Sumit Students</button>
-                    <button type="button" id="cancelSumitNoticeEditBtn" class="btn btn-ghost" style="display:none;">Cancel</button>
+
+              <div class="result-table-wrap">
+                <table class="table table-left">
+                  <thead>
+                    <tr>
+                      <th>Institute</th>
+                      <th>Title</th>
+                      <th>Message</th>
+                      <th>Status</th>
+                      <th>Updated</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="noticesTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Sub-Panel 2: Dynamic Dedicated Institute Notification Panel (Auto-works for EVERY Institute) -->
+            <div id="dynamicInstNoticePanel" style="display:none;">
+              <div id="dynNoticeCard" class="portlet inst-notice-panel inst-notice-panel-samarth">
+                <div id="dynNoticeHeader" class="inst-notice-header inst-notice-header-samarth">
+                  <div>
+                    <h4 id="dynNoticeFormHeading" style="margin:0;">📢 Dedicated Notice Panel</h4>
+                    <div id="dynNoticeSub" class="inst-notice-sub"></div>
                   </div>
+                  <span id="dynNoticeOnlyBadge" class="badge inst-only-badge-samarth">STUDENTS ONLY</span>
                 </div>
-              </form>
-            </div>
+                <form id="dynNoticeForm" style="margin-top:12px;">
+                  <input type="hidden" id="editDynNoticeId" value="" />
+                  <div class="form-group">
+                    <label for="dynNoticeTitle">Notice Title</label>
+                    <input id="dynNoticeTitle" class="form-control" type="text" placeholder="e.g. Batch Timing Change / Holiday Notice" required />
+                  </div>
+                  <div class="form-group">
+                    <label id="dynNoticeMsgLabel" for="dynNoticeMessage">Message</label>
+                    <textarea id="dynNoticeMessage" class="form-control" rows="3" placeholder="Is institute ke sabhi students ke liye message yahan likhein..." required></textarea>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">
+                      <input id="dynNoticeActive" type="checkbox" checked />
+                      <span id="dynNoticeActiveLabel">Show on Student Login (Active)</span>
+                    </label>
+                    <div style="display:flex;gap:8px;">
+                      <button type="submit" id="saveDynNoticeBtn" class="btn btn-primary">Send Notice</button>
+                      <button type="button" id="cancelDynNoticeEditBtn" class="btn btn-ghost" style="display:none;">Cancel</button>
+                    </div>
+                  </div>
+                </form>
+              </div>
 
-            <div class="alert alert-info" style="font-size:12.5px;margin-bottom:12px;background:#ecfdf5;border-color:#a7f3d0;color:#065f46;">
-              <strong>Privacy Guarantee:</strong> Is panel se publish kiye gaye notices <strong>sirf Sumit Computer Typing Institute</strong> ke students ko login dashboard par niche clearly dikhenge. <strong>Samarth</strong> students ko ye notices nahi dikhenge.
-            </div>
+              <div id="dynNoticePrivacyNote" class="alert alert-info" style="font-size:12.5px;margin-bottom:12px;"></div>
 
-            <div class="result-table-wrap">
-              <table class="table table-left">
-                <thead>
-                  <tr>
-                    <th>Title</th>
-                    <th>Message</th>
-                    <th>Status</th>
-                    <th>Updated</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="sumitNoticesBody"></tbody>
-              </table>
+              <div class="result-table-wrap">
+                <table class="table table-left">
+                  <thead>
+                    <tr>
+                      <th>Title</th>
+                      <th>Message</th>
+                      <th>Status</th>
+                      <th>Updated</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dynNoticesBody"></tbody>
+                </table>
+              </div>
             </div>
           </div>
 
@@ -1723,6 +1682,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/admin.js?v=38"></script>
+  <script type="module" src="/js/admin.js?v=39"></script>
 </body>
 </html>
