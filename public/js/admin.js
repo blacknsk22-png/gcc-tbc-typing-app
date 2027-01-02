@@ -70,7 +70,9 @@ function switchTab(tabId) {
   }
   if (tabId === 'loginTimeTab') loadLoginTimeTab();
   if (tabId === 'importPassagesTab') syncImportGroupDropdown();
-  if (tabId === 'noticesTab') loadNotifications();
+  if (tabId === 'noticesTab' || tabId === 'samarthNoticeTab' || tabId === 'sumitNoticeTab') {
+    loadNotifications();
+  }
 }
 
 document.querySelectorAll('.tab-btn').forEach((btn) => {
@@ -2870,38 +2872,215 @@ document.getElementById('printAttPdfBtn')?.addEventListener('click', () => {
   }, 150);
 });
 
-// --- Class Notifications CRUD ---
+// --- Class Notifications CRUD (Old General Panel + Dedicated Samarth & Sumit Panels) ---
+function renderDedicatedNoticeRows(tbodyId, list, emptyMsg) {
+  const tbody = document.getElementById(tbodyId);
+  if (!tbody) return;
+  if (list.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:16px;">${escapeHtml(emptyMsg)}</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = list
+    .map(
+      (n) => `
+      <tr>
+        <td><strong>${escapeHtml(n.title)}</strong></td>
+        <td style="max-width:340px;white-space:pre-wrap;font-size:13px;">${escapeHtml(n.message)}</td>
+        <td><span class="badge ${n.isActive ? 'badge-pass' : 'badge-fail'}">${n.isActive ? 'Active' : 'Hidden'}</span></td>
+        <td style="font-size:12px;">${new Date(n.updatedAt || n.createdAt || Date.now()).toLocaleDateString('en-IN')}</td>
+        <td style="white-space:nowrap;">
+          <button type="button" class="btn btn-sm btn-ghost toggle-notice-btn" data-id="${n.id}" data-active="${n.isActive ? '1' : '0'}">${n.isActive ? 'Hide' : 'Show'}</button>
+          <button type="button" class="btn btn-sm btn-primary edit-notice-btn" data-id="${n.id}">Edit</button>
+          <button type="button" class="btn btn-sm btn-danger del-notice-btn" data-id="${n.id}">Delete</button>
+        </td>
+      </tr>
+    `
+    )
+    .join('');
+}
+
 async function loadNotifications() {
   try {
     const data = await apiJson('/api/admin/notifications');
     cachedNotifications = data.notifications || [];
+
+    const samarthList = cachedNotifications.filter((n) => String(n.instituteId || '').toUpperCase() === 'SAMARTH');
+    const sumitList = cachedNotifications.filter((n) => String(n.instituteId || '').toUpperCase() === 'SUMIT');
+
+    const samBadge = document.getElementById('samarthNoticeCountBadge');
+    const sumBadge = document.getElementById('sumitNoticeCountBadge');
+    if (samBadge) samBadge.textContent = String(samarthList.length);
+    if (sumBadge) sumBadge.textContent = String(sumitList.length);
+
+    // 1. Existing old Notifications table (kept unchanged)
     const tbody = document.getElementById('noticesTableBody');
     if (cachedNotifications.length === 0) {
       tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">Abhi koi class notification nahi hai.</td></tr>';
-      return;
+    } else {
+      tbody.innerHTML = cachedNotifications
+        .map(
+          (n) => `
+          <tr>
+            <td><span class="badge badge-info">${escapeHtml(n.instituteId)}</span></td>
+            <td><strong>${escapeHtml(n.title)}</strong></td>
+            <td style="max-width:260px;white-space:pre-wrap;font-size:13px;">${escapeHtml(n.message)}</td>
+            <td><span class="badge ${n.isActive ? 'badge-pass' : 'badge-fail'}">${n.isActive ? 'Active' : 'Hidden'}</span></td>
+            <td style="font-size:12px;">${new Date(n.updatedAt || n.createdAt || Date.now()).toLocaleDateString('en-IN')}</td>
+            <td style="white-space:nowrap;">
+              <button type="button" class="btn btn-sm btn-ghost toggle-notice-btn" data-id="${n.id}" data-active="${n.isActive ? '1' : '0'}">${n.isActive ? 'Hide' : 'Show'}</button>
+              <button type="button" class="btn btn-sm btn-primary edit-notice-btn" data-id="${n.id}">Edit</button>
+              <button type="button" class="btn btn-sm btn-danger del-notice-btn" data-id="${n.id}">Delete</button>
+            </td>
+          </tr>
+        `
+        )
+        .join('');
     }
-    tbody.innerHTML = cachedNotifications
-      .map(
-        (n) => `
-        <tr>
-          <td><span class="badge badge-info">${escapeHtml(n.instituteId)}</span></td>
-          <td><strong>${escapeHtml(n.title)}</strong></td>
-          <td style="max-width:260px;white-space:pre-wrap;font-size:13px;">${escapeHtml(n.message)}</td>
-          <td><span class="badge ${n.isActive ? 'badge-pass' : 'badge-fail'}">${n.isActive ? 'Active' : 'Hidden'}</span></td>
-          <td style="font-size:12px;">${new Date(n.updatedAt || n.createdAt || Date.now()).toLocaleDateString('en-IN')}</td>
-          <td style="white-space:nowrap;">
-            <button type="button" class="btn btn-sm btn-ghost toggle-notice-btn" data-id="${n.id}" data-active="${n.isActive ? '1' : '0'}">${n.isActive ? 'Hide' : 'Show'}</button>
-            <button type="button" class="btn btn-sm btn-primary edit-notice-btn" data-id="${n.id}">Edit</button>
-            <button type="button" class="btn btn-sm btn-danger del-notice-btn" data-id="${n.id}">Delete</button>
-          </td>
-        </tr>
-      `
-      )
-      .join('');
+
+    // 2. Dedicated Samarth Computer Typing Institute table
+    renderDedicatedNoticeRows(
+      'samarthNoticesBody',
+      samarthList,
+      'Abhi Samarth Computer Typing Institute ke liye koi alag notification nahi hai.'
+    );
+
+    // 3. Dedicated Sumit Computer Typing Institute table
+    renderDedicatedNoticeRows(
+      'sumitNoticesBody',
+      sumitList,
+      'Abhi Sumit Computer Typing Institute ke liye koi alag notification nahi hai.'
+    );
   } catch (err) {
     showAlert(err.message, 'error');
   }
 }
+
+function bindDedicatedInstituteNoticePanel({
+  instituteId,
+  label,
+  formId,
+  editIdInput,
+  titleInput,
+  messageInput,
+  activeInput,
+  headingId,
+  saveBtnId,
+  cancelBtnId,
+  tbodyId
+}) {
+  const form = document.getElementById(formId);
+  const tbody = document.getElementById(tbodyId);
+  const cancelBtn = document.getElementById(cancelBtnId);
+  if (!form || !tbody) return;
+
+  const defaultHeading = `📢 ${label} — Dedicated Notice Panel`;
+  const defaultSaveLabel = `Send to All ${instituteId === 'SAMARTH' ? 'Samarth' : 'Sumit'} Students`;
+
+  function resetPanelForm() {
+    document.getElementById(editIdInput).value = '';
+    form.reset();
+    document.getElementById(activeInput).checked = true;
+    document.getElementById(headingId).textContent = defaultHeading;
+    document.getElementById(saveBtnId).textContent = defaultSaveLabel;
+    if (cancelBtn) cancelBtn.style.display = 'none';
+  }
+
+  cancelBtn?.addEventListener('click', resetPanelForm);
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const editId = document.getElementById(editIdInput).value;
+    const payload = {
+      instituteId,
+      title: document.getElementById(titleInput).value.trim(),
+      message: document.getElementById(messageInput).value.trim(),
+      isActive: document.getElementById(activeInput).checked
+    };
+    try {
+      if (editId) {
+        await apiJson(`/api/admin/notifications/${editId}`, { method: 'PUT', body: JSON.stringify(payload) });
+        showAlert(`${label} notification updated!`);
+      } else {
+        await apiJson('/api/admin/notifications', { method: 'POST', body: JSON.stringify(payload) });
+        showAlert(`Notification published! Sirf ${label} ke sabhi students ko login par dikhega.`);
+      }
+      resetPanelForm();
+      await loadNotifications();
+    } catch (err) {
+      showAlert(err.message, 'error');
+    }
+  });
+
+  tbody.addEventListener('click', async (e) => {
+    const toggleBtn = e.target.closest('.toggle-notice-btn');
+    if (toggleBtn) {
+      try {
+        await apiJson(`/api/admin/notifications/${Number(toggleBtn.dataset.id)}`, {
+          method: 'PUT',
+          body: JSON.stringify({ isActive: toggleBtn.dataset.active !== '1' })
+        });
+        await loadNotifications();
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+      return;
+    }
+    const editBtn = e.target.closest('.edit-notice-btn');
+    if (editBtn) {
+      const n = cachedNotifications.find(
+        (item) => item.id === Number(editBtn.dataset.id) && String(item.instituteId || '').toUpperCase() === instituteId
+      );
+      if (!n) return;
+      document.getElementById(editIdInput).value = String(n.id);
+      document.getElementById(titleInput).value = n.title;
+      document.getElementById(messageInput).value = n.message;
+      document.getElementById(activeInput).checked = Boolean(n.isActive);
+      document.getElementById(headingId).textContent = `Edit ${label} Notification #${n.id}`;
+      document.getElementById(saveBtnId).textContent = 'Update Notice';
+      if (cancelBtn) cancelBtn.style.display = 'inline-flex';
+      form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    const delBtn = e.target.closest('.del-notice-btn');
+    if (delBtn) {
+      try {
+        await apiJson(`/api/admin/notifications/${Number(delBtn.dataset.id)}`, { method: 'DELETE' });
+        showAlert(`${label} notification deleted.`);
+        await loadNotifications();
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    }
+  });
+}
+
+bindDedicatedInstituteNoticePanel({
+  instituteId: 'SAMARTH',
+  label: 'Samarth Computer Typing Institute',
+  formId: 'samarthNoticeForm',
+  editIdInput: 'editSamarthNoticeId',
+  titleInput: 'samarthNoticeTitle',
+  messageInput: 'samarthNoticeMessage',
+  activeInput: 'samarthNoticeActive',
+  headingId: 'samarthNoticeFormHeading',
+  saveBtnId: 'saveSamarthNoticeBtn',
+  cancelBtnId: 'cancelSamarthNoticeEditBtn',
+  tbodyId: 'samarthNoticesBody'
+});
+
+bindDedicatedInstituteNoticePanel({
+  instituteId: 'SUMIT',
+  label: 'Sumit Computer Typing Institute',
+  formId: 'sumitNoticeForm',
+  editIdInput: 'editSumitNoticeId',
+  titleInput: 'sumitNoticeTitle',
+  messageInput: 'sumitNoticeMessage',
+  activeInput: 'sumitNoticeActive',
+  headingId: 'sumitNoticeFormHeading',
+  saveBtnId: 'saveSumitNoticeBtn',
+  cancelBtnId: 'cancelSumitNoticeEditBtn',
+  tbodyId: 'sumitNoticesBody'
+});
 
 function resetNoticeForm() {
   document.getElementById('editNoticeId').value = '';

@@ -223,20 +223,48 @@ function renderStudentExtras(student) {
   const notices = Array.isArray(student.notifications) ? student.notifications : [];
   if (noticesBox) {
     if (notices.length > 0) {
-      noticesBox.innerHTML = notices
-        .map(
-          (n) => `
-          <div class="notice-card">
-            <div class="notice-card-title">
-              <span>📢 ${escapeHtml(n.title)}</span>
-              <span class="badge badge-info">${n.instituteId === 'ALL' ? 'All Institutes' : escapeHtml(n.instituteId)} Notice</span>
+      const instLabel = student.instituteName || student.instituteId || 'Class';
+      const cardsHtml = notices
+        .map((n) => {
+          const scope = String(n.instituteId || 'ALL').toUpperCase();
+          const scopeClass =
+            scope === 'SUMIT'
+              ? 'v2-notice-item-sumit'
+              : scope === 'SAMARTH'
+                ? 'v2-notice-item-samarth'
+                : 'v2-notice-item-all';
+          const badgeText =
+            scope === 'ALL'
+              ? 'All Institutes'
+              : scope === 'SUMIT'
+                ? 'Sumit Institute Notice'
+                : scope === 'SAMARTH'
+                  ? 'Samarth Institute Notice'
+                  : `${scope} Notice`;
+          const rawDate = n.updatedAt || n.createdAt;
+          const dateText = rawDate ? new Date(rawDate).toLocaleDateString('en-IN') : '';
+          return `
+            <div class="v2-notice-item ${scopeClass}">
+              <div class="v2-notice-item-head">
+                <div class="v2-notice-item-title">📢 ${escapeHtml(n.title)}</div>
+                <div class="v2-notice-item-meta">
+                  <span class="v2-notice-scope-badge">${escapeHtml(badgeText)}</span>
+                  ${dateText ? `<span class="v2-notice-date">${escapeHtml(dateText)}</span>` : ''}
+                </div>
+              </div>
+              <div class="v2-notice-item-body">${escapeHtml(n.message)}</div>
             </div>
-            <div class="notice-card-body">${escapeHtml(n.message)}</div>
-          </div>
-        `
-        )
+          `;
+        })
         .join('');
-      noticesBox.style.display = 'flex';
+      noticesBox.innerHTML = `
+        <div class="v2-bottom-notices-header">
+          <div class="v2-bottom-notices-title">📢 Notifications — ${escapeHtml(instLabel)}</div>
+          <span class="v2-bottom-notices-count">${notices.length} ${notices.length === 1 ? 'Notice' : 'Notices'}</span>
+        </div>
+        <div class="v2-bottom-notices-list">${cardsHtml}</div>
+      `;
+      noticesBox.style.display = 'block';
     } else {
       noticesBox.innerHTML = '';
       noticesBox.style.display = 'none';
