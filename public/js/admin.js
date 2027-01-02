@@ -384,7 +384,13 @@ async function loadStudents() {
   if (q) params.set('q', q);
   if (instituteId) params.set('instituteId', instituteId);
 
-  const data = await apiJson(`/api/admin/students?${params.toString()}`);
+  const [data, sessData] = await Promise.all([
+    apiJson(`/api/admin/students?${params.toString()}`),
+    apiJson('/api/admin/sessions').catch(() => ({ activeSessions: [] }))
+  ]);
+  const activeSessionMap = new Map(
+    (sessData.activeSessions || []).map((as) => [String(as.studentId || '').toUpperCase(), as])
+  );
   cachedStudents = data.students || [];
   document.getElementById('studentCountBadge').textContent = String(cachedStudents.length);
   renderFeesReport();
@@ -397,8 +403,11 @@ async function loadStudents() {
   }
 
   tbody.innerHTML = cachedStudents
-    .map(
-      (s) => `
+    .map((s) => {
+      const activeSess = activeSessionMap.get(String(s.studentId || '').toUpperCase()) || null;
+      const isLoggedIn = Boolean(activeSess);
+      const devHint = activeSess?.deviceInfo ? ` (${activeSess.deviceInfo}${activeSess.ipAddress ? ' • ' + activeSess.ipAddress : ''})` : '';
+      return `
       <tr>
         <td><strong>${escapeHtml(s.studentId)}</strong></td>
         <td>
@@ -422,6 +431,9 @@ async function loadStudents() {
             <span class="badge ${s.isActive ? 'badge-pass' : 'badge-fail'}">
               ${s.isActive ? 'Active' : 'Blocked'}
             </span>
+            <span class="badge ${isLoggedIn ? 'badge-pass' : 'badge-info'}" style="font-size:11px;" title="${escapeHtml(isLoggedIn ? 'Online' + devHint : 'Not logged in')}">
+              ${isLoggedIn ? '🟢 Logged In' : 'Offline'}
+            </span>
             <span class="badge ${s.backspaceAllowed !== false ? 'badge-info' : 'badge-fail'}" style="font-size:11px;">
               Bksp: ${s.backspaceAllowed !== false ? 'ON' : 'OFF'}
             </span>
@@ -431,6 +443,7 @@ async function loadStudents() {
           </div>
         </td>
         <td style="white-space:nowrap;">
+          ${isLoggedIn ? `<button type="button" class="btn btn-sm btn-danger force-logout-stu-btn" data-sid="${escapeHtml(s.studentId)}" title="Is student ko PC se turant logout karein${escapeHtml(devHint)}">⏏ Force Logout</button>` : ''}
           <button type="button" class="btn btn-sm btn-ghost fees-stu-btn" data-id="${s.id}" title="Fees &amp; Installments">₹ Fees</button>
           <button type="button" class="btn btn-sm ${s.backspaceAllowed !== false ? 'btn-ghost' : 'btn-primary'} toggle-bksp-btn" data-id="${s.id}" data-bksp="${s.backspaceAllowed !== false ? '1' : '0'}" title="Backspace ON/OFF karein">
             ${s.backspaceAllowed !== false ? 'Bksp: ON' : 'Bksp: OFF'}
@@ -446,8 +459,8 @@ async function loadStudents() {
           <button type="button" class="btn btn-sm btn-danger del-stu-btn" data-id="${s.id}">Delete</button>
         </td>
       </tr>
-    `
-    )
+    `;
+    })
     .join('');
 }
 
@@ -555,6 +568,24 @@ document.getElementById('studentForm').addEventListener('submit', async (e) => {
 });
 
 document.getElementById('studentsTableBody').addEventListener('click', async (e) => {
+  const forceOutBtn = e.target.closest('.force-logout-stu-btn');
+  if (forceOutBtn) {
+    const sid = forceOutBtn.dataset.sid;
+    forceOutBtn.disabled = true;
+    try {
+      await apiJson('/api/admin/sessions/force-logout', {
+        method: 'POST',
+        body: JSON.stringify({ studentId: sid })
+      });
+      showAlert(`Student ${sid} ko PC se logout kar diya gaya hai. Ab woh dusre PC par login kar sakte hain.`);
+      await Promise.all([loadStudents(), loadLoginTimeTab()]);
+    } catch (err) {
+      showAlert(err.message, 'error');
+      forceOutBtn.disabled = false;
+    }
+    return;
+  }
+
   const feesBtn = e.target.closest('.fees-stu-btn');
   if (feesBtn) {
     openInstallmentModal(Number(feesBtn.dataset.id));
@@ -2554,7 +2585,7 @@ document.getElementById('loginTimeTableBody')?.addEventListener('click', async (
         body: JSON.stringify({ studentId: sid })
       });
       showAlert(`Student ${sid} has been force logged out. Ab woh dusre PC par login kar sakte hain.`);
-      await loadLoginTimeTab();
+      await Promise.all([loadLoginTimeTab(), loadStudents()]);
     } catch (err) {
       showAlert(err.message, 'error');
       forceBtn.disabled = false;
