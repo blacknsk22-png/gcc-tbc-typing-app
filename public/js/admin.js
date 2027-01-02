@@ -1940,6 +1940,23 @@ function updateWordPreview() {
   document.getElementById('pWordCountPreview').textContent = `(${words} words)`;
 }
 
+function enableTabInsert(textareaEl, onAfterInsert) {
+  if (!textareaEl) return;
+  textareaEl.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    const start = textareaEl.selectionStart ?? textareaEl.value.length;
+    const end = textareaEl.selectionEnd ?? start;
+    const val = textareaEl.value;
+    textareaEl.value = val.slice(0, start) + '\t' + val.slice(end);
+    textareaEl.selectionStart = textareaEl.selectionEnd = start + 1;
+    if (typeof onAfterInsert === 'function') onAfterInsert();
+  });
+}
+
+enableTabInsert(document.getElementById('pContent'), updateWordPreview);
+enableTabInsert(document.getElementById('editImportTextInput'));
+
 document.getElementById('pContent').addEventListener('input', updateWordPreview);
 document.getElementById('cancelEditBtn').addEventListener('click', () => {
   resetPassageForm();
