@@ -1245,16 +1245,12 @@ function selectPassageGroup(groupKey) {
 
 function openAddPassageForGroup(groupKey) {
   resetPassageForm();
-  const targetKey = groupKey || getSelectedGroupKey();
-  if (targetKey && PASSAGE_GROUP_MAP.has(targetKey)) {
-    const g = PASSAGE_GROUP_MAP.get(targetKey);
+  // Only override saved Language/Speed when Admin explicitly clicks "+ Add" for a specific group
+  if (groupKey && PASSAGE_GROUP_MAP.has(groupKey)) {
+    const g = PASSAGE_GROUP_MAP.get(groupKey);
     document.getElementById('pLang').value = g.language;
     document.getElementById('pSpeed').value = String(g.speed);
-  } else {
-    const lang = document.getElementById('filterLang')?.value || '';
-    const speed = document.getElementById('filterSpeed')?.value || '';
-    if (lang) document.getElementById('pLang').value = lang;
-    if (speed) document.getElementById('pSpeed').value = speed;
+    savePassageSelectionPrefs(g.language, g.speed);
   }
   switchTab('addTab');
   document.getElementById('pTitle')?.focus();
@@ -2011,9 +2007,62 @@ document.getElementById('passagesTableBody').addEventListener('click', async (e)
   }
 });
 
+// --- Persist Admin's selected Language & Speed for Add Passage ---
+const PASSAGE_LANG_PREF_KEY = 'gcctbc_last_passage_lang';
+const PASSAGE_SPEED_PREF_KEY = 'gcctbc_last_passage_speed';
+
+function savePassageSelectionPrefs(lang, speed) {
+  try {
+    if (lang && ['eng', 'mar', 'hin'].includes(lang)) {
+      localStorage.setItem(PASSAGE_LANG_PREF_KEY, lang);
+    }
+    const sp = String(speed || '');
+    if (['30', '40', '50', '60'].includes(sp)) {
+      localStorage.setItem(PASSAGE_SPEED_PREF_KEY, sp);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function applySavedPassageSelectionPrefs() {
+  const langEl = document.getElementById('pLang');
+  const speedEl = document.getElementById('pSpeed');
+  try {
+    const savedLang = localStorage.getItem(PASSAGE_LANG_PREF_KEY);
+    if (langEl && savedLang && ['eng', 'mar', 'hin'].includes(savedLang)) {
+      langEl.value = savedLang;
+    }
+    const savedSpeed = localStorage.getItem(PASSAGE_SPEED_PREF_KEY);
+    if (speedEl && savedSpeed && ['30', '40', '50', '60'].includes(savedSpeed)) {
+      speedEl.value = savedSpeed;
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+document.getElementById('pLang')?.addEventListener('change', (e) => {
+  savePassageSelectionPrefs(e.target.value, document.getElementById('pSpeed')?.value);
+});
+document.getElementById('pSpeed')?.addEventListener('change', (e) => {
+  savePassageSelectionPrefs(document.getElementById('pLang')?.value, e.target.value);
+});
+applySavedPassageSelectionPrefs();
+
 function resetPassageForm() {
+  const currentLang = document.getElementById('pLang')?.value;
+  const currentSpeed = document.getElementById('pSpeed')?.value;
   document.getElementById('editPassageId').value = '';
   document.getElementById('passageForm').reset();
+  // Keep Admin's selected Language & Speed locked for the next passage
+  applySavedPassageSelectionPrefs();
+  if (currentLang && !localStorage.getItem(PASSAGE_LANG_PREF_KEY)) {
+    document.getElementById('pLang').value = currentLang;
+  }
+  if (currentSpeed && !localStorage.getItem(PASSAGE_SPEED_PREF_KEY)) {
+    document.getElementById('pSpeed').value = currentSpeed;
+  }
   document.getElementById('pActive').checked = true;
   document.getElementById('formModeHeading').textContent = 'Add New Passage';
   document.getElementById('savePassageBtn').textContent = 'Save Passage';
@@ -2067,6 +2116,7 @@ document.getElementById('passageForm').addEventListener('submit', async (e) => {
       showAlert('Passage updated successfully!');
     } else {
       await apiJson('/api/admin/passages', { method: 'POST', body: JSON.stringify(payload) });
+      savePassageSelectionPrefs(payload.language, payload.speed);
       showAlert('New passage added successfully!');
     }
     resetPassageForm();
