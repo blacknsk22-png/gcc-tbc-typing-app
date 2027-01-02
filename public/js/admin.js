@@ -54,13 +54,24 @@ function showAlert(msg, type = 'success') {
   }, 5000);
 }
 
-function switchTab(tabId) {
+const ADMIN_ACTIVE_TAB_KEY = 'gcctbc_admin_active_tab';
+
+function switchTab(tabId, { persist = true } = {}) {
+  const targetPane = document.getElementById(tabId);
+  if (!targetPane || !targetPane.classList.contains('tab-pane')) return;
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === tabId);
   });
   document.querySelectorAll('.tab-pane').forEach((pane) => {
     pane.style.display = pane.id === tabId ? 'block' : 'none';
   });
+  if (persist) {
+    try {
+      sessionStorage.setItem(ADMIN_ACTIVE_TAB_KEY, tabId);
+    } catch {
+      // ignore storage failures
+    }
+  }
   if (tabId === 'resultsTab') loadResults();
   if (tabId === 'institutesTab') loadInstitutes();
   if (tabId === 'feesTab') renderFeesReport();
@@ -306,6 +317,15 @@ async function checkAuth() {
     const editPid = Number(new URLSearchParams(window.location.search).get('editPassageId') || 0);
     if (Number.isInteger(editPid) && editPid > 0) {
       openPassageEditById(editPid);
+    } else {
+      try {
+        const savedTab = sessionStorage.getItem(ADMIN_ACTIVE_TAB_KEY);
+        if (savedTab && document.getElementById(savedTab)?.classList.contains('tab-pane')) {
+          switchTab(savedTab, { persist: false });
+        }
+      } catch {
+        // ignore storage failures
+      }
     }
   } catch {
     loginView.style.display = 'block';
@@ -334,6 +354,11 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
 });
 
 logoutBtn.addEventListener('click', async () => {
+  try {
+    sessionStorage.removeItem(ADMIN_ACTIVE_TAB_KEY);
+  } catch {
+    // ignore
+  }
   await apiJson('/api/admin/logout', { method: 'POST' });
   await checkAuth();
 });
@@ -2098,11 +2123,17 @@ enableTabInsert(document.getElementById('editImportTextInput'));
 document.getElementById('pContent').addEventListener('input', updateWordPreview);
 document.getElementById('cancelEditBtn').addEventListener('click', () => {
   resetPassageForm();
-  switchTab('passagesTab');
+  document.getElementById('pTitle')?.focus();
+  if (new URLSearchParams(window.location.search).has('editPassageId')) {
+    window.history.replaceState(null, '', window.location.pathname);
+    document.title = 'Admin Portal — Developer by SURAJ PRAJAPATI';
+  }
 });
 
 document.getElementById('passageForm').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const saveBtn = document.getElementById('savePassageBtn');
+  if (saveBtn?.disabled) return;
   const editId = document.getElementById('editPassageId').value;
   const payload = {
     title: document.getElementById('pTitle').value.trim(),
@@ -2112,20 +2143,29 @@ document.getElementById('passageForm').addEventListener('submit', async (e) => {
     isActive: document.getElementById('pActive').checked
   };
 
+  if (saveBtn) saveBtn.disabled = true;
   try {
     if (editId) {
       await apiJson(`/api/admin/passages/${editId}`, { method: 'PUT', body: JSON.stringify(payload) });
-      showAlert('Passage updated successfully!');
+      savePassageSelectionPrefs(payload.language, payload.speed);
+      showAlert('Passage updated successfully! (Aap isi tab par hain)');
+      if (new URLSearchParams(window.location.search).has('editPassageId')) {
+        window.history.replaceState(null, '', window.location.pathname);
+        document.title = 'Admin Portal — Developer by SURAJ PRAJAPATI';
+      }
     } else {
       await apiJson('/api/admin/passages', { method: 'POST', body: JSON.stringify(payload) });
       savePassageSelectionPrefs(payload.language, payload.speed);
-      showAlert('New passage added successfully!');
+      showAlert('New passage added successfully! (Naya passage add karne ke liye ready)');
     }
     resetPassageForm();
     await Promise.all([loadPassages(), loadCloudStatus()]);
-    switchTab('passagesTab');
+    // Stay strictly on the current tab — never auto-switch away from + Add / Edit Passage
+    document.getElementById('pTitle')?.focus();
   } catch (err) {
     showAlert(err.message, 'error');
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
   }
 });
 
@@ -2216,7 +2256,6 @@ document.getElementById('importFileBtn').addEventListener('click', async () => {
     }
     fileInput.value = '';
     await Promise.all([loadPassages(), loadCloudStatus()]);
-    switchTab('passagesTab');
   } catch (err) {
     showAlert(err.message, 'error');
   }
