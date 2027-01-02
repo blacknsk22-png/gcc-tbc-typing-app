@@ -341,7 +341,7 @@ function showAuthenticatedUI(student) {
   apiJson('/api/stats')
     .then((stats) => {
       document.getElementById('statsText').innerHTML =
-        `Active Passages: <strong>${stats.passagesCount}</strong> &nbsp;|&nbsp; Tests Completed: <strong>${stats.attemptsCount}</strong>`;
+        `Active Passages: <strong>${stats.passagesCount}</strong>`;
     })
     .catch(() => {
       document.getElementById('statsText').textContent = 'Ready for practice';
