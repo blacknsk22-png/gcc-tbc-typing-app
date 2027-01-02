@@ -495,7 +495,7 @@ const CDAC_ISM_SHIFTED = {
   Q: '\u092B', W: '\u0945', E: '\u092E\u094D', R: '\u0924\u094D', T: '\u091C\u094D',
   Y: '\u0932\u094D', U: '\u0928\u094D', I: '\u092A\u094D', O: '\u0935\u094D', P: '\u091A\u094D',
   '{': '\u0915\u094D\u0937\u094D\u200D', '}': '\u0926\u094D\u0935', '|': '',
-  A: '\u0949', S: '\u0948', D: '\u0915\u094D', F: '\u0925\u094D', G: '\u0933',
+  A: '\u093E', S: '\u0948', D: '\u0915\u094D', F: '\u0925\u094D', G: '\u0933',
   H: '\u092D\u094D', J: '\u0936\u094D\u0930', K: '\u091C\u094D\u091E', L: '\u0938\u094D',
   ':': '\u0930\u0942', '"': '\u0937\u094D',
   Z: '\u0930\u094D', X: '\u0917\u094D', C: '\u092C\u094D', V: '\u091F', B: '\u0920',
@@ -534,7 +534,7 @@ export const CDAC_KEYBOARD_ROWS = [
     { key: '\\', shiftKey: '|', blue: '.', red: '' }
   ],
   [
-    { key: 'a', shiftKey: 'A', blue: 'ं', red: 'ॉ' },
+    { key: 'a', shiftKey: 'A', blue: 'ं', red: 'ा' },
     { key: 's', shiftKey: 'S', blue: 'े', red: 'ै' },
     { key: 'd', shiftKey: 'D', blue: 'क', red: 'क्' },
     { key: 'f', shiftKey: 'F', blue: 'ि', red: 'थ्' },
@@ -594,8 +594,8 @@ export class CdacIsmMarathiEngine {
       return { handled: true, before: before + '\u093F', after };
     }
 
-    // 'k' (ा): removes halant (+ optional ZWJ) on half-consonant, turns अ->आ, or appends ा
-    if (key === 'k') {
+    // 'k' or 'A' (Shift+A = ा): removes halant (+ optional ZWJ) on half-consonant, turns अ->आ, or appends ा
+    if (key === 'k' || key === 'A') {
       if (this.pendingShortI && before.endsWith('\u094D\u200D\u093F')) {
         this.pendingShortI = false;
         return { handled: true, before: before.slice(0, -3) + '\u093F', after };
@@ -617,13 +617,24 @@ export class CdacIsmMarathiEngine {
       return { handled: true, before: before + '\u093E', after };
     }
 
-    // 'A' (Shift+a -> ॉ): अ+ॉ -> ऑ, आ+ॉ -> ऑ, else appends ॉ
-    if (key === 'A') {
-      this.pendingShortI = false;
-      if (before.endsWith('\u0905') || before.endsWith('\u0906')) {
-        return { handled: true, before: before.slice(0, -1) + '\u0911', after };
+    // Shift+Q ('Q' = फ): joins प->फ (including पि->फि), र->रु, उ->ऊ, else falls through to 'फ'
+    if (key === 'Q') {
+      if (before.endsWith('\u092A')) {
+        this.pendingShortI = false;
+        return { handled: true, before: before.slice(0, -1) + '\u092B', after }; // प + Q -> फ
       }
-      return { handled: true, before: before + '\u0949', after };
+      if (before.endsWith('\u092A\u093F')) {
+        this.pendingShortI = false;
+        return { handled: true, before: before.slice(0, -2) + '\u092B\u093F', after }; // पि + Q -> फि
+      }
+      if (before.endsWith('\u0930')) {
+        this.pendingShortI = false;
+        return { handled: true, before: before + '\u0941', after }; // र + Q -> रु
+      }
+      if (before.endsWith('\u0909')) {
+        this.pendingShortI = false;
+        return { handled: true, before: before.slice(0, -1) + '\u090A', after }; // उ + Q -> ऊ
+      }
     }
 
     // Nukta ('`')
