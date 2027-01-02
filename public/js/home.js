@@ -307,7 +307,11 @@ function showAuthenticatedUI(student) {
   studentLoginView.style.display = 'none';
   practiceSetupView.style.display = 'block';
 
-  document.getElementById('bannerStudentName').textContent = `${student.fullName} (${student.studentId})`;
+  document.getElementById('bannerStudentName').textContent = String(student.fullName || '').trim().toUpperCase();
+  const bannerStuIdEl = document.getElementById('bannerStudentId');
+  if (bannerStuIdEl) {
+    bannerStuIdEl.textContent = `Student ID: ${String(student.studentId || '—').trim().toUpperCase()}`;
+  }
   const bannerInstInfoEl = document.getElementById('bannerInstituteInfo');
   if (bannerInstInfoEl) {
     bannerInstInfoEl.textContent = `${student.instituteName} — ${student.instituteAddress}`;
