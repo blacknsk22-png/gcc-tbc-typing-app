@@ -6,7 +6,7 @@
   <title>GCC-TBC Typing Practice — Developer by SURAJ PRAJAPATI</title>
   <meta name="author" content="SURAJ PRAJAPATI" />
   <meta name="description" content="Samarth &amp; Sumit Computer Typing Institutes — GCC-TBC Speed Typing Practice Portal. Developer by SURAJ PRAJAPATI." />
-  <link rel="stylesheet" href="/css/style.css?v=33" />
+  <link rel="stylesheet" href="/css/style.css?v=34" />
 </head>
 <body>
   <!-- Full-Screen Modern Login Page (No logo, No institute names, No MSCeIA) -->
@@ -233,117 +233,70 @@
 
             <div class="v2-right-col">
               <div class="student-setup-main v2-setup-main">
-              <div class="keycap-stepper" id="stepper" role="tablist" aria-label="Practice Setup Steps">
-                <button type="button" class="step keycap-btn active" data-step="1" role="tab">
-                  <span class="kc-corner"></span>
-                  <span class="kc-icon" aria-hidden="true">🌐</span>
-                  <span class="kc-label">Language</span>
-                  <span class="kc-sub">Choose Script</span>
-                </button>
-                <button type="button" class="step keycap-btn" data-step="2" role="tab">
-                  <span class="kc-corner"></span>
-                  <span class="kc-icon" aria-hidden="true">⚡</span>
-                  <span class="kc-label">Speed</span>
-                  <span class="kc-sub">Target WPM</span>
-                </button>
-                <button type="button" class="step keycap-btn" data-step="3" role="tab">
-                  <span class="kc-corner"></span>
-                  <span class="kc-icon" aria-hidden="true">⏱</span>
-                  <span class="kc-label">Exam Mode</span>
-                  <span class="kc-sub">Timer / Open</span>
-                </button>
-                <button type="button" class="step keycap-btn" data-step="4" role="tab">
-                  <span class="kc-corner"></span>
-                  <span class="kc-icon" aria-hidden="true">🚀</span>
-                  <span class="kc-label">Start</span>
-                  <span class="kc-sub">Launch Test</span>
-                </button>
-              </div>
+                <div class="ql-banner">
+                  <span class="ql-banner-title">⌨ Quick Practice Launch</span>
+                  <span class="ql-banner-sub">Select &amp; Start in 1 Click</span>
+                </div>
 
-              <div class="progress-wrap v2-progress-wrap">
-                <div class="progress-bar" id="progressBar"></div>
-              </div>
-
-              <form id="setupForm">
-            <!-- Step 1 -->
-            <div class="step-pane active" data-step="1">
-              <div class="v2-pane-banner">📖 Choose your language</div>
-              <p class="pane-desc v2-pane-desc">Pick the language you want to practice in.</p>
-              <div class="option-grid v2-option-grid" id="languageOptionGrid">
-                <label class="radio-card v2-lang-card selected" data-lang-card="eng">
-                  <input type="radio" name="language" value="eng" checked />
-                  <div>
-                    <strong>English</strong>
-                    <div class="v2-lang-hint" id="langHintEng">30 / 40 / 50 / 60 WPM</div>
+                <form id="setupForm" class="ql-form">
+                  <div class="ql-group">
+                    <div class="ql-label">Language</div>
+                    <div class="option-grid v2-option-grid" id="languageOptionGrid">
+                      <label class="radio-card v2-lang-card selected" data-lang-card="eng">
+                        <input type="radio" name="language" value="eng" checked />
+                        <div>
+                          <strong>English</strong>
+                          <div class="v2-lang-hint" id="langHintEng">30 / 40 / 50 / 60 WPM</div>
+                        </div>
+                      </label>
+                      <label class="radio-card v2-lang-card" data-lang-card="mar">
+                        <input type="radio" name="language" value="mar" />
+                        <div>
+                          <strong>Marathi</strong>
+                          <div class="v2-lang-hint" id="langHintMar">30 / 40 WPM (ISM)</div>
+                        </div>
+                      </label>
+                      <label class="radio-card v2-lang-card" data-lang-card="hin">
+                        <input type="radio" name="language" value="hin" />
+                        <div>
+                          <strong>Hindi</strong>
+                          <div class="v2-lang-hint" id="langHintHin">30 / 40 WPM</div>
+                        </div>
+                      </label>
+                    </div>
                   </div>
-                </label>
-                <label class="radio-card v2-lang-card" data-lang-card="mar">
-                  <input type="radio" name="language" value="mar" />
-                  <div>
-                    <strong>Marathi</strong>
-                    <div class="v2-lang-hint" id="langHintMar">30 / 40 WPM (ISM)</div>
+
+                  <div class="ql-row-2">
+                    <div class="ql-group">
+                      <label class="ql-label" for="speedSelect">Target Speed</label>
+                      <select id="speedSelect" class="form-control v2-select"></select>
+                    </div>
+                    <div class="ql-group">
+                      <label class="ql-label" for="timedSelect">Exam Mode</label>
+                      <select id="timedSelect" class="form-control v2-select">
+                        <option value="yes" id="timedYesOption">Yes (7 Minutes Timed Exam)</option>
+                        <option value="no">No (Stopwatch Practice)</option>
+                      </select>
+                    </div>
                   </div>
-                </label>
-                <label class="radio-card v2-lang-card" data-lang-card="hin">
-                  <input type="radio" name="language" value="hin" />
-                  <div>
-                    <strong>Hindi</strong>
-                    <div class="v2-lang-hint" id="langHintHin">30 / 40 WPM</div>
+
+                  <div class="ql-launch-row">
+                    <div class="ql-group" style="flex:1;min-width:0;">
+                      <label class="ql-label" for="passageSelect">Passage</label>
+                      <select id="passageSelect" class="form-control v2-select">
+                        <option value="">Random Passage</option>
+                      </select>
+                    </div>
+                    <button type="submit" class="btn ql-start-btn" id="startPracticeBtn">
+                      ▶ Start Practice
+                    </button>
                   </div>
-                </label>
-              </div>
-            </div>
+                </form>
 
-            <!-- Step 2 -->
-            <div class="step-pane" data-step="2">
-              <div class="v2-pane-banner">⚡ Select target speed</div>
-              <p class="pane-desc v2-pane-desc">Choose your GCC-TBC examination speed category.</p>
-              <div class="form-group">
-                <select id="speedSelect" class="form-control v2-select"></select>
-              </div>
-            </div>
-
-            <!-- Step 3 -->
-            <div class="step-pane" data-step="3">
-              <div class="v2-pane-banner" id="step3Title">⏱ Practice with time limit of 7 minutes?</div>
-              <p class="pane-desc v2-pane-desc" id="step3Desc">Yes starts your assigned exam countdown; No runs an open stopwatch.</p>
-              <div class="form-group">
-                <select id="timedSelect" class="form-control v2-select">
-                  <option value="yes" id="timedYesOption">Yes (7 Minutes Timed Exam)</option>
-                  <option value="no">No (Stopwatch Practice)</option>
-                </select>
-              </div>
-            </div>
-
-            <!-- Step 4 -->
-            <div class="step-pane" data-step="4">
-              <div class="v2-pane-banner">🚀 Ready to start?</div>
-              <p class="pane-desc v2-pane-desc">Review your choices, pick a passage (or Random), and begin practice.</p>
-
-              <ul class="review-list v2-review-list">
-                <li><strong>Language</strong><span id="reviewLang">English</span></li>
-                <li><strong>Speed</strong><span id="reviewSpeed">30 WPM</span></li>
-                <li><strong>Timed</strong><span id="reviewTimed">Yes</span></li>
-              </ul>
-
-              <div class="form-group">
-                <label for="passageSelect">Passage</label>
-                <select id="passageSelect" class="form-control v2-select">
-                  <option value="">Random Passage</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="controls v2-controls">
-              <button type="button" class="btn btn-ghost" id="prevBtn" style="visibility:hidden">‹ Back</button>
-              <button type="button" class="btn v2-next-btn" id="nextBtn">Next →</button>
-            </div>
-          </form>
-
-              <div class="stats-strip v2-stats-strip">
-                <span id="statsText">Loading passages...</span>
-                <span>Developer by <strong>SURAJ PRAJAPATI</strong></span>
-              </div>
+                <div class="stats-strip v2-stats-strip">
+                  <span id="statsText">Loading passages...</span>
+                  <span>Developer by <strong>SURAJ PRAJAPATI</strong></span>
+                </div>
               </div>
 
               <section id="studentNoticesBox" class="v2-bottom-notices" aria-label="Institute Notifications" style="display:none;"></section>
@@ -374,6 +327,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/home.js?v=29"></script>
+  <script type="module" src="/js/home.js?v=30"></script>
 </body>
 </html>

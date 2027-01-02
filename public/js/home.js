@@ -10,8 +10,6 @@ import {
   downloadOfficialReceiptHtml
 } from './common.js?v=19';
 
-let currentStep = 1;
-const maxSteps = 4;
 let currentStudent = null;
 
 const studentLoginView = document.getElementById('studentLoginView');
@@ -20,13 +18,10 @@ const practiceSetupView = document.getElementById('practiceSetupView');
 const studentLoginError = document.getElementById('studentLoginError');
 const REMEMBER_STU_ID_KEY = 'gcctbc_remember_student_id';
 
-const stepper = document.getElementById('stepper');
-const progressBar = document.getElementById('progressBar');
-const prevBtn = document.getElementById('prevBtn');
-const nextBtn = document.getElementById('nextBtn');
 const speedSelect = document.getElementById('speedSelect');
 const timedSelect = document.getElementById('timedSelect');
 const passageSelect = document.getElementById('passageSelect');
+const setupForm = document.getElementById('setupForm');
 
 function getAllowedSubjects() {
   if (currentStudent && Array.isArray(currentStudent.subjects) && currentStudent.subjects.length > 0) {
@@ -322,7 +317,7 @@ function showAuthenticatedUI(student) {
   applyAssignedSubjectConstraints();
   startStudentDailyMonitor(student);
   populateSpeeds();
-  setStep(1);
+  loadPassagesForSelection();
   apiJson('/api/stats')
     .then((stats) => {
       document.getElementById('statsText').innerHTML =
@@ -459,37 +454,6 @@ async function loadPassagesForSelection() {
   }
 }
 
-function updateReview() {
-  const lang = selectedLanguage();
-  document.getElementById('reviewLang').textContent = LANGUAGE_LABELS[lang] || 'English';
-  document.getElementById('reviewSpeed').textContent = `${speedSelect.value} WPM`;
-  document.getElementById('reviewTimed').textContent =
-    timedSelect.value === 'yes' ? `Yes (${getStudentExamMinutes()} Minutes)` : 'No (Stopwatch)';
-}
-
-function setStep(n) {
-  currentStep = Math.max(1, Math.min(maxSteps, n));
-  document.querySelectorAll('.step-pane').forEach((pane) => {
-    pane.classList.toggle('active', Number(pane.dataset.step) === currentStep);
-  });
-  stepper.querySelectorAll('.step').forEach((step) => {
-    const s = Number(step.dataset.step);
-    step.classList.toggle('completed', s < currentStep);
-    step.classList.toggle('active', s === currentStep);
-  });
-
-  const pct = Math.round(((currentStep - 1) / (maxSteps - 1)) * 100);
-  progressBar.style.width = `${pct}%`;
-  prevBtn.style.visibility = currentStep > 1 ? 'visible' : 'hidden';
-  nextBtn.textContent = currentStep < maxSteps ? 'Next ›' : 'Start Practice ▶';
-
-  if (currentStep === 2) populateSpeeds();
-  if (currentStep === 4) {
-    updateReview();
-    loadPassagesForSelection();
-  }
-}
-
 function startPractice() {
   const lang = selectedLanguage();
   const speed = speedSelect.value || '30';
@@ -508,18 +472,17 @@ document.querySelectorAll('.radio-card input[name="language"]').forEach((radio) 
     document.querySelectorAll('.radio-card').forEach((c) => c.classList.remove('selected'));
     radio.closest('.radio-card').classList.add('selected');
     populateSpeeds();
+    loadPassagesForSelection();
   });
 });
 
-stepper.addEventListener('click', (e) => {
-  const stepEl = e.target.closest('.step');
-  if (stepEl) setStep(Number(stepEl.dataset.step));
+speedSelect?.addEventListener('change', () => {
+  loadPassagesForSelection();
 });
 
-prevBtn.addEventListener('click', () => setStep(currentStep - 1));
-nextBtn.addEventListener('click', () => {
-  if (currentStep < maxSteps) setStep(currentStep + 1);
-  else startPractice();
+setupForm?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  startPractice();
 });
 
 async function init() {
