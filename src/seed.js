@@ -105,6 +105,16 @@ export function countWords(text) {
   return clean ? clean.split(/\s+/).length : 0;
 }
 
+export function parseBackspaceAllowed(val, fallback = 1) {
+  if (val === undefined || val === null || val === '') return fallback ? 1 : 0;
+  if (typeof val === 'boolean') return val ? 1 : 0;
+  if (typeof val === 'number') return val === 0 ? 0 : 1;
+  const s = String(val).trim().toLowerCase();
+  if (['0', 'false', 'off', 'no', 'disabled', 'disable'].includes(s)) return 0;
+  if (['1', 'true', 'on', 'yes', 'enabled', 'enable', 'allowed'].includes(s)) return 1;
+  return fallback ? 1 : 0;
+}
+
 export function getIstDateStr(nowMs = Date.now()) {
   return new Date(nowMs + 19800000).toISOString().slice(0, 10);
 }

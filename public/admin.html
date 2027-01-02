@@ -162,10 +162,19 @@
                   </div>
                 </div>
                 <div class="form-group" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-                  <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">
-                    <input id="stuActive" type="checkbox" checked />
-                    <span>Active (Unblocked)</span>
-                  </label>
+                  <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">
+                      <input id="stuActive" type="checkbox" checked />
+                      <span>Active (Unblocked)</span>
+                    </label>
+                    <label style="display:flex;align-items:center;gap:6px;margin:0;">
+                      <span>Backspace:</span>
+                      <select id="stuBackspaceAllowed" class="form-control" style="width:auto;padding:5px 8px;font-size:13px;">
+                        <option value="1" selected>ON (Allowed)</option>
+                        <option value="0">OFF (Disabled)</option>
+                      </select>
+                    </label>
+                  </div>
                   <div style="display:flex;gap:8px;flex-wrap:wrap;">
                     <button type="submit" id="saveStudentBtn" class="btn btn-success">Save Student</button>
                     <button type="button" id="cancelStudentEditBtn" class="btn btn-ghost" style="display:none;">Cancel</button>
@@ -246,7 +255,7 @@
                 </div>
               </div>
 
-              <div class="form-row-2" style="align-items:end;">
+              <div class="form-row-3" style="align-items:end;">
                 <div class="form-group" style="margin:0;">
                   <label for="excelDefaultDaily">Default Daily Practice Time (if blank)</label>
                   <select id="excelDefaultDaily" class="form-control">
@@ -257,6 +266,13 @@
                     <option value="180">3 Hours / Day</option>
                     <option value="240">4 Hours / Day</option>
                     <option value="300">5 Hours / Day</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label for="excelDefaultBackspace">Default Backspace (if blank)</label>
+                  <select id="excelDefaultBackspace" class="form-control">
+                    <option value="1" selected>Backspace: ON</option>
+                    <option value="0">Backspace: OFF</option>
                   </select>
                 </div>
                 <div class="form-group" style="margin:0;">
@@ -287,6 +303,7 @@
                         <th>Password</th>
                         <th>Subjects</th>
                         <th>Time</th>
+                        <th>Bksp</th>
                         <th>Fees</th>
                         <th>Check</th>
                       </tr>

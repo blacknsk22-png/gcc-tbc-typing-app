@@ -9,7 +9,8 @@ import {
   formatDailyHoursLabel,
   MAX_FEE_INSTALLMENTS,
   formatReceiptNumber,
-  computeFeeSummary
+  computeFeeSummary,
+  parseBackspaceAllowed
 } from './seed.js';
 import { evaluatePassage } from './diff.js';
 import {
@@ -136,7 +137,7 @@ export function createApp({ dbPath } = {}) {
               s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
               s.usage_date AS usageDate, s.photo_data AS photoData,
               s.total_fees AS totalFees, s.receipt_number AS receiptNumber, s.receipt_date AS receiptDate,
-              s.is_active AS isActive, s.created_at AS createdAt, i.name AS instituteName
+              s.backspace_allowed AS backspaceAllowed, s.is_active AS isActive, s.created_at AS createdAt, i.name AS instituteName
        FROM students s JOIN institutes i ON i.id = s.institute_id`;
     const row = db.prepare(`${baseSql} WHERE ${byCode ? 's.student_id = ?' : 's.id = ?'}`).get(idOrStudentId);
     if (!row) return null;
@@ -169,6 +170,7 @@ export function createApp({ dbPath } = {}) {
     return {
       ...updatedRow,
       practiceMinutes: Number(updatedRow.practiceMinutes) || 7,
+      backspaceAllowed: Number(updatedRow.backspaceAllowed ?? 1) !== 0,
       subjects: parseSubjects(updatedRow.subjects),
       fees: computeFeeSummary(updatedRow, installments),
       ...computeDailyAccessState(updatedRow)
@@ -198,7 +200,7 @@ export function createApp({ dbPath } = {}) {
                 daily_access_minutes AS dailyAccessMinutes, daily_used_seconds AS dailyUsedSeconds,
                 usage_date AS usageDate, photo_data AS photoData,
                 total_fees AS totalFees, receipt_number AS receiptNumber, receipt_date AS receiptDate,
-                is_active AS isActive, created_at AS createdAt
+                backspace_allowed AS backspaceAllowed, is_active AS isActive, created_at AS createdAt
          FROM students ORDER BY id ASC`
       )
       .all()
@@ -207,6 +209,7 @@ export function createApp({ dbPath } = {}) {
         return {
           ...s,
           practiceMinutes: Number(s.practiceMinutes) || 7,
+          backspaceAllowed: Number(s.backspaceAllowed ?? 1) !== 0,
           subjects: parseSubjects(s.subjects),
           installments,
           ...computeDailyAccessState(s)
@@ -359,7 +362,7 @@ export function createApp({ dbPath } = {}) {
                     s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
                     s.usage_date AS usageDate, s.photo_data AS photoData,
                     s.total_fees AS totalFees, s.receipt_number AS receiptNumber, s.receipt_date AS receiptDate,
-                    s.is_active AS isActive,
+                    s.backspace_allowed AS backspaceAllowed, s.is_active AS isActive,
                     i.name AS instituteName, i.address AS instituteAddress, i.photo_data AS institutePhoto
              FROM students s
              JOIN institutes i ON i.id = s.institute_id
@@ -401,6 +404,7 @@ export function createApp({ dbPath } = {}) {
               institutePhoto: student.institutePhoto,
               photoData: student.photoData || '',
               practiceMinutes,
+              backspaceAllowed: Number(student.backspaceAllowed ?? 1) !== 0,
               subjects,
               fees: enriched?.fees || computeFeeSummary(student, []),
               notifications: getActiveStudentNotifications(student.instituteId),
@@ -865,6 +869,7 @@ export function createApp({ dbPath } = {}) {
           const practiceMinutes = Math.round(Number(body.practiceMinutes ?? 7));
           const rawDaily = Math.round(Number(body.dailyAccessMinutes ?? 0));
           const dailyAccessMinutes = Number.isFinite(rawDaily) && rawDaily > 0 ? Math.min(1440, rawDaily) : 0;
+          const backspaceAllowed = parseBackspaceAllowed(body.backspaceAllowed, 1);
           const photoData = body.photoData ? String(body.photoData) : '';
           const totalFees = Math.max(0, Math.round(Number(body.totalFees ?? 0) || 0));
           const initPaid = Math.max(0, Math.round(Number(body.initialPaidAmount ?? 0) || 0));
@@ -904,10 +909,10 @@ export function createApp({ dbPath } = {}) {
           const now = new Date().toISOString();
           const info = db
             .prepare(
-              `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, is_active, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 1, ?)`
+              `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, backspace_allowed, is_active, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 1, ?)`
             )
-            .run(studentId, fullName, instituteId, hashPassword(password), JSON.stringify(subjects), practiceMinutes, dailyAccessMinutes, getIstDateStr(), photoData, totalFees, now);
+            .run(studentId, fullName, instituteId, hashPassword(password), JSON.stringify(subjects), practiceMinutes, dailyAccessMinutes, getIstDateStr(), photoData, totalFees, backspaceAllowed, now);
 
           if (initPaid > 0) {
             db.prepare(
@@ -943,6 +948,7 @@ export function createApp({ dbPath } = {}) {
             const subjects = normalizeSubjects(raw.subjects);
             const rawDaily = Math.round(Number(raw.dailyAccessMinutes ?? 0));
             const dailyAccessMinutes = Number.isFinite(rawDaily) && rawDaily > 0 ? Math.min(1440, rawDaily) : 0;
+            const backspaceAllowed = parseBackspaceAllowed(raw.backspaceAllowed, 1);
             const totalFees = Math.max(0, Math.round(Number(raw.totalFees ?? 0) || 0));
             const initPaid = Math.max(0, Math.round(Number(raw.initialPaidAmount ?? 0) || 0));
             const initMode = String(raw.initialPaymentMode || 'Cash').trim() || 'Cash';
@@ -974,8 +980,8 @@ export function createApp({ dbPath } = {}) {
               }
               const nextHash = password ? hashPassword(password) : existing.password_hash;
               db.prepare(
-                `UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, daily_access_minutes = ?, total_fees = ?, is_active = ? WHERE id = ?`
-              ).run(fullName, instituteId, nextHash, JSON.stringify(subjects), dailyAccessMinutes, totalFees, isActive, existing.id);
+                `UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, daily_access_minutes = ?, total_fees = ?, backspace_allowed = ?, is_active = ? WHERE id = ?`
+              ).run(fullName, instituteId, nextHash, JSON.stringify(subjects), dailyAccessMinutes, totalFees, backspaceAllowed, isActive, existing.id);
               if (!isActive) db.prepare('DELETE FROM student_sessions WHERE student_id = ?').run(existing.student_id);
               syncAndFetchStudentRow(existing.id);
               updated++;
@@ -997,10 +1003,10 @@ export function createApp({ dbPath } = {}) {
 
             const info = db
               .prepare(
-                `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, is_active, created_at)
-                 VALUES (?, ?, ?, ?, ?, 7, ?, 0, ?, '', ?, ?, ?)`
+                `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, backspace_allowed, is_active, created_at)
+                 VALUES (?, ?, ?, ?, ?, 7, ?, 0, ?, '', ?, ?, ?, ?)`
               )
-              .run(studentId, fullName, instituteId, hashPassword(password), JSON.stringify(subjects), dailyAccessMinutes, getIstDateStr(), totalFees, isActive, now);
+              .run(studentId, fullName, instituteId, hashPassword(password), JSON.stringify(subjects), dailyAccessMinutes, getIstDateStr(), totalFees, backspaceAllowed, isActive, now);
 
             if (initPaid > 0) {
               db.prepare(
@@ -1089,6 +1095,10 @@ export function createApp({ dbPath } = {}) {
               body.dailyAccessMinutes !== undefined
                 ? Math.max(0, Math.min(1440, Math.round(Number(body.dailyAccessMinutes) || 0)))
                 : Number(existing.daily_access_minutes) || 0;
+            const backspaceAllowed = parseBackspaceAllowed(
+              body.backspaceAllowed,
+              Number(existing.backspace_allowed ?? 1) !== 0 ? 1 : 0
+            );
             const photoData = body.photoData !== undefined ? String(body.photoData) : String(existing.photo_data || '');
             const totalFees =
               body.totalFees !== undefined
@@ -1109,8 +1119,8 @@ export function createApp({ dbPath } = {}) {
             }
             const nextHash = password ? hashPassword(password) : existing.password_hash;
             db.prepare(
-              `UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, practice_minutes = ?, daily_access_minutes = ?, daily_used_seconds = ?, usage_date = ?, photo_data = ?, total_fees = ?, is_active = ? WHERE id = ?`
-            ).run(fullName, instituteId, nextHash, JSON.stringify(subjects), practiceMinutes, dailyAccessMinutes, nextUsedSeconds, nextUsageDate, photoData, totalFees, isActive, id);
+              `UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, practice_minutes = ?, daily_access_minutes = ?, daily_used_seconds = ?, usage_date = ?, photo_data = ?, total_fees = ?, backspace_allowed = ?, is_active = ? WHERE id = ?`
+            ).run(fullName, instituteId, nextHash, JSON.stringify(subjects), practiceMinutes, dailyAccessMinutes, nextUsedSeconds, nextUsageDate, photoData, totalFees, backspaceAllowed, isActive, id);
 
             if (!isActive) {
               db.prepare('DELETE FROM student_sessions WHERE student_id = ?').run(existing.student_id);
@@ -1416,8 +1426,8 @@ export function createApp({ dbPath } = {}) {
                 db.prepare('DELETE FROM students').run();
               }
               const upStudent = db.prepare(`
-                INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, receipt_number, receipt_date, is_active, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, receipt_number, receipt_date, backspace_allowed, is_active, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(student_id) DO UPDATE SET
                   full_name = excluded.full_name,
                   institute_id = excluded.institute_id,
@@ -1431,6 +1441,7 @@ export function createApp({ dbPath } = {}) {
                   total_fees = excluded.total_fees,
                   receipt_number = excluded.receipt_number,
                   receipt_date = excluded.receipt_date,
+                  backspace_allowed = excluded.backspace_allowed,
                   is_active = excluded.is_active
               `);
               for (const stu of rawStudents) {
@@ -1455,6 +1466,7 @@ export function createApp({ dbPath } = {}) {
                 const totalFees = Math.max(0, Math.round(Number(stu.totalFees ?? stu.fees?.totalFees ?? 0) || 0));
                 const receiptNumber = String(stu.receiptNumber ?? stu.fees?.receiptNumber ?? '');
                 const receiptDate = String(stu.receiptDate ?? stu.fees?.receiptDate ?? '');
+                const backspaceAllowed = parseBackspaceAllowed(stu.backspaceAllowed ?? stu.backspace_allowed, 1);
                 const isActive = stu.isActive === undefined ? 1 : stu.isActive ? 1 : 0;
                 upStudent.run(
                   studentId,
@@ -1470,6 +1482,7 @@ export function createApp({ dbPath } = {}) {
                   totalFees,
                   receiptNumber,
                   receiptDate,
+                  backspaceAllowed,
                   isActive,
                   String(stu.createdAt || now)
                 );

@@ -216,6 +216,7 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
         fullName: 'Rahul Patil',
         password: 'pass123',
         dailyAccessMinutes: 120,
+        backspaceAllowed: false,
         subjects: ['eng-50', 'mar-30']
       })
     });
@@ -224,6 +225,7 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
     assert.deepEqual(createdStudent.subjects, ['eng-50', 'mar-30']);
     assert.equal(createdStudent.dailyAccessMinutes, 120);
     assert.equal(createdStudent.remainingSeconds, 7200);
+    assert.equal(createdStudent.backspaceAllowed, false);
 
     const sumitLogin = await fetch(`${app.baseUrl}/api/student/login`, {
       method: 'POST',
@@ -234,7 +236,22 @@ test('Admin authentication, strict student login, institutes, email OTP credenti
     const sumitLoginData = await sumitLogin.json();
     assert.deepEqual(sumitLoginData.student.subjects, ['eng-50', 'mar-30']);
     assert.equal(sumitLoginData.student.dailyAccessMinutes, 120);
+    assert.equal(sumitLoginData.student.backspaceAllowed, false);
     const sumitCookie = sumitLogin.headers.get('set-cookie').split(';')[0];
+
+    const meBeforeBksp = await fetch(`${app.baseUrl}/api/student/me`, { headers: { Cookie: sumitCookie } });
+    assert.equal((await meBeforeBksp.json()).student.backspaceAllowed, false);
+
+    // Admin can toggle Backspace ON/OFF for an existing student anytime
+    const enableBksp = await fetch(`${app.baseUrl}/api/admin/students/${createdStudent.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ backspaceAllowed: true })
+    });
+    assert.equal(enableBksp.status, 200);
+    assert.equal((await enableBksp.json()).student.backspaceAllowed, true);
+    const meAfterBksp = await fetch(`${app.baseUrl}/api/student/me`, { headers: { Cookie: sumitCookie } });
+    assert.equal((await meAfterBksp.json()).student.backspaceAllowed, true);
 
     // Assigned subject succeeds, unassigned subject is blocked (403)
     const allowedRand = await fetch(`${app.baseUrl}/api/passages/random?language=eng&speed=50`, {
@@ -752,8 +769,10 @@ test('Bulk create students from Excel (.xlsx and .csv) with fees, subjects, and 
   assert.equal(mappedXlsx[0].dailyAccessMinutes, 120);
   assert.equal(mappedXlsx[0].totalFees, 4000);
   assert.equal(mappedXlsx[0].initialPaidAmount, 1500);
+  assert.equal(mappedXlsx[0].backspaceAllowed, true);
   assert.equal(mappedXlsx[1].studentId, 'SUMIT201');
   assert.equal(mappedXlsx[1].dailyAccessMinutes, 0);
+  assert.equal(mappedXlsx[1].backspaceAllowed, false);
 
   // 2. Parse CSV with flexible headings
   const csvBytes = new TextEncoder().encode(buildSampleCsvText());

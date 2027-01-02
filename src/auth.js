@@ -108,7 +108,7 @@ export function getStudentSession(db, req) {
               s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
               s.usage_date AS usageDate, s.photo_data AS photoData,
               s.total_fees AS totalFees, s.receipt_number AS receiptNumber, s.receipt_date AS receiptDate,
-              s.is_active AS isActive,
+              s.backspace_allowed AS backspaceAllowed, s.is_active AS isActive,
               i.name AS instituteName, i.address AS instituteAddress, i.photo_data AS institutePhoto
        FROM students s
        JOIN institutes i ON i.id = s.institute_id
@@ -137,6 +137,7 @@ export function getStudentSession(db, req) {
   return {
     ...student,
     practiceMinutes: Number(student.practiceMinutes) || 7,
+    backspaceAllowed: Number(student.backspaceAllowed ?? 1) !== 0,
     subjects: parseSubjects(student.subjects),
     fees: computeFeeSummary(student, installments),
     notifications,

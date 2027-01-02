@@ -27,6 +27,7 @@ import {
   MAX_FEE_INSTALLMENTS,
   formatReceiptNumber,
   computeFeeSummary,
+  parseBackspaceAllowed,
   DEFAULT_SAMARTH_PHOTO,
   DEFAULT_SUMIT_PHOTO
 } from '../src/seed.js';
@@ -140,7 +141,7 @@ const CREATE_TABLE_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, display_name TEXT NOT NULL, email TEXT NOT NULL DEFAULT '', otp_hash TEXT NOT NULL DEFAULT '', otp_expires_at INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, username TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS institutes (id TEXT PRIMARY KEY, name TEXT NOT NULL, address TEXT NOT NULL, photo_data TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS students (id INTEGER PRIMARY KEY AUTOINCREMENT, student_id TEXT UNIQUE NOT NULL, full_name TEXT NOT NULL, institute_id TEXT NOT NULL REFERENCES institutes(id), password_hash TEXT NOT NULL, subjects TEXT NOT NULL DEFAULT '["eng-30","eng-40","eng-50","eng-60","mar-30","mar-40","hin-30","hin-40"]', practice_minutes INTEGER NOT NULL DEFAULT 7, daily_access_minutes INTEGER NOT NULL DEFAULT 0, daily_used_seconds INTEGER NOT NULL DEFAULT 0, usage_date TEXT NOT NULL DEFAULT '', photo_data TEXT NOT NULL DEFAULT '', total_fees INTEGER NOT NULL DEFAULT 0, receipt_number TEXT NOT NULL DEFAULT '', receipt_date TEXT NOT NULL DEFAULT '', is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS students (id INTEGER PRIMARY KEY AUTOINCREMENT, student_id TEXT UNIQUE NOT NULL, full_name TEXT NOT NULL, institute_id TEXT NOT NULL REFERENCES institutes(id), password_hash TEXT NOT NULL, subjects TEXT NOT NULL DEFAULT '["eng-30","eng-40","eng-50","eng-60","mar-30","mar-40","hin-30","hin-40"]', practice_minutes INTEGER NOT NULL DEFAULT 7, daily_access_minutes INTEGER NOT NULL DEFAULT 0, daily_used_seconds INTEGER NOT NULL DEFAULT 0, usage_date TEXT NOT NULL DEFAULT '', photo_data TEXT NOT NULL DEFAULT '', total_fees INTEGER NOT NULL DEFAULT 0, receipt_number TEXT NOT NULL DEFAULT '', receipt_date TEXT NOT NULL DEFAULT '', backspace_allowed INTEGER NOT NULL DEFAULT 1, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS student_sessions (token TEXT PRIMARY KEY, student_id TEXT NOT NULL, institute_id TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS passages (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, language TEXT NOT NULL CHECK(language IN ('eng', 'mar', 'hin')), speed INTEGER NOT NULL CHECK(speed IN (30, 40, 50, 60)), content TEXT NOT NULL, word_count INTEGER NOT NULL DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, passage_id INTEGER, passage_title TEXT NOT NULL, student_id TEXT NOT NULL DEFAULT '', student_name TEXT NOT NULL DEFAULT 'Guest', institute TEXT NOT NULL DEFAULT 'GENERAL', language TEXT NOT NULL, speed INTEGER NOT NULL, timed TEXT NOT NULL, elapsed_seconds INTEGER NOT NULL DEFAULT 0, marks INTEGER NOT NULL, total_marks INTEGER NOT NULL DEFAULT 40, mistakes INTEGER NOT NULL DEFAULT 0, gross_wpm INTEGER NOT NULL DEFAULT 0, net_wpm INTEGER NOT NULL DEFAULT 0, accuracy INTEGER NOT NULL DEFAULT 0, result_label TEXT NOT NULL, typed_text TEXT NOT NULL, created_at TEXT NOT NULL)`,
@@ -180,6 +181,9 @@ async function ensureDbReady(db, env) {
   }
   if (!stuCols.has('receipt_date')) {
     await db.prepare(`ALTER TABLE students ADD COLUMN receipt_date TEXT NOT NULL DEFAULT ''`).run();
+  }
+  if (!stuCols.has('backspace_allowed')) {
+    await db.prepare(`ALTER TABLE students ADD COLUMN backspace_allowed INTEGER NOT NULL DEFAULT 1`).run();
   }
 
   const instColRes = (await db.prepare(`PRAGMA table_info(fee_installments)`).all()).results || [];
@@ -381,7 +385,7 @@ async function syncAndFetchStudentRow(db, rowId) {
               s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
               s.usage_date AS usageDate, s.photo_data AS photoData,
               s.total_fees AS totalFees, s.receipt_number AS receiptNumber, s.receipt_date AS receiptDate,
-              s.is_active AS isActive, s.created_at AS createdAt, i.name AS instituteName
+              s.backspace_allowed AS backspaceAllowed, s.is_active AS isActive, s.created_at AS createdAt, i.name AS instituteName
        FROM students s JOIN institutes i ON i.id = s.institute_id WHERE s.id = ?`
     )
     .bind(rowId)
@@ -409,6 +413,7 @@ async function syncAndFetchStudentRow(db, rowId) {
     ...stu,
     photoData: String(stu.photoData || ''),
     practiceMinutes: Number(stu.practiceMinutes) || 7,
+    backspaceAllowed: Number(stu.backspaceAllowed ?? 1) !== 0,
     subjects: parseSubjects(stu.subjects),
     ...computeDailyAccessState(stu),
     fees: { ...feeState, receiptNumber, receiptDate }
@@ -444,7 +449,7 @@ async function getStudentSession(db, request) {
               s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
               s.usage_date AS usageDate, s.photo_data AS photoData,
               s.total_fees AS totalFees, s.receipt_number AS receiptNumber, s.receipt_date AS receiptDate,
-              s.is_active AS isActive,
+              s.backspace_allowed AS backspaceAllowed, s.is_active AS isActive,
               i.name AS instituteName, i.address AS instituteAddress, i.photo_data AS institutePhoto
        FROM students s
        JOIN institutes i ON i.id = s.institute_id
@@ -463,6 +468,7 @@ async function getStudentSession(db, request) {
     ...stu,
     photoData: String(stu.photoData || ''),
     practiceMinutes: Number(stu.practiceMinutes) || 7,
+    backspaceAllowed: Number(stu.backspaceAllowed ?? 1) !== 0,
     subjects: parseSubjects(stu.subjects),
     ...access,
     fees: synced.fees,
@@ -549,7 +555,7 @@ export default {
                     s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
                     s.usage_date AS usageDate, s.photo_data AS photoData,
                     s.total_fees AS totalFees, s.receipt_number AS receiptNumber, s.receipt_date AS receiptDate,
-                    s.is_active AS isActive,
+                    s.backspace_allowed AS backspaceAllowed, s.is_active AS isActive,
                     i.name AS instituteName, i.address AS instituteAddress, i.photo_data AS institutePhoto
              FROM students s
              JOIN institutes i ON i.id = s.institute_id
@@ -596,6 +602,7 @@ export default {
             institutePhoto: student.institutePhoto,
             photoData: String(student.photoData || ''),
             practiceMinutes: Number(student.practiceMinutes) || 7,
+            backspaceAllowed: Number(student.backspaceAllowed ?? 1) !== 0,
             subjects: parseSubjects(student.subjects),
             ...access,
             fees: synced.fees,
@@ -978,7 +985,7 @@ export default {
                           s.daily_access_minutes AS dailyAccessMinutes, s.daily_used_seconds AS dailyUsedSeconds,
                           s.usage_date AS usageDate, s.photo_data AS photoData,
                           s.total_fees AS totalFees, s.receipt_number AS receiptNumber, s.receipt_date AS receiptDate,
-                          s.is_active AS isActive, s.created_at AS createdAt, i.name AS instituteName
+                          s.backspace_allowed AS backspaceAllowed, s.is_active AS isActive, s.created_at AS createdAt, i.name AS instituteName
                    FROM students s JOIN institutes i ON i.id = s.institute_id
                    WHERE ${clauses.join(' AND ')} ORDER BY s.id DESC`
                 )
@@ -1004,6 +1011,7 @@ export default {
               ...s,
               photoData: String(s.photoData || ''),
               practiceMinutes: Number(s.practiceMinutes) || 7,
+              backspaceAllowed: Number(s.backspaceAllowed ?? 1) !== 0,
               subjects: parseSubjects(s.subjects),
               ...computeDailyAccessState(s),
               fees: computeFeeSummary(s, byStu.get(s.studentId) || [])
@@ -1021,6 +1029,7 @@ export default {
           const practiceMinutes = Math.round(Number(body.practiceMinutes ?? 7));
           const rawDaily = Math.round(Number(body.dailyAccessMinutes ?? 0));
           const dailyAccessMinutes = Number.isFinite(rawDaily) && rawDaily > 0 ? Math.min(1440, rawDaily) : 0;
+          const backspaceAllowed = parseBackspaceAllowed(body.backspaceAllowed, 1);
           const photoData = typeof body.photoData === 'string' ? body.photoData.trim() : '';
           const totalFees = Math.max(0, Math.round(Number(body.totalFees ?? 0) || 0));
           const initialPaidAmount = Math.max(0, Math.round(Number(body.initialPaidAmount ?? 0) || 0));
@@ -1040,10 +1049,10 @@ export default {
           const now = new Date().toISOString();
           const info = await db
             .prepare(
-              `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, receipt_number, receipt_date, is_active, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, '', '', 1, ?)`
+              `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, receipt_number, receipt_date, backspace_allowed, is_active, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, '', '', ?, 1, ?)`
             )
-            .bind(studentId, fullName, instituteId, await hashPassword(password), JSON.stringify(subjects), Number.isFinite(practiceMinutes) ? practiceMinutes : 7, dailyAccessMinutes, getIstDateStr(), photoData, totalFees, now)
+            .bind(studentId, fullName, instituteId, await hashPassword(password), JSON.stringify(subjects), Number.isFinite(practiceMinutes) ? practiceMinutes : 7, dailyAccessMinutes, getIstDateStr(), photoData, totalFees, backspaceAllowed, now)
             .run();
           const rowId = Number(info.meta?.last_row_id ?? info.lastInsertRowid);
           if (initialPaidAmount > 0) {
@@ -1079,6 +1088,7 @@ export default {
             const subjects = normalizeSubjects(raw.subjects);
             const rawDaily = Math.round(Number(raw.dailyAccessMinutes ?? 0));
             const dailyAccessMinutes = Number.isFinite(rawDaily) && rawDaily > 0 ? Math.min(1440, rawDaily) : 0;
+            const backspaceAllowed = parseBackspaceAllowed(raw.backspaceAllowed, 1);
             const totalFees = Math.max(0, Math.round(Number(raw.totalFees ?? 0) || 0));
             const initialPaidAmount = Math.max(0, Math.round(Number(raw.initialPaidAmount ?? 0) || 0));
             const initialPaymentMode = String(raw.initialPaymentMode || 'Cash').trim() || 'Cash';
@@ -1110,8 +1120,8 @@ export default {
               }
               const nextHash = password ? await hashPassword(password) : existing.password_hash;
               await db
-                .prepare(`UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, daily_access_minutes = ?, total_fees = ?, is_active = ? WHERE id = ?`)
-                .bind(fullName, instituteId, nextHash, JSON.stringify(subjects), dailyAccessMinutes, totalFees, isActive, existing.id)
+                .prepare(`UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, daily_access_minutes = ?, total_fees = ?, backspace_allowed = ?, is_active = ? WHERE id = ?`)
+                .bind(fullName, instituteId, nextHash, JSON.stringify(subjects), dailyAccessMinutes, totalFees, backspaceAllowed, isActive, existing.id)
                 .run();
               if (!isActive) await db.prepare('DELETE FROM student_sessions WHERE student_id = ?').bind(existing.student_id).run();
               await syncAndFetchStudentRow(db, existing.id);
@@ -1134,10 +1144,10 @@ export default {
 
             const info = await db
               .prepare(
-                `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, receipt_number, receipt_date, is_active, created_at)
-                 VALUES (?, ?, ?, ?, ?, 7, ?, 0, ?, '', ?, '', '', ?, ?)`
+                `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, receipt_number, receipt_date, backspace_allowed, is_active, created_at)
+                 VALUES (?, ?, ?, ?, ?, 7, ?, 0, ?, '', ?, '', '', ?, ?, ?)`
               )
-              .bind(studentId, fullName, instituteId, await hashPassword(password), JSON.stringify(subjects), dailyAccessMinutes, getIstDateStr(), totalFees, isActive, now)
+              .bind(studentId, fullName, instituteId, await hashPassword(password), JSON.stringify(subjects), dailyAccessMinutes, getIstDateStr(), totalFees, backspaceAllowed, isActive, now)
               .run();
             const rowId = Number(info.meta?.last_row_id ?? info.lastInsertRowid);
             if (initialPaidAmount > 0) {
@@ -1173,6 +1183,10 @@ export default {
               body.dailyAccessMinutes !== undefined
                 ? Math.max(0, Math.min(1440, Math.round(Number(body.dailyAccessMinutes) || 0)))
                 : Number(existing.daily_access_minutes) || 0;
+            const backspaceAllowed = parseBackspaceAllowed(
+              body.backspaceAllowed,
+              Number(existing.backspace_allowed ?? 1) !== 0 ? 1 : 0
+            );
             const nextUsedSeconds = body.resetDailyUsage ? 0 : Number(existing.daily_used_seconds) || 0;
             const nextUsageDate = body.resetDailyUsage ? getIstDateStr() : String(existing.usage_date || '');
             const photoData = body.photoData !== undefined ? String(body.photoData || '').trim() : String(existing.photo_data || '');
@@ -1183,8 +1197,8 @@ export default {
             if (password && password.length < 4) return jsonRes(400, { error: 'Password must be at least 4 characters.' });
             const nextHash = password ? await hashPassword(password) : existing.password_hash;
             await db
-              .prepare(`UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, practice_minutes = ?, daily_access_minutes = ?, daily_used_seconds = ?, usage_date = ?, photo_data = ?, total_fees = ?, is_active = ? WHERE id = ?`)
-              .bind(fullName, instituteId, nextHash, JSON.stringify(subjects), practiceMinutes, dailyAccessMinutes, nextUsedSeconds, nextUsageDate, photoData, totalFees, isActive, id)
+              .prepare(`UPDATE students SET full_name = ?, institute_id = ?, password_hash = ?, subjects = ?, practice_minutes = ?, daily_access_minutes = ?, daily_used_seconds = ?, usage_date = ?, photo_data = ?, total_fees = ?, backspace_allowed = ?, is_active = ? WHERE id = ?`)
+              .bind(fullName, instituteId, nextHash, JSON.stringify(subjects), practiceMinutes, dailyAccessMinutes, nextUsedSeconds, nextUsageDate, photoData, totalFees, backspaceAllowed, isActive, id)
               .run();
             if (!isActive) {
               await db.prepare('DELETE FROM student_sessions WHERE student_id = ?').bind(existing.student_id).run();
@@ -1418,11 +1432,12 @@ export default {
 
         if (method === 'GET' && pathname === '/api/admin/backup') {
           const institutes = (await db.prepare(`SELECT id, name, address, photo_data AS photoData, updated_at AS updatedAt FROM institutes ORDER BY CASE id WHEN 'SAMARTH' THEN 1 WHEN 'SUMIT' THEN 2 ELSE 3 END`).all()).results || [];
-          const students = ((await db.prepare(`SELECT id, student_id AS studentId, full_name AS fullName, institute_id AS instituteId, password_hash AS passwordHash, subjects, practice_minutes AS practiceMinutes, daily_access_minutes AS dailyAccessMinutes, daily_used_seconds AS dailyUsedSeconds, usage_date AS usageDate, photo_data AS photoData, total_fees AS totalFees, receipt_number AS receiptNumber, receipt_date AS receiptDate, is_active AS isActive, created_at AS createdAt FROM students ORDER BY id ASC`).all()).results || []).map((s) => ({
+          const students = ((await db.prepare(`SELECT id, student_id AS studentId, full_name AS fullName, institute_id AS instituteId, password_hash AS passwordHash, subjects, practice_minutes AS practiceMinutes, daily_access_minutes AS dailyAccessMinutes, daily_used_seconds AS dailyUsedSeconds, usage_date AS usageDate, photo_data AS photoData, total_fees AS totalFees, receipt_number AS receiptNumber, receipt_date AS receiptDate, backspace_allowed AS backspaceAllowed, is_active AS isActive, created_at AS createdAt FROM students ORDER BY id ASC`).all()).results || []).map((s) => ({
             ...s,
             photoData: String(s.photoData || ''),
             totalFees: Number(s.totalFees) || 0,
             practiceMinutes: Number(s.practiceMinutes) || 7,
+            backspaceAllowed: Number(s.backspaceAllowed ?? 1) !== 0,
             subjects: parseSubjects(s.subjects),
             ...computeDailyAccessState(s)
           }));
@@ -1521,14 +1536,15 @@ export default {
               const totalFees = Math.max(0, Math.round(Number(stu.totalFees ?? 0) || 0));
               const receiptNumber = String(stu.receiptNumber || '');
               const receiptDate = String(stu.receiptDate || '');
+              const backspaceAllowed = parseBackspaceAllowed(stu.backspaceAllowed ?? stu.backspace_allowed, 1);
               const isActive = stu.isActive === undefined ? 1 : stu.isActive ? 1 : 0;
               await db
                 .prepare(
-                  `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, receipt_number, receipt_date, is_active, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(student_id) DO UPDATE SET full_name = excluded.full_name, institute_id = excluded.institute_id, password_hash = excluded.password_hash, subjects = excluded.subjects, practice_minutes = excluded.practice_minutes, daily_access_minutes = excluded.daily_access_minutes, daily_used_seconds = excluded.daily_used_seconds, usage_date = excluded.usage_date, photo_data = excluded.photo_data, total_fees = excluded.total_fees, receipt_number = excluded.receipt_number, receipt_date = excluded.receipt_date, is_active = excluded.is_active`
+                  `INSERT INTO students (student_id, full_name, institute_id, password_hash, subjects, practice_minutes, daily_access_minutes, daily_used_seconds, usage_date, photo_data, total_fees, receipt_number, receipt_date, backspace_allowed, is_active, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(student_id) DO UPDATE SET full_name = excluded.full_name, institute_id = excluded.institute_id, password_hash = excluded.password_hash, subjects = excluded.subjects, practice_minutes = excluded.practice_minutes, daily_access_minutes = excluded.daily_access_minutes, daily_used_seconds = excluded.daily_used_seconds, usage_date = excluded.usage_date, photo_data = excluded.photo_data, total_fees = excluded.total_fees, receipt_number = excluded.receipt_number, receipt_date = excluded.receipt_date, backspace_allowed = excluded.backspace_allowed, is_active = excluded.is_active`
                 )
-                .bind(studentId, fullName, instituteId, pwdHash, JSON.stringify(finalSubjects), practiceMinutes, dailyAccessMinutes, dailyUsedSeconds, usageDate, photoData, totalFees, receiptNumber, receiptDate, isActive, String(stu.createdAt || now))
+                .bind(studentId, fullName, instituteId, pwdHash, JSON.stringify(finalSubjects), practiceMinutes, dailyAccessMinutes, dailyUsedSeconds, usageDate, photoData, totalFees, receiptNumber, receiptDate, backspaceAllowed, isActive, String(stu.createdAt || now))
                 .run();
               if (!isActive) await db.prepare('DELETE FROM student_sessions WHERE student_id = ?').bind(studentId).run();
               restoredStudents++;

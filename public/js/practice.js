@@ -1,5 +1,5 @@
-import { LANGUAGE_LABELS, formatTime, escapeHtml, apiJson } from './common.js?v=15';
-import { RemingtonGailEngine, CdacIsmMarathiEngine, CDAC_KEYBOARD_ROWS } from './remington.js?v=15';
+import { LANGUAGE_LABELS, formatTime, escapeHtml, apiJson } from './common.js?v=16';
+import { RemingtonGailEngine, CdacIsmMarathiEngine, CDAC_KEYBOARD_ROWS } from './remington.js?v=16';
 
 const EXAM_SECONDS = 7 * 60;
 
@@ -56,6 +56,7 @@ const remingtonEngine = new RemingtonGailEngine();
 const cdacIsmEngine = new CdacIsmMarathiEngine();
 const isDevanagari = config.language === 'mar' || config.language === 'hin';
 let vkbdShift = false;
+let studentBackspaceAllowed = true;
 
 function activeEngine() {
   return keyboardLayoutSelect.value === 'cdac-ism' ? cdacIsmEngine : remingtonEngine;
@@ -79,7 +80,8 @@ function renderFloatingKeyboard() {
       )
       .join('');
     if (idx === 0) {
-      return `<div class="vkbd-row">${keysHtml}<button type="button" class="vkey vkey-special" data-action="bksp">Bksp</button></div>`;
+      const bkspDisabledAttr = studentBackspaceAllowed ? '' : ' disabled title="Backspace Admin ne OFF rakha hai" style="opacity:0.45;cursor:not-allowed;"';
+      return `<div class="vkbd-row">${keysHtml}<button type="button" class="vkey vkey-special" data-action="bksp"${bkspDisabledAttr}>Bksp</button></div>`;
     }
     if (idx === 3) {
       return `<div class="vkbd-row"><button type="button" class="vkey vkey-special ${vkbdShift ? 'shift-on' : ''}" data-action="shift">⇧ Shift</button>${keysHtml}</div>`;
@@ -170,6 +172,7 @@ vkbdRows.addEventListener('click', (e) => {
     return;
   }
   if (action === 'bksp') {
+    if (!studentBackspaceAllowed) return;
     resetEngines();
     const start = typingTest.selectionStart;
     const end = typingTest.selectionEnd;
@@ -360,6 +363,12 @@ function applyBuiltInImeChar(ch, altGr = false) {
 
 // Tab key inserts \t inside typing textarea (like GCC-TBC .tabkey), plus built-in Marathi/Hindi IME
 typingTest.addEventListener('keydown', (e) => {
+  if (!studentBackspaceAllowed && (e.key === 'Backspace' || e.key === 'Delete' || ((e.ctrlKey || e.metaKey) && ['z', 'y', 'x'].includes(e.key.toLowerCase())))) {
+    e.preventDefault();
+    resetEngines();
+    return;
+  }
+
   if (e.key === 'Tab') {
     e.preventDefault();
     resetEngines();
@@ -389,6 +398,16 @@ typingTest.addEventListener('keydown', (e) => {
 
 // Fallback for Android virtual keyboards that report 'Unidentified' on keydown
 typingTest.addEventListener('beforeinput', (e) => {
+  if (
+    !studentBackspaceAllowed &&
+    !typingTest.hasAttribute('readonly') &&
+    e.inputType &&
+    (e.inputType.startsWith('delete') || e.inputType === 'historyUndo' || e.inputType === 'insertReplacementText')
+  ) {
+    e.preventDefault();
+    resetEngines();
+    return;
+  }
   if (!isBuiltInImeActive() || typingTest.hasAttribute('readonly')) return;
   if (e.inputType === 'insertText' && e.data && e.data.length === 1 && /^[\x20-\x7e]$/.test(e.data)) {
     if (applyBuiltInImeChar(e.data, false)) {
@@ -444,6 +463,16 @@ async function ensurePracticeAuth() {
     const me = await apiJson('/api/student/me');
     if (me.authenticated && me.student) {
       const s = me.student;
+      studentBackspaceAllowed = s.backspaceAllowed !== false;
+      const bkspBadge = document.getElementById('backspaceStatusBadge');
+      if (bkspBadge) {
+        bkspBadge.textContent = studentBackspaceAllowed ? 'Backspace: ON' : 'Backspace: OFF';
+        bkspBadge.className = `badge ${studentBackspaceAllowed ? 'badge-pass' : 'badge-fail'}`;
+        bkspBadge.style.display = 'inline-block';
+      }
+      if (isDevanagari) {
+        renderFloatingKeyboard();
+      }
       if (Number(s.dailyAccessMinutes) > 0) {
         let lastPing = Date.now();
         setInterval(async () => {

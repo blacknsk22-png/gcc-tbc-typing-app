@@ -89,6 +89,7 @@ export function initDb(dbPath) {
       total_fees INTEGER NOT NULL DEFAULT 0,
       receipt_number TEXT NOT NULL DEFAULT '',
       receipt_date TEXT NOT NULL DEFAULT '',
+      backspace_allowed INTEGER NOT NULL DEFAULT 1,
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
     );
@@ -197,6 +198,9 @@ export function initDb(dbPath) {
   }
   if (!studentCols.includes('receipt_date')) {
     db.exec(`ALTER TABLE students ADD COLUMN receipt_date TEXT NOT NULL DEFAULT ''`);
+  }
+  if (!studentCols.includes('backspace_allowed')) {
+    db.exec(`ALTER TABLE students ADD COLUMN backspace_allowed INTEGER NOT NULL DEFAULT 1`);
   }
 
   db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('receipt_seq', '0')`).run();

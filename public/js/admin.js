@@ -8,13 +8,13 @@ import {
   compressImageToDataUrl,
   buildOfficialReceiptHtml,
   downloadOfficialReceiptHtml
-} from './common.js?v=15';
+} from './common.js?v=16';
 import {
   parseExcelBufferToRows,
   mapExcelRowsToStudents,
   buildSampleXlsxUint8Array,
   buildSampleCsvText
-} from './excel.js?v=15';
+} from './excel.js?v=16';
 
 const loginView = document.getElementById('loginView');
 const dashboardView = document.getElementById('dashboardView');
@@ -408,12 +408,20 @@ async function loadStudents() {
         <td>${formatDailyLimitCell(s)}</td>
         <td>${formatStudentFeeCell(s)}</td>
         <td>
-          <span class="badge ${s.isActive ? 'badge-pass' : 'badge-fail'}">
-            ${s.isActive ? 'Active' : 'Blocked'}
-          </span>
+          <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start;">
+            <span class="badge ${s.isActive ? 'badge-pass' : 'badge-fail'}">
+              ${s.isActive ? 'Active' : 'Blocked'}
+            </span>
+            <span class="badge ${s.backspaceAllowed !== false ? 'badge-info' : 'badge-fail'}" style="font-size:11px;">
+              Bksp: ${s.backspaceAllowed !== false ? 'ON' : 'OFF'}
+            </span>
+          </div>
         </td>
         <td style="white-space:nowrap;">
           <button type="button" class="btn btn-sm btn-ghost fees-stu-btn" data-id="${s.id}" title="Fees &amp; Installments">₹ Fees</button>
+          <button type="button" class="btn btn-sm ${s.backspaceAllowed !== false ? 'btn-ghost' : 'btn-primary'} toggle-bksp-btn" data-id="${s.id}" data-bksp="${s.backspaceAllowed !== false ? '1' : '0'}" title="Backspace ON/OFF karein">
+            ${s.backspaceAllowed !== false ? 'Bksp: ON' : 'Bksp: OFF'}
+          </button>
           <button type="button" class="btn btn-sm ${s.isActive ? 'btn-ghost' : 'btn-success'} toggle-stu-btn" data-id="${s.id}" data-active="${s.isActive ? '1' : '0'}">
             ${s.isActive ? 'Block' : 'Unblock'}
           </button>
@@ -471,6 +479,7 @@ function resetStudentForm() {
   document.getElementById('stuInitialPaidGroup').style.display = 'block';
   document.getElementById('stuInitialModeGroup').style.display = 'block';
   document.getElementById('stuActive').checked = true;
+  document.getElementById('stuBackspaceAllowed').value = '1';
   setStudentPhotoPreview('');
   renderSubjectCheckboxes(['eng-30']);
   document.getElementById('studentFormHeading').textContent = 'Add New Student ID & Password';
@@ -498,6 +507,7 @@ document.getElementById('studentForm').addEventListener('submit', async (e) => {
     photoData: currentStudentPhotoData,
     totalFees: Math.max(0, Math.round(Number(document.getElementById('stuTotalFees').value || 0))),
     subjects,
+    backspaceAllowed: document.getElementById('stuBackspaceAllowed').value !== '0',
     isActive: document.getElementById('stuActive').checked
   };
   if (!editId) {
@@ -530,6 +540,23 @@ document.getElementById('studentsTableBody').addEventListener('click', async (e)
   const feesBtn = e.target.closest('.fees-stu-btn');
   if (feesBtn) {
     openInstallmentModal(Number(feesBtn.dataset.id));
+    return;
+  }
+
+  const toggleBkspBtn = e.target.closest('.toggle-bksp-btn');
+  if (toggleBkspBtn) {
+    const id = Number(toggleBkspBtn.dataset.id);
+    const currentlyAllowed = toggleBkspBtn.dataset.bksp === '1';
+    try {
+      await apiJson(`/api/admin/students/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ backspaceAllowed: !currentlyAllowed })
+      });
+      showAlert(currentlyAllowed ? 'Student ke liye Backspace OFF kar diya gaya hai.' : 'Student ke liye Backspace ON kar diya gaya hai.');
+      await Promise.all([loadStudents(), loadCloudStatus()]);
+    } catch (err) {
+      showAlert(err.message, 'error');
+    }
     return;
   }
 
@@ -581,6 +608,7 @@ document.getElementById('studentsTableBody').addEventListener('click', async (e)
     const sel = document.getElementById('stuDailyMinutes');
     sel.value = Array.from(sel.options).some((o) => o.value === dMin) ? dMin : '0';
     document.getElementById('stuActive').checked = Boolean(s.isActive);
+    document.getElementById('stuBackspaceAllowed').value = s.backspaceAllowed === false ? '0' : '1';
     document.getElementById('stuTotalFees').value = String(Number(s.fees?.totalFees) || 0);
     document.getElementById('stuInitialPaidGroup').style.display = 'none';
     document.getElementById('stuInitialModeGroup').style.display = 'none';
@@ -651,6 +679,7 @@ function refreshExcelPreview() {
       instituteId: document.getElementById('excelDefaultInst').value,
       password: document.getElementById('excelDefaultPwd').value,
       dailyAccessMinutes: Number(document.getElementById('excelDefaultDaily').value || 0),
+      backspaceAllowed: document.getElementById('excelDefaultBackspace').value !== '0',
       subjects: getCheckedSubjects()
     });
     parsedExcelStudents = items;
@@ -687,6 +716,7 @@ function refreshExcelPreview() {
             <td><code>${escapeHtml(item.password ? '••••' : 'Missing')}</code></td>
             <td>${escapeHtml(item.subjects.join(', '))}</td>
             <td>${escapeHtml(timeLabel)}</td>
+            <td>${item.backspaceAllowed ? 'ON' : 'OFF'}</td>
             <td>${escapeHtml(feeLabel)}</td>
             <td>${statusHtml}</td>
           </tr>
@@ -717,7 +747,7 @@ document.getElementById('stuExcelFile').addEventListener('change', async (e) => 
   }
 });
 
-['excelDefaultInst', 'excelDefaultPwd', 'excelDefaultDaily', 'excelDuplicateMode'].forEach((id) => {
+['excelDefaultInst', 'excelDefaultPwd', 'excelDefaultDaily', 'excelDefaultBackspace', 'excelDuplicateMode'].forEach((id) => {
   document.getElementById(id).addEventListener('change', refreshExcelPreview);
   if (id === 'excelDefaultPwd') document.getElementById(id).addEventListener('input', refreshExcelPreview);
 });

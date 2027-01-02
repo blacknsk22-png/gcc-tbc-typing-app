@@ -229,14 +229,31 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
         fullName: 'Priya Jadhav',
         password: 'pass123',
         subjects: ['eng-30'],
+        backspaceAllowed: false,
         photoData: 'data:image/jpeg;base64,WORKERPHOTO',
         totalFees: 3000,
         initialPaidAmount: 1000
       }
     });
     assert.equal(feeStuRes.status, 201);
+    assert.equal(feeStuRes.json.student.backspaceAllowed, false);
     assert.equal(feeStuRes.json.student.fees.remainingFees, 2000);
     assert.equal(feeStuRes.json.student.photoData, 'data:image/jpeg;base64,WORKERPHOTO');
+
+    const toggleWorkerBksp = await callWorker(d1, `/api/admin/students/${feeStuRes.json.student.id}`, {
+      method: 'PUT',
+      headers: { 'X-Admin-Token': adminToken },
+      body: { backspaceAllowed: true }
+    });
+    assert.equal(toggleWorkerBksp.status, 200);
+    assert.equal(toggleWorkerBksp.json.student.backspaceAllowed, true);
+    const toggleWorkerBkspOff = await callWorker(d1, `/api/admin/students/${feeStuRes.json.student.id}`, {
+      method: 'PUT',
+      headers: { 'X-Admin-Token': adminToken },
+      body: { backspaceAllowed: false }
+    });
+    assert.equal(toggleWorkerBkspOff.status, 200);
+    assert.equal(toggleWorkerBkspOff.json.student.backspaceAllowed, false);
 
     const instComplete = await callWorker(d1, `/api/admin/students/${feeStuRes.json.student.id}/installments`, {
       method: 'POST',
@@ -252,6 +269,7 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
       body: { instituteId: 'SAMARTH', studentId: 'SAMARTH950', password: 'pass123' }
     });
     assert.equal(feeStuLogin.status, 200);
+    assert.equal(feeStuLogin.json.student.backspaceAllowed, false);
     assert.equal(feeStuLogin.json.student.fees.receiptNumber, instComplete.json.student.fees.receiptNumber);
     assert.ok(feeStuLogin.json.student.notifications.some((n) => n.title === 'Samarth Notice'));
 
