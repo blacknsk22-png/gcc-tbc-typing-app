@@ -22,7 +22,14 @@ const speedSelect = document.getElementById('speedSelect');
 const speedButtonsGrid = document.getElementById('speedButtonsGrid');
 const timedSelect = document.getElementById('timedSelect');
 const passageSelect = document.getElementById('passageSelect');
+const passageDropdownWrap = document.getElementById('passageDropdownWrap');
+const passageDropdownBtn = document.getElementById('passageDropdownBtn');
+const passageDropdownLabel = document.getElementById('passageDropdownLabel');
+const passageDropdownMenu = document.getElementById('passageDropdownMenu');
+const passageDropdownSearch = document.getElementById('passageDropdownSearch');
+const passageDropdownList = document.getElementById('passageDropdownList');
 const setupForm = document.getElementById('setupForm');
+let cachedPassageOptions = [];
 
 function getAllowedSubjects() {
   if (currentStudent && Array.isArray(currentStudent.subjects) && currentStudent.subjects.length > 0) {
@@ -449,22 +456,72 @@ function populateSpeeds() {
   }
 }
 
+function renderPassageDropdownOptions(filterText = '') {
+  if (!passageDropdownList) return;
+  const q = String(filterText || '').trim().toLowerCase();
+  const currentVal = String(passageSelect.value || '');
+  const items = cachedPassageOptions.filter((p) => {
+    if (!q) return true;
+    return String(p.title || '').toLowerCase().includes(q) || String(p.id).includes(q);
+  });
+  const rows = [];
+  if (!q || 'random passage'.includes(q)) {
+    rows.push(`
+      <button type="button" class="ql-dd-item ${currentVal === '' ? 'selected' : ''}" data-value="" data-label="🎲 Random Passage" role="option" aria-selected="${currentVal === '' ? 'true' : 'false'}">
+        🎲 Random Passage
+      </button>
+    `);
+  }
+  for (const p of items) {
+    const val = String(p.id);
+    const label = `${p.title} (${p.wordCount} words)`;
+    rows.push(`
+      <button type="button" class="ql-dd-item ${currentVal === val ? 'selected' : ''}" data-value="${escapeHtml(val)}" data-label="${escapeHtml(label)}" role="option" aria-selected="${currentVal === val ? 'true' : 'false'}">
+        ${escapeHtml(label)}
+      </button>
+    `);
+  }
+  passageDropdownList.innerHTML =
+    rows.length > 0
+      ? rows.join('')
+      : '<div class="ql-dd-empty">No matching passage found</div>';
+}
+
+function closePassageDropdown() {
+  if (!passageDropdownMenu || !passageDropdownBtn) return;
+  passageDropdownMenu.style.display = 'none';
+  passageDropdownBtn.setAttribute('aria-expanded', 'false');
+}
+
+function openPassageDropdown() {
+  if (!passageDropdownMenu || !passageDropdownBtn) return;
+  const rect = passageDropdownBtn.getBoundingClientRect();
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const spaceAbove = rect.top;
+  passageDropdownMenu.classList.toggle('open-up', spaceBelow < 320 && spaceAbove > spaceBelow);
+  passageDropdownMenu.style.display = 'flex';
+  passageDropdownBtn.setAttribute('aria-expanded', 'true');
+  if (passageDropdownSearch) {
+    passageDropdownSearch.value = '';
+  }
+  renderPassageDropdownOptions('');
+  setTimeout(() => passageDropdownSearch?.focus(), 0);
+}
+
 async function loadPassagesForSelection() {
   const lang = selectedLanguage();
   const speed = speedSelect.value || '30';
   const countBadge = document.getElementById('passageAvailCount');
-  passageSelect.innerHTML = '<option value="" selected>🎲 Random Passage</option>';
+  cachedPassageOptions = [];
+  passageSelect.value = '';
+  if (passageDropdownLabel) passageDropdownLabel.textContent = '🎲 Random Passage';
   if (countBadge) countBadge.textContent = 'Loading...';
+  renderPassageDropdownOptions('');
   try {
     const data = await apiJson(`/api/passages?language=${encodeURIComponent(lang)}&speed=${encodeURIComponent(speed)}`);
-    const list = data.passages || [];
-    for (const p of list) {
-      const opt = document.createElement('option');
-      opt.value = String(p.id);
-      opt.textContent = `${p.title} (${p.wordCount} words)`;
-      passageSelect.appendChild(opt);
-    }
-    if (countBadge) countBadge.textContent = `${list.length} passages available`;
+    cachedPassageOptions = data.passages || [];
+    if (countBadge) countBadge.textContent = `${cachedPassageOptions.length} passages`;
+    renderPassageDropdownOptions(passageDropdownSearch?.value || '');
   } catch {
     if (countBadge) countBadge.textContent = '';
   }
@@ -507,11 +564,36 @@ speedButtonsGrid?.addEventListener('click', (e) => {
 
 setupForm?.addEventListener('submit', (e) => {
   e.preventDefault();
+  closePassageDropdown();
   startPractice();
 });
 
-passageSelect?.addEventListener('dblclick', () => {
-  startPractice();
+passageDropdownBtn?.addEventListener('click', () => {
+  const isOpen = passageDropdownMenu?.style.display !== 'none';
+  if (isOpen) closePassageDropdown();
+  else openPassageDropdown();
+});
+
+passageDropdownSearch?.addEventListener('input', (e) => {
+  renderPassageDropdownOptions(e.target.value);
+});
+
+passageDropdownList?.addEventListener('click', (e) => {
+  const item = e.target.closest('.ql-dd-item');
+  if (!item) return;
+  passageSelect.value = item.dataset.value || '';
+  if (passageDropdownLabel) passageDropdownLabel.textContent = item.dataset.label || '🎲 Random Passage';
+  closePassageDropdown();
+});
+
+document.addEventListener('click', (e) => {
+  if (passageDropdownWrap && !passageDropdownWrap.contains(e.target)) {
+    closePassageDropdown();
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closePassageDropdown();
 });
 
 async function init() {
