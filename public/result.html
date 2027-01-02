@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Result — SURAJ PRAJAPATI</title>
   <meta name="author" content="SURAJ PRAJAPATI" />
-  <link rel="stylesheet" href="/css/style.css?v=15" />
+  <link rel="stylesheet" href="/css/style.css?v=17" />
 </head>
 <body>
   <header class="practice-topbar">
@@ -75,7 +75,9 @@
           <div class="legend-row">
             <span><del style="color:#1b5e20;background:#e8f5e9;padding:1px 5px;border-radius:3px;">Green Strikethrough</del> = Missed / Expected Word</span>
             <span><ins style="color:#c62828;background:#ffebee;padding:1px 5px;border-radius:3px;text-decoration:none;">Red Highlight</ins> = Extra / Wrong Word</span>
+            <span><span class="tab-err-tag">Para: Tab/Space (-1)</span> = Missing Tab / Extra Space (Max 1 mark/para)</span>
           </div>
+          <div id="tabSpaceSummaryBox" class="tab-space-summary" style="display:none;"></div>
           <div id="answerDiff" class="diff-scroll"></div>
         </div>
       </section>
@@ -87,6 +89,6 @@
     <span>Developer by <strong>SURAJ PRAJAPATI</strong></span>
   </footer>
 
-  <script type="module" src="/js/result.js?v=17"></script>
+  <script type="module" src="/js/result.js?v=18"></script>
 </body>
 </html>

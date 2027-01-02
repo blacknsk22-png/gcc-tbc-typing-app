@@ -133,17 +133,119 @@ function escapeHtml(str) {
 }
 
 /**
+ * Checks per-paragraph Tab Key and Extra Space rules for GCC-TBC speed practice answers:
+ * - Every new paragraph must begin with a single Tab key (\t) when the passage uses paragraph
+ *   indentation or multiple paragraphs.
+ * - Missing Tab key at paragraph start -> -1 mark.
+ * - Tab key combined with extra space(s) or multiple tabs -> -1 mark.
+ * - Extra leading space(s) or multiple consecutive spaces -> -1 mark.
+ * - Maximum deduction is strictly 1 mark per paragraph for all Tab/Space errors combined.
+ */
+function evaluateParagraphTabAndSpace(questionText, answerText) {
+  const qLines = String(questionText ?? '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .split('\n')
+    .filter((line) => line.trim().length > 0);
+  const aLines = String(answerText ?? '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .split('\n')
+    .filter((line) => line.trim().length > 0);
+
+  if (aLines.length === 0) {
+    return { tabSpaceMistakes: 0, paragraphTabChecks: [] };
+  }
+
+  const passageUsesIndent =
+    qLines.length > 1 ||
+    aLines.length > 1 ||
+    qLines.some((l) => /^\t/.test(l)) ||
+    aLines.some((l) => /^\t/.test(l));
+
+  let tabSpaceMistakes = 0;
+  const paragraphTabChecks = [];
+
+  for (let i = 0; i < aLines.length; i++) {
+    const rawLine = aLines[i];
+    const leadMatch = rawLine.match(/^[ \t]*/);
+    const lead = leadMatch ? leadMatch[0] : '';
+    const body = rawLine.slice(lead.length).replace(/[ \t]+$/, '');
+    const requiresTab = passageUsesIndent || Boolean(qLines[i] && /^\t/.test(qLines[i]));
+
+    const reasons = [];
+    if (requiresTab) {
+      if (lead === '') {
+        reasons.push('Missing Tab Key');
+      } else if (lead !== '\t') {
+        if (lead.includes('\t') && lead.includes(' ')) {
+          reasons.push('Tab Key + Extra Space');
+        } else if (lead.includes(' ') && !lead.includes('\t')) {
+          reasons.push(lead.length > 1 ? 'Missing Tab Key & Multiple Spaces' : 'Missing Tab Key & Space');
+        } else {
+          reasons.push('Extra Tab Key');
+        }
+      }
+    } else if (lead.length > 0) {
+      reasons.push(lead.length > 1 ? 'Multiple Leading Spaces' : 'Extra Leading Space');
+    }
+
+    if (/ {2,}/.test(body)) {
+      reasons.push('Multiple Extra Spaces');
+    } else if (/\t +| +\t/.test(body)) {
+      reasons.push('Tab Key + Extra Space');
+    }
+
+    const penalty = reasons.length > 0 ? 1 : 0;
+    tabSpaceMistakes += penalty;
+    paragraphTabChecks.push({
+      paragraph: i + 1,
+      valid: penalty === 0,
+      penalty,
+      reasons
+    });
+  }
+
+  return { tabSpaceMistakes, paragraphTabChecks };
+}
+
+function annotateDiffHtmlParagraphs(diffHtml, paragraphTabChecks) {
+  if (!diffHtml || !Array.isArray(paragraphTabChecks) || paragraphTabChecks.length === 0) {
+    return diffHtml;
+  }
+  const hasAnyError = paragraphTabChecks.some((c) => c.penalty > 0);
+  if (!hasAnyError) return diffHtml;
+
+  // Walk non-empty paragraph segments split by raw newlines so each typed paragraph
+  // receives its own visual Tab/Space tag without breaking <del>/<ins> tags.
+  const lines = diffHtml.split('\n');
+  let checkIdx = 0;
+  const annotated = lines.map((line) => {
+    const plain = line.replace(/<[^>]+>/g, '').trim();
+    if (!plain) return line;
+    const chk = paragraphTabChecks[checkIdx++];
+    if (!chk || chk.penalty === 0) return line;
+    const label = `Para ${chk.paragraph}: ${chk.reasons.join(', ')} (-1)`;
+    return `<span class="tab-err-tag" title="${escapeHtml(label)}">${escapeHtml(label)}</span> ${line}`;
+  });
+  return annotated.join('\n');
+}
+
+/**
  * Evaluates a GCC-TBC speed passage answer against the question text.
- * Matches the gcctbc.pages.dev scoring rule:
  * - Total marks = 40, 1 mark deducted per word error (substitution counts as 1 error, not 2)
+ * - Paragraph Tab Key & Space rule: max 1 mark deducted per paragraph for missing Tab,
+ *   Tab + extra Space, or multiple extra Spaces.
  * - PASS if marks > 16 (i.e., 17 or above out of 40)
  */
 export function evaluatePassage(questionText, answerText, totalMarks = 40, deduct = 1, elapsedSeconds = 0) {
-  const qNorm = String(questionText ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
-  const aNorm = String(answerText ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+  const qNormRaw = String(questionText ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/^\n+|\n+$/g, '');
+  const aNormRaw = String(answerText ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/^\n+/, '').replace(/[ \t\n]+$/, '');
+  const qNorm = qNormRaw.trim();
+  const aNorm = aNormRaw.trim();
 
   const diff = diffWordsWithSpace(qNorm, aNorm);
-  let wrong = 0;
+  let wordMistakes = 0;
   let html = '';
   let lastWasDel = false;
 
@@ -152,14 +254,14 @@ export function evaluatePassage(questionText, answerText, totalMarks = 40, deduc
     if (part.removed) {
       if (trimmed) {
         const words = trimmed.split(/\s+/);
-        wrong += words.length * deduct;
+        wordMistakes += words.length * deduct;
       }
       html += `<del>${escapeHtml(part.value)}</del>`;
       lastWasDel = true;
     } else if (part.added) {
       if (trimmed && !lastWasDel) {
         const words = trimmed.split(/\s+/);
-        wrong += words.length * deduct;
+        wordMistakes += words.length * deduct;
       }
       html += `<ins>${escapeHtml(part.value)}</ins>`;
       lastWasDel = false;
@@ -168,6 +270,10 @@ export function evaluatePassage(questionText, answerText, totalMarks = 40, deduc
       lastWasDel = false;
     }
   }
+
+  const { tabSpaceMistakes, paragraphTabChecks } = evaluateParagraphTabAndSpace(qNormRaw, aNormRaw);
+  const wrong = wordMistakes + tabSpaceMistakes * deduct;
+  const annotatedHtml = annotateDiffHtmlParagraphs(html, paragraphTabChecks);
 
   const marks = Math.max(0, totalMarks - wrong);
   const passed = marks > 16;
@@ -185,9 +291,12 @@ export function evaluatePassage(questionText, answerText, totalMarks = 40, deduc
     totalMarks,
     marks,
     mistakes: wrong,
+    wordMistakes,
+    tabSpaceMistakes,
+    paragraphTabChecks,
     passed,
     resultLabel: passed ? 'PASS' : 'FAIL',
-    diffHtml: html,
+    diffHtml: annotatedHtml,
     expectedWords,
     typedWords,
     grossWpm,

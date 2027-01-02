@@ -500,6 +500,26 @@ test('Cloudflare Worker + D1 handles CORS, cross-device admin/student auth, pass
     const wAfterDelP = (await callWorker(d1, '/api/admin/passages', { headers: { 'X-Admin-Token': adminToken } })).json;
     assert.equal(wAfterDelP.totalCount, wInitP.totalCount);
     assert.equal(wAfterDelP.groupCounts.find((g) => g.key === 'eng-40').count, wEng40Before);
+
+    // 13. Worker D1: Tab Key & Space marking rule applied on POST /api/attempts and GET /api/attempts/:id
+    const fullEng30 = (await callWorker(d1, '/api/admin/passages?group=eng-30', { headers: { 'X-Admin-Token': adminToken } })).json.passages.find((p) => p.id === wEng30.id);
+    const tabBadText = fullEng30.content.replace(/^\t/, '').replace('\n\t', '\n\t ');
+    const wTabAttempt = await callWorker(d1, '/api/attempts', {
+      method: 'POST',
+      headers: { 'X-Student-Token': wStu1Token },
+      body: { passageId: fullEng30.id, typedText: tabBadText, elapsedSeconds: 120, timed: false }
+    });
+    assert.equal(wTabAttempt.status, 201);
+    assert.equal(wTabAttempt.json.evaluation.tabSpaceMistakes, 2);
+    assert.equal(wTabAttempt.json.evaluation.marks, 38);
+
+    const wTabGet = await callWorker(d1, `/api/attempts/${wTabAttempt.json.attemptId}`, {
+      headers: { 'X-Student-Token': wStu1Token }
+    });
+    assert.equal(wTabGet.status, 200);
+    assert.equal(wTabGet.json.evaluation.tabSpaceMistakes, 2);
+    assert.equal(wTabGet.json.evaluation.paragraphTabChecks[0].penalty, 1);
+    assert.equal(wTabGet.json.evaluation.paragraphTabChecks[1].penalty, 1);
   } finally {
     sqlite.close();
   }

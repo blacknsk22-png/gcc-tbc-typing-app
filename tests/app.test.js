@@ -1201,3 +1201,77 @@ test('Admin Speed Passages group-wise counts (all 8 groups), auto-update on add/
     await app.close();
   }
 });
+
+test('evaluatePassage enforces mandatory Tab key and Space marking rules (max 1 mark per paragraph)', () => {
+  const q = '\tFirst paragraph begins here.\n\tSecond paragraph continues.\n\tThird paragraph concludes.';
+
+  // 1. All paragraphs start with exactly one Tab key -> 0 extra deduction
+  const ok = evaluatePassage(q, q, 40, 1, 60);
+  assert.equal(ok.tabSpaceMistakes, 0);
+  assert.equal(ok.wordMistakes, 0);
+  assert.equal(ok.mistakes, 0);
+  assert.equal(ok.marks, 40);
+  assert.equal(ok.paragraphTabChecks.length, 3);
+  assert.ok(ok.paragraphTabChecks.every((c) => c.valid && c.penalty === 0));
+
+  // 2. Missing Tab key on paragraph 2 only -> 1 mark deducted
+  const missP2 = evaluatePassage(
+    q,
+    '\tFirst paragraph begins here.\nSecond paragraph continues.\n\tThird paragraph concludes.',
+    40,
+    1,
+    60
+  );
+  assert.equal(missP2.tabSpaceMistakes, 1);
+  assert.equal(missP2.marks, 39);
+  assert.equal(missP2.paragraphTabChecks[1].penalty, 1);
+  assert.match(missP2.diffHtml, /Para 2: Missing Tab Key \(-1\)/);
+
+  // 3. Tab key + extra Space -> 1 mark deducted
+  const tabSpace = evaluatePassage(
+    q,
+    '\t First paragraph begins here.\n\tSecond paragraph continues.\n \tThird paragraph concludes.',
+    40,
+    1,
+    60
+  );
+  assert.equal(tabSpace.tabSpaceMistakes, 2);
+  assert.equal(tabSpace.marks, 38);
+
+  // 4. Multiple extra Spaces inside a paragraph (valid Tab) -> only 1 mark deducted
+  const multiSpace = evaluatePassage(
+    q,
+    '\tFirst   paragraph   begins here.\n\tSecond paragraph continues.\n\tThird paragraph concludes.',
+    40,
+    1,
+    60
+  );
+  assert.equal(multiSpace.tabSpaceMistakes, 1);
+  assert.equal(multiSpace.marks, 39);
+
+  // 5. Multiple Tab + Space errors in the SAME paragraph -> capped at MAX 1 mark per paragraph
+  const combinedSamePara = evaluatePassage(
+    q,
+    '   First   paragraph   begins here.\n\t  Second   paragraph  continues.\nThird   paragraph   concludes.',
+    40,
+    1,
+    60
+  );
+  assert.equal(combinedSamePara.tabSpaceMistakes, 3);
+  assert.equal(combinedSamePara.wordMistakes, 0);
+  assert.equal(combinedSamePara.marks, 37);
+  assert.ok(combinedSamePara.paragraphTabChecks.every((c) => c.penalty === 1));
+
+  // 6. All 3 paragraphs missing Tab -> 3 marks deducted (even combined with word errors)
+  const missingAndWord = evaluatePassage(
+    q,
+    'First paragraph begins here.\nSecond paragraph continues.\nThird wrong concludes.',
+    40,
+    1,
+    60
+  );
+  assert.equal(missingAndWord.tabSpaceMistakes, 3);
+  assert.equal(missingAndWord.wordMistakes, 1);
+  assert.equal(missingAndWord.mistakes, 4);
+  assert.equal(missingAndWord.marks, 36);
+});
