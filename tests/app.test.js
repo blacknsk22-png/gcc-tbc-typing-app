@@ -810,6 +810,11 @@ test('Bulk create students from Excel (.xlsx and .csv) with fees, subjects, and 
     });
     const hin40Adv = (await hin40Res.json()).passages.filter((p) => p.wordCount >= 180 && p.wordCount <= 200);
     assert.ok(hin40Adv.length >= 250, `Expected >= 250 hin-40 180-200w passages, got ${hin40Adv.length}`);
+    const eng30Res = await fetch(`${app.baseUrl}/api/admin/passages?language=eng&speed=30`, {
+      headers: { Cookie: adminCookie }
+    });
+    const eng30ShortAdv = (await eng30Res.json()).passages.filter((p) => p.wordCount >= 150 && p.wordCount <= 170);
+    assert.ok(eng30ShortAdv.length >= 50, `Expected >= 50 eng-30 150-170w passages, got ${eng30ShortAdv.length}`);
   } finally {
     await app.close();
   }
